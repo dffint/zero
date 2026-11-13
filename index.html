@@ -244,6 +244,33 @@
       }
     });
 
+    visualizer.addEventListener("node-create", async (e) => {
+      const { label, emoji, name } = e.detail;
+      const extraProps =
+        label === "Animal" ? ", escaped: false" :
+        label === "Zone" ? ", gx: 9, gy: 5, isExit: false" : "";
+
+      const cypher = `CREATE (n:${label} {name: '${name}', emoji: '${emoji}'${extraProps}}) RETURN n;`;
+      const res = await executeStatements(cypher);
+      repl.showResult(res);
+      await refreshAll();
+    });
+
+    visualizer.addEventListener("edge-create", async (e) => {
+      const { sourceId, targetId, relType } = e.detail;
+      const extraProps = relType === "CONNECTS_TO" ? " {icon: '➡️', locked: false}" : "";
+
+      const cypher = `
+        MATCH (a), (b)
+        WHERE id(a) = ${sourceId} AND id(b) = ${targetId}
+        CREATE (a)-[r:${relType}${extraProps}]->(b)
+        RETURN a.name AS from, type(r) AS rel, b.name AS to;
+      `;
+      const res = await executeStatements(cypher);
+      repl.showResult(res);
+      await refreshAll();
+    });
+
     hud.shadowRoot?.querySelector?.("#resetBtn").addEventListener?.("click", async () => {
       await loadLevel(currentLevelIndex);
     });

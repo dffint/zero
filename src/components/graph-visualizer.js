@@ -26,6 +26,9 @@ export class GraphVisualizer extends HTMLElement {
     this.hoveredNode = null;
     this.animFrameId = null;
     this.alpha = 1.0;
+    this.editMode = false;
+    this.linkStartNode = null;
+    this.pointerPos = { x: 0, y: 0 };
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -60,14 +63,90 @@ export class GraphVisualizer extends HTMLElement {
           border-radius: 999px;
           pointer-events: none;
         }
+        .editor-bar {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          z-index: 12;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          background: rgba(15, 23, 42, 0.92);
+          border: 1px solid #334155;
+          border-radius: 10px;
+          padding: 6px 10px;
+          font-family: system-ui, sans-serif;
+          font-size: 12px;
+          color: #e2e8f0;
+          flex-wrap: wrap;
+        }
+        .editor-bar select, .editor-bar input, .editor-bar button {
+          background: #1e293b;
+          border: 1px solid #475569;
+          color: #f8fafc;
+          border-radius: 6px;
+          padding: 4px 8px;
+          font-size: 11px;
+        }
+        .editor-bar button {
+          cursor: pointer;
+          font-weight: 600;
+        }
+        .editor-bar button.active {
+          background: #d97706;
+          border-color: #fbbf24;
+          color: #ffffff;
+        }
       </style>
       <canvas></canvas>
       <div class="badge" id="stats">0 nodes · 0 edges</div>
+      <div class="editor-bar">
+        <button id="toggleEditBtn">🛠️ Edit: OFF</button>
+        <select id="edgeTypeSelect" title="Relationship type for Shift+Drag">
+          <option value="WANTS">[:WANTS]</option>
+          <option value="CARRIES">[:CARRIES]</option>
+          <option value="IN_ZONE">[:IN_ZONE]</option>
+          <option value="CONNECTS_TO">[:CONNECTS_TO]</option>
+        </select>
+        <span style="color:#64748b;">|</span>
+        <select id="newLabelSelect">
+          <option value="Animal">Animal</option>
+          <option value="Item">Item</option>
+          <option value="Guard">Guard</option>
+          <option value="Zone">Zone</option>
+        </select>
+        <input id="newEmojiInput" value="🦜" style="width:32px; text-align:center;" title="Emoji" />
+        <input id="newNameInput" placeholder="Name (e.g. Pip)" style="width:95px;" />
+        <button id="addNodeBtn">+ Node</button>
+      </div>
     `;
 
     this.canvas = this.shadowRoot.querySelector("canvas");
     this.ctx = this.canvas.getContext("2d");
     this.statsEl = this.shadowRoot.querySelector("#stats");
+
+    const toggleEditBtn = this.shadowRoot.querySelector("#toggleEditBtn");
+    const edgeTypeSelect = this.shadowRoot.querySelector("#edgeTypeSelect");
+
+    toggleEditBtn.addEventListener("click", () => {
+      this.editMode = !this.editMode;
+      toggleEditBtn.textContent = this.editMode ? "🛠️ Edit: ON (Shift+Drag)" : "🛠️ Edit: OFF";
+      toggleEditBtn.classList.toggle("active", this.editMode);
+    });
+
+    this.shadowRoot.querySelector("#addNodeBtn").addEventListener("click", () => {
+      const label = this.shadowRoot.querySelector("#newLabelSelect").value;
+      const emoji = this.shadowRoot.querySelector("#newEmojiInput").value.trim() || "🐾";
+      const nameInput = this.shadowRoot.querySelector("#newNameInput");
+      const name = nameInput.value.trim() || `${label}_${Math.floor(Math.random() * 90 + 10)}`;
+      nameInput.value = "";
+
+      this.dispatchEvent(
+        new CustomEvent("node-create", {
+          detail: { label, emoji, name }
+        })
+      );
+    });
   }
 
   connectedCallback() {
@@ -154,16 +233,29 @@ export class GraphVisualizer extends HTMLElement {
     };
 
     this.canvas.addEventListener("mousedown", (e) => {
-      const hit = findNodeAt(getMousePos(e));
-      if (hit) {
+      const pos = getMousePos(e);
+      const hit = findNodeAt(pos);
+      if (!hit) return;
+
+      this.alpha = Math.max(this.alpha, 0.35);
+      this.dispatchEvent(new CustomEvent("node-select", { detail: hit }));
+
+      if (this.editMode && e.shiftKey) {
+        this.linkStartNode = hit;
+        this.pointerPos = pos;
+      } else {
         this.draggedNode = hit;
-        this.alpha = Math.max(this.alpha, 0.35);
-        this.dispatchEvent(new CustomEvent("node-select", { detail: hit }));
       }
     });
 
     window.addEventListener("mousemove", (e) => {
       const pos = getMousePos(e);
+      this.pointerPos = pos;
+
+      if (this.linkStartNode) {
+        return;
+      }
+
       if (this.draggedNode) {
         this.draggedNode.x = pos.x;
         this.draggedNode.y = pos.y;
@@ -174,7 +266,23 @@ export class GraphVisualizer extends HTMLElement {
       }
     });
 
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", (e) => {
+      if (this.linkStartNode) {
+        const targetNode = findNodeAt(getMousePos(e));
+        if (targetNode && targetNode.id !== this.linkStartNode.id) {
+          const relType = this.shadowRoot.querySelector("#edgeTypeSelect").value;
+          this.dispatchEvent(
+            new CustomEvent("edge-create", {
+              detail: {
+                sourceId: this.linkStartNode.id,
+                targetId: targetNode.id,
+                relType
+              }
+            })
+          );
+        }
+        this.linkStartNode = null;
+      }
       this.draggedNode = null;
     });
   }
@@ -423,6 +531,19 @@ export class GraphVisualizer extends HTMLElement {
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#cbd5e1";
       ctx.fillText(String(edge.type || ""), midX, midY - 8);
+    }
+
+    // Draw active Shift+Drag relationship preview line
+    if (this.linkStartNode) {
+      ctx.save();
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(this.linkStartNode.x, this.linkStartNode.y);
+      ctx.lineTo(this.pointerPos.x, this.pointerPos.y);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 2. Draw nodes with emoji stamps
