@@ -78,6 +78,8 @@
         <button id="btnMap" class="active">🗺️ Zoo Map</button>
         <button id="btnGraph">🕸️ Graph X-Ray</button>
       </div>
+      <zoo-hud-bar id="hud"></zoo-hud-bar>
+      <zoo-action-dock id="actionDock"></zoo-action-dock>
       <zoo-viewport id="zooMap"></zoo-viewport>
       <graph-visualizer id="visualizer" class="hidden"></graph-visualizer>
     </div>
@@ -89,13 +91,21 @@
     import "./src/components/zoo-viewport.js";
     import "./src/components/graph-visualizer.js";
     import "./src/components/cypher-repl.js";
+    import "./src/components/zoo-hud-bar.js";
+    import "./src/components/zoo-action-dock.js";
 
     const zooMap = document.getElementById("zooMap");
     const visualizer = document.getElementById("visualizer");
     const repl = document.getElementById("repl");
+    const hud = document.getElementById("hud");
+    const actionDock = document.getElementById("actionDock");
     const btnMap = document.getElementById("btnMap");
     const btnGraph = document.getElementById("btnGraph");
     const relate = new RelateClient();
+
+    let turnCount = 1;
+    let selectedNode = null;
+    let latestSnapshot = { nodes: [], edges: [] };
 
     btnMap.addEventListener("click", () => {
       btnMap.classList.add("active");
@@ -111,10 +121,30 @@
       zooMap.classList.add("hidden");
     });
 
-    async function refreshViews() {
-      const snapshot = await relate.fetchFullGraph();
-      zooMap.setGraph(snapshot);
-      visualizer.setGraph(snapshot);
+    async function refreshAll() {
+      latestSnapshot = await relate.fetchFullGraph();
+      zooMap.setGraph(latestSnapshot);
+      visualizer.setGraph(latestSnapshot);
+
+      // Count escaped animals
+      const exitZone = latestSnapshot.nodes.find((n) => n.props?.name === "Service Exit");
+      const escapedCount = exitZone
+        ? latestSnapshot.edges.filter((e) => e.type === "IN_ZONE" && e.target === exitZone.id).length
+        : 0;
+
+      hud.updateState({ escaped: escapedCount, total: 2, turns: turnCount, alert: false });
+
+      if (selectedNode) {
+        const freshNode = latestSnapshot.nodes.find((n) => n.id === selectedNode.id);
+        if (freshNode) {
+          selectedNode = {
+            id: freshNode.id,
+            label: Array.isArray(freshNode.labels) ? freshNode.labels[0] : freshNode.labels,
+            props: freshNode.props || {}
+          };
+          actionDock.setSelection(selectedNode, latestSnapshot);
+        }
+      }
     }
 
     async function executeStatements(rawCypher) {
@@ -138,6 +168,27 @@
       try {
         await relate.init();
         repl.setReady(true);
+        // Auto-seed game on boot
+        const seedCypher = `MATCH (n) DETACH DELETE n;
+CREATE
+  (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', stealth: 8}),
+  (ink:Animal {name: 'Inky', species: 'Octopus', emoji: '🐙', stealth: 10}),
+  (guard:Guard {name: 'Bob', emoji: '👮', alert: false}),
+  (key:Item {name: 'Keycard', emoji: '🪪'}),
+  (cage:Zone {name: 'Primate Enclosure', emoji: '🌿', locked: true, gx: 3, gy: 2}),
+  (tank:Zone {name: 'Touch Tank', emoji: '💧', locked: false, gx: 3, gy: 7}),
+  (plaza:Zone {name: 'Main Plaza', emoji: '⛲', locked: false, gx: 9, gy: 5}),
+  (exit:Zone {name: 'Service Exit', emoji: '🚪', locked: true, gx: 13, gy: 5}),
+
+  (milo)-[:IN_ZONE]->(cage),
+  (ink)-[:IN_ZONE]->(tank),
+  (guard)-[:IN_ZONE]->(plaza),
+  (guard)-[:CARRIES]->(key),
+  (tank)-[:PIPE_TO]->(plaza),
+  (cage)-[:GATE_TO {gateId: 'north_gate', locked: true}]->(plaza),
+  (plaza)-[:GATE_TO {gateId: 'exit_gate', locked: true}]->(exit);`;
+        await executeStatements(seedCypher);
+        await refreshAll();
       } catch (err) {
         repl.showError(`Failed to boot Relate WASM: ${err.message}`);
       }
@@ -147,14 +198,33 @@
       try {
         const res = await executeStatements(e.detail.cypher);
         repl.showResult(res);
-        await refreshViews();
+        await refreshAll();
       } catch (err) {
         repl.showError(err.message);
       }
     });
 
-    zooMap.addEventListener("node-select", (e) => repl.inspectNode(e.detail));
-    visualizer.addEventListener("node-select", (e) => repl.inspectNode(e.detail));
+    zooMap.addEventListener("node-select", (e) => {
+      selectedNode = e.detail;
+      repl.inspectNode(selectedNode);
+      actionDock.setSelection(selectedNode, latestSnapshot);
+    });
+    visualizer.addEventListener("node-select", (e) => {
+      selectedNode = e.detail;
+      repl.inspectNode(selectedNode);
+      actionDock.setSelection(selectedNode, latestSnapshot);
+    });
+
+    actionDock.addEventListener("execute-action", async (e) => {
+      const { cypher, animRoute } = e.detail;
+      if (animRoute && selectedNode?.props?.name) {
+        zooMap.queueRouteAnimation(selectedNode.props.name, animRoute);
+      }
+      turnCount++;
+      const res = await executeStatements(cypher);
+      repl.showResult(res);
+      await refreshAll();
+    });
   </script>
 </body>
 </html>

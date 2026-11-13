@@ -21,6 +21,8 @@ export class ZooViewport extends HTMLElement {
     this.selectedAnimalId = null;
     this.emojiCache = new Map();
     this.terrainGrid = this._generateTerrain();
+    this.visualPositions = new Map();
+    this.waypointQueues = new Map();
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -73,6 +75,7 @@ export class ZooViewport extends HTMLElement {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     this.canvas.addEventListener("click", (e) => this._handleClick(e));
+    this._startAnimLoop();
     this._render();
   }
 
@@ -303,8 +306,12 @@ export class ZooViewport extends HTMLElement {
       const label = Array.isArray(node.labels) ? node.labels[0] : node.labels;
       if (label === "Zone") continue; // Zones are represented by the rooms themselves
 
-      const cx = (gx + 0.5) * TILE_SIZE;
-      const cy = (gy + 0.5) * TILE_SIZE;
+      const vPos = this.visualPositions.get(id) || {
+        x: (gx + 0.5) * TILE_SIZE,
+        y: (gy + 0.5) * TILE_SIZE
+      };
+      const cx = vPos.x;
+      const cy = vPos.y + (this.waypointQueues.get(id)?.length > 0 ? Math.sin(performance.now() * 0.015) * 3 : 0);
       const props = node.props || {};
       const emoji = props.emoji || "🐾";
 
@@ -436,6 +443,81 @@ export class ZooViewport extends HTMLElement {
     const cx = (gx + 0.5) * TILE_SIZE;
     const cy = (gy + 0.5) * TILE_SIZE;
     this.ctx.drawImage(stamp, cx - stamp.width / 2, cy - stamp.height / 2);
+  }
+
+  queueRouteAnimation(animalName, routeKey) {
+    const animal = this.nodes.find((n) => n.props?.name === animalName);
+    if (!animal) return;
+
+    const routes = {
+      tank_to_plaza: [
+        [3, 8], [3, 9], [4, 9], [5, 9], [6, 9], [7, 9], [8, 9], [8, 8], [8, 7], [8, 6]
+      ],
+      cage_to_plaza: [
+        [3, 2], [4, 2], [5, 2], [6, 2], [7, 2], [8, 2], [9, 2], [9, 3], [9, 4], [9, 5]
+      ],
+      plaza_to_exit: [
+        [9, 5], [10, 5], [11, 5], [12, 5], [13, 5]
+      ],
+      unlock_valves: [
+        [9, 5], [9, 5]
+      ]
+    };
+
+    const gridPts = routes[routeKey];
+    if (!gridPts) return;
+
+    this.waypointQueues.set(
+      animal.id,
+      gridPts.map(([c, r]) => ({
+        x: (c + 0.5) * TILE_SIZE,
+        y: (r + 0.5) * TILE_SIZE
+      }))
+    );
+  }
+
+  _startAnimLoop() {
+    const step = () => {
+      let needsRedraw = false;
+      const posMap = this._computePositions();
+
+      for (const [id, targetGrid] of posMap.entries()) {
+        const targetPx = {
+          x: (targetGrid.gx + 0.5) * TILE_SIZE,
+          y: (targetGrid.gy + 0.5) * TILE_SIZE
+        };
+
+        if (!this.visualPositions.has(id)) {
+          this.visualPositions.set(id, { ...targetPx });
+          needsRedraw = true;
+          continue;
+        }
+
+        const curr = this.visualPositions.get(id);
+        const queue = this.waypointQueues.get(id);
+        const nextTarget = queue && queue.length > 0 ? queue[0] : targetPx;
+
+        const dx = nextTarget.x - curr.x;
+        const dy = nextTarget.y - curr.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 2) {
+          const speed = queue && queue.length > 0 ? 5.5 : 4.5;
+          curr.x += (dx / dist) * Math.min(speed, dist);
+          curr.y += (dy / dist) * Math.min(speed, dist);
+          needsRedraw = true;
+        } else if (queue && queue.length > 0) {
+          curr.x = nextTarget.x;
+          curr.y = nextTarget.y;
+          queue.shift();
+          needsRedraw = true;
+        }
+      }
+
+      if (needsRedraw) this._render();
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 }
 
