@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zoo Escape — Relate WASM Workbench</title>
+  <title>Zoo Escape — Relate WASM</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -13,12 +13,55 @@
       height: 100%;
       background: #0f172a;
       overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
     }
     .workbench {
       display: grid;
       grid-template-columns: 1fr 440px;
+      grid-template-rows: 100vh;
       width: 100vw;
       height: 100vh;
+      overflow: hidden;
+    }
+    .stage, cypher-repl {
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    .mode-switch {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 10;
+      display: flex;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #334155;
+      border-radius: 999px;
+      padding: 3px;
+      gap: 4px;
+    }
+    .mode-switch button {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-switch button.active {
+      background: #0284c7;
+      color: #ffffff;
+    }
+    .hidden {
+      display: none !important;
     }
     @media (max-width: 820px) {
       .workbench {
@@ -30,26 +73,51 @@
 </head>
 <body>
   <div class="workbench">
-    <graph-visualizer id="visualizer"></graph-visualizer>
+    <div class="stage">
+      <div class="mode-switch">
+        <button id="btnMap" class="active">🗺️ Zoo Map</button>
+        <button id="btnGraph">🕸️ Graph X-Ray</button>
+      </div>
+      <zoo-viewport id="zooMap"></zoo-viewport>
+      <graph-visualizer id="visualizer" class="hidden"></graph-visualizer>
+    </div>
     <cypher-repl id="repl"></cypher-repl>
   </div>
 
   <script type="module">
     import { RelateClient } from "./src/worker/relate-client.js";
+    import "./src/components/zoo-viewport.js";
     import "./src/components/graph-visualizer.js";
     import "./src/components/cypher-repl.js";
 
+    const zooMap = document.getElementById("zooMap");
     const visualizer = document.getElementById("visualizer");
     const repl = document.getElementById("repl");
+    const btnMap = document.getElementById("btnMap");
+    const btnGraph = document.getElementById("btnGraph");
     const relate = new RelateClient();
 
-    async function refreshGraph() {
+    btnMap.addEventListener("click", () => {
+      btnMap.classList.add("active");
+      btnGraph.classList.remove("active");
+      zooMap.classList.remove("hidden");
+      visualizer.classList.add("hidden");
+    });
+
+    btnGraph.addEventListener("click", () => {
+      btnGraph.classList.add("active");
+      btnMap.classList.remove("active");
+      visualizer.classList.remove("hidden");
+      zooMap.classList.add("hidden");
+    });
+
+    async function refreshViews() {
       const snapshot = await relate.fetchFullGraph();
+      zooMap.setGraph(snapshot);
       visualizer.setGraph(snapshot);
     }
 
     async function executeStatements(rawCypher) {
-      // Split semicolon-separated Cypher statements for multi-step seed scripts
       const statements = rawCypher
         .split(";")
         .map((s) => s.trim())
@@ -66,7 +134,6 @@
       return lastResult;
     }
 
-    // Boot Relate WASM Worker
     (async () => {
       try {
         await relate.init();
@@ -76,21 +143,18 @@
       }
     })();
 
-    // Handle REPL execution
     repl.addEventListener("run-cypher", async (e) => {
       try {
         const res = await executeStatements(e.detail.cypher);
         repl.showResult(res);
-        await refreshGraph();
+        await refreshViews();
       } catch (err) {
         repl.showError(err.message);
       }
     });
 
-    // Clicking a node in the canvas inspects its properties in the REPL
-    visualizer.addEventListener("node-select", (e) => {
-      repl.inspectNode(e.detail);
-    });
+    zooMap.addEventListener("node-select", (e) => repl.inspectNode(e.detail));
+    visualizer.addEventListener("node-select", (e) => repl.inspectNode(e.detail));
   </script>
 </body>
 </html>

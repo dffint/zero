@@ -5,20 +5,20 @@ const PRESETS = [
 CREATE
   (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', stealth: 8}),
   (ink:Animal {name: 'Inky', species: 'Octopus', emoji: '🐙', stealth: 10}),
-  (guard:Guard {name: 'Officer Bob', emoji: '👮', alert: false}),
-  (key:Item {name: 'Master Keycard', emoji: '🪪'}),
-  (cage:Zone {name: 'Primate Enclosure', emoji: '🌿', locked: true}),
-  (tank:Zone {name: 'Touch Tank', emoji: '💧', locked: false}),
-  (plaza:Zone {name: 'Main Plaza', emoji: '⛲', locked: false}),
-  (exit:Zone {name: 'Service Exit', emoji: '🚪', locked: true}),
+  (guard:Guard {name: 'Bob', emoji: '👮', alert: false}),
+  (key:Item {name: 'Keycard', emoji: '🪪'}),
+  (cage:Zone {name: 'Primate Enclosure', emoji: '🌿', locked: true, gx: 3, gy: 2}),
+  (tank:Zone {name: 'Touch Tank', emoji: '💧', locked: false, gx: 3, gy: 7}),
+  (plaza:Zone {name: 'Main Plaza', emoji: '⛲', locked: false, gx: 9, gy: 5}),
+  (exit:Zone {name: 'Service Exit', emoji: '🚪', locked: true, gx: 13, gy: 5}),
 
   (milo)-[:IN_ZONE]->(cage),
   (ink)-[:IN_ZONE]->(tank),
   (guard)-[:IN_ZONE]->(plaza),
   (guard)-[:CARRIES]->(key),
   (tank)-[:PIPE_TO]->(plaza),
-  (cage)-[:GATE_TO {locked: true}]->(plaza),
-  (plaza)-[:GATE_TO {locked: true}]->(exit);`
+  (cage)-[:GATE_TO {gateId: 'north_gate', locked: true}]->(plaza),
+  (plaza)-[:GATE_TO {gateId: 'exit_gate', locked: true}]->(exit);`
   },
   {
     label: "2. Octopus Steals Key",
@@ -147,6 +147,7 @@ export class CypherRepl extends HTMLElement {
         }
         .output-wrap {
           flex: 1;
+          min-height: 0;
           padding: 12px 16px;
           overflow-y: auto;
           display: flex;
