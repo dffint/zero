@@ -293,9 +293,9 @@ export class ZooViewport extends HTMLElement {
     // 2. Draw Pipe Dream-style tiled network
     this._drawPipeNetwork();
 
-    // 3. Draw Gate Statuses directly from Relate [:GATE_TO] edges
-    const gate1 = this.edges.find((e) => e.type === "GATE_TO" && e.props?.gateId === "north_gate");
-    const gate2 = this.edges.find((e) => e.type === "GATE_TO" && e.props?.gateId === "exit_gate");
+    // 3. Draw Gate Statuses directly from Relate [:CONNECTS_TO] edges
+    const gate1 = this.edges.find((e) => e.type === "CONNECTS_TO" && e.props?.gateId === "north_gate");
+    const gate2 = this.edges.find((e) => e.type === "CONNECTS_TO" && e.props?.gateId === "exit_gate");
 
     this._drawGate(6, 3, gate1 ? gate1.props?.locked !== false : true);
     this._drawGate(12, 5, gate2 ? gate2.props?.locked !== false : true);
@@ -306,13 +306,15 @@ export class ZooViewport extends HTMLElement {
       const label = Array.isArray(node.labels) ? node.labels[0] : node.labels;
       if (label === "Zone") continue; // Zones are represented by the rooms themselves
 
+      const props = node.props || {};
+      if (label === "Animal" && props.escaped) continue;
+
       const vPos = this.visualPositions.get(id) || {
         x: (gx + 0.5) * TILE_SIZE,
         y: (gy + 0.5) * TILE_SIZE
       };
       const cx = vPos.x;
       const cy = vPos.y + (this.waypointQueues.get(id)?.length > 0 ? Math.sin(performance.now() * 0.015) * 3 : 0);
-      const props = node.props || {};
       const emoji = props.emoji || "🐾";
 
       // Selection ring

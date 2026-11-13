@@ -93,17 +93,23 @@
     import "./src/components/cypher-repl.js";
     import "./src/components/zoo-hud-bar.js";
     import "./src/components/zoo-action-dock.js";
+    import "./src/components/zoo-victory-modal.js";
+    import { CAMPAIGN_LEVELS, calculateStars } from "./src/levels/campaign.js";
 
     const zooMap = document.getElementById("zooMap");
     const visualizer = document.getElementById("visualizer");
     const repl = document.getElementById("repl");
     const hud = document.getElementById("hud");
     const actionDock = document.getElementById("actionDock");
+    const victoryModal = document.createElement("zoo-victory-modal");
+    document.body.appendChild(victoryModal);
     const btnMap = document.getElementById("btnMap");
     const btnGraph = document.getElementById("btnGraph");
     const relate = new RelateClient();
 
+    let currentLevelIndex = 0;
     let turnCount = 1;
+    let movesUsed = 0;
     let selectedNode = null;
     let latestSnapshot = { nodes: [], edges: [] };
 
@@ -121,18 +127,26 @@
       zooMap.classList.add("hidden");
     });
 
-    async function refreshAll() {
+    async function loadLevel(index) {
+      const level = CAMPAIGN_LEVELS[index];
+      currentLevelIndex = index;
+      turnCount = 1;
+      movesUsed = 0;
+      await executeStatements(level.cypherSeed);
+      await refreshAll(level);
+    }
+
+    async function refreshAll(levelOverride) {
+      const level = levelOverride || CAMPAIGN_LEVELS[currentLevelIndex];
       latestSnapshot = await relate.fetchFullGraph();
       zooMap.setGraph(latestSnapshot);
       visualizer.setGraph(latestSnapshot);
 
-      // Count escaped animals
-      const exitZone = latestSnapshot.nodes.find((n) => n.props?.name === "Service Exit");
-      const escapedCount = exitZone
-        ? latestSnapshot.edges.filter((e) => e.type === "IN_ZONE" && e.target === exitZone.id).length
-        : 0;
+      const animals = latestSnapshot.nodes.filter((n) => Array.isArray(n.labels) ? n.labels.includes("Animal") : n.labels === "Animal");
+      const totalAnimals = animals.length;
+      const escapedCount = animals.filter((a) => a.props?.escaped).length;
 
-      hud.updateState({ escaped: escapedCount, total: 2, turns: turnCount, alert: false });
+      hud.updateState({ escaped: escapedCount, total: totalAnimals, turns: turnCount, alert: false, levelTitle: level?.title, parMoves: level?.parMoves || 0 });
 
       if (selectedNode) {
         const freshNode = latestSnapshot.nodes.find((n) => n.id === selectedNode.id);
@@ -144,6 +158,18 @@
           };
           actionDock.setSelection(selectedNode, latestSnapshot);
         }
+      }
+
+      // Check win condition
+      if (totalAnimals > 0 && escapedCount === totalAnimals) {
+        const stars = calculateStars(movesUsed, level.parMoves);
+        victoryModal.show({
+          levelTitle: level.title,
+          movesUsed,
+          parMoves: level.parMoves,
+          stars,
+          hasNextLevel: currentLevelIndex < CAMPAIGN_LEVELS.length - 1
+        });
       }
     }
 
@@ -168,27 +194,7 @@
       try {
         await relate.init();
         repl.setReady(true);
-        // Auto-seed game on boot
-        const seedCypher = `MATCH (n) DETACH DELETE n;
-CREATE
-  (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', stealth: 8}),
-  (ink:Animal {name: 'Inky', species: 'Octopus', emoji: '🐙', stealth: 10}),
-  (guard:Guard {name: 'Bob', emoji: '👮', alert: false}),
-  (key:Item {name: 'Keycard', emoji: '🪪'}),
-  (cage:Zone {name: 'Primate Enclosure', emoji: '🌿', locked: true, gx: 3, gy: 2}),
-  (tank:Zone {name: 'Touch Tank', emoji: '💧', locked: false, gx: 3, gy: 7}),
-  (plaza:Zone {name: 'Main Plaza', emoji: '⛲', locked: false, gx: 9, gy: 5}),
-  (exit:Zone {name: 'Service Exit', emoji: '🚪', locked: true, gx: 13, gy: 5}),
-
-  (milo)-[:IN_ZONE]->(cage),
-  (ink)-[:IN_ZONE]->(tank),
-  (guard)-[:IN_ZONE]->(plaza),
-  (guard)-[:CARRIES]->(key),
-  (tank)-[:PIPE_TO]->(plaza),
-  (cage)-[:GATE_TO {gateId: 'north_gate', locked: true}]->(plaza),
-  (plaza)-[:GATE_TO {gateId: 'exit_gate', locked: true}]->(exit);`;
-        await executeStatements(seedCypher);
-        await refreshAll();
+        await loadLevel(0);
       } catch (err) {
         repl.showError(`Failed to boot Relate WASM: ${err.message}`);
       }
@@ -220,11 +226,28 @@ CREATE
       if (animRoute && selectedNode?.props?.name) {
         zooMap.queueRouteAnimation(selectedNode.props.name, animRoute);
       }
+      movesUsed++;
       turnCount++;
       const res = await executeStatements(cypher);
       repl.showResult(res);
       await refreshAll();
     });
+
+    victoryModal.addEventListener("replay-level", async () => {
+      await loadLevel(currentLevelIndex);
+    });
+
+    victoryModal.addEventListener("next-level", async () => {
+      const nextIndex = currentLevelIndex + 1;
+      if (nextIndex < CAMPAIGN_LEVELS.length) {
+        await loadLevel(nextIndex);
+      }
+    });
+
+    hud.shadowRoot?.querySelector?.("#resetBtn").addEventListener?.("click", async () => {
+      await loadLevel(currentLevelIndex);
+    });
+  </script>
   </script>
 </body>
 </html>

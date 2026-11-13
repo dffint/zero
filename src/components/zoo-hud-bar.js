@@ -63,8 +63,11 @@ export class ZooHudBar extends HTMLElement {
     });
   }
 
-  updateState({ escaped = 0, total = 2, turns = 1, alert = false }) {
+  updateState({ escaped = 0, total = 2, turns = 1, alert = false, levelTitle = '', parMoves = 0 }) {
     this.escapedEl.textContent = `🐾 Escaped: ${escaped} / ${total}`;
+    if (levelTitle && parMoves) {
+      this.escapedEl.textContent += ` · ${levelTitle} (Par ${parMoves})`;
+    }
     this.turnsEl.textContent = `⏱ Turn ${turns}`;
     this.alertEl.textContent = alert ? "🚨 Alert!" : "🟢 Undetected";
     this.alertEl.style.color = alert ? "#f87171" : "#4ade80";
