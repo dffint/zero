@@ -107,7 +107,9 @@ export class ZooActionDock extends HTMLElement {
 
     const actions = [];
 
-    // 1. VERB: ESCAPE (Standing in an exit zone)
+    const atGateId = props.atGate ?? null;
+
+    // ESCAPE
     if (currentZone.props?.isExit) {
       actions.push({
         verb: "ESCAPE",
@@ -120,13 +122,14 @@ export class ZooActionDock extends HTMLElement {
       });
     }
 
-    // 2A. VERB: TRAVERSE along outgoing [:CONNECTS_TO] edges from currentZone
-    const outgoingConns = edges.filter(
-      (e) => e.source === currentZone.id && e.type === "CONNECTS_TO"
+    const connectedEdges = edges.filter(
+      (e) => e.type === "CONNECTS_TO" && (e.source === currentZone.id || e.target === currentZone.id)
     );
 
-    for (const conn of outgoingConns) {
-      const targetZone = nodeById.get(conn.target);
+    for (const conn of connectedEdges) {
+      const isOutgoing = conn.source === currentZone.id;
+      const targetZoneId = isOutgoing ? conn.target : conn.source;
+      const targetZone = nodeById.get(targetZoneId);
       if (!targetZone) continue;
 
       const cProps = conn.props || {};
@@ -134,53 +137,50 @@ export class ZooActionDock extends HTMLElement {
       const reqTrait = cProps.trait || null;
       const traitOk = !reqTrait || reqTrait === trait;
 
+      if (!isOutgoing && reqTrait) continue;
+
       if (!isLocked && traitOk) {
         const icon = cProps.icon || "➡️";
         actions.push({
           verb: "TRAVERSE",
           label: `${icon} Move to ${targetZone.props?.name}`,
-          animRoute: cProps.animRoute || null,
           cypher: `
             MATCH (a:Animal)-[r:IN_ZONE]->(z) WHERE id(a) = ${animalId}
             MATCH (dest:Zone) WHERE id(dest) = ${targetZone.id}
+            SET a.atGate = null
             DELETE r
             CREATE (a)-[:IN_ZONE]->(dest);
           `
         });
+      } else if (isLocked) {
+        if (atGateId !== conn.id) {
+          actions.push({
+            verb: "APPROACH_LOCK",
+            label: `🚶 Walk to ${targetZone.props?.name} Lock`,
+            cypher: `
+              MATCH (a:Animal) WHERE id(a) = ${animalId}
+              SET a.atGate = ${conn.id};
+            `
+          });
+        } else {
+          const matchingKey = carriedItems.find(
+            (item) => item.props?.unlocks === cProps.lockType
+          );
+          if (matchingKey) {
+            actions.push({
+              verb: "UNLOCK",
+              cssClass: "verb-unlock",
+              label: `🔓 Swipe ${matchingKey.props?.name} (${matchingKey.props?.emoji || "🔑"})`,
+              cypher: `
+                MATCH (z1)-[c:CONNECTS_TO]->(z2) WHERE id(c) = ${conn.id}
+                SET c.locked = false, z2.locked = false;
+                MATCH (a:Animal) WHERE id(a) = ${animalId}
+                SET a.atGate = null;
+              `
+            });
+          }
+        }
       }
-    }
-
-    // 2B. VERB: UNLOCK any locked [:CONNECTS_TO] gate connected to currentZone (from EITHER side)
-    const adjacentGates = edges.filter(
-      (e) =>
-        e.type === "CONNECTS_TO" &&
-        e.props?.locked === true &&
-        (e.source === currentZone.id || e.target === currentZone.id)
-    );
-
-    for (const conn of adjacentGates) {
-      const cProps = conn.props || {};
-      const matchingKey = carriedItems.find(
-        (item) => item.props?.unlocks === cProps.lockType
-      );
-      if (!matchingKey) continue;
-
-      const zA = nodeById.get(conn.source);
-      const zB = nodeById.get(conn.target);
-      const doorLabel =
-        conn.source === currentZone.id
-          ? zB?.props?.name
-          : `${zA?.props?.name} Gate`;
-
-      actions.push({
-        verb: "UNLOCK",
-        cssClass: "verb-unlock",
-        label: `🔓 Unlock ${doorLabel} (${matchingKey.props?.emoji || "🔑"})`,
-        cypher: `
-          MATCH (z1)-[c:CONNECTS_TO]->(z2) WHERE id(c) = ${conn.id}
-          SET c.locked = false, z2.locked = false;
-        `
-      });
     }
 
     // 3. VERB: TAKE (Loose items in room OR items carried by a Guard in same room)

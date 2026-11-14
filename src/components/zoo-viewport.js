@@ -247,6 +247,23 @@ export class ZooViewport extends HTMLElement {
       const isCarried=this.edges.some(e=>e.target===n.id && e.type==="CARRIES");
       if(isCarried) continue;
 
+      if(n.props?.atGate != null){
+        const gateEdge=this.edges.find(e=>e.id===n.props.atGate);
+        if(gateEdge){
+          const zA=this.zoneRects.get(gateEdge.source);
+          const zB=this.zoneRects.get(gateEdge.target);
+          if(zA && zB){
+            const pathTiles=this._buildOrthogonalTilePath(zA,zB,null);
+            const corridorTiles=pathTiles.filter(([c,r])=>this.terrainGrid[r]?.[c]?.biome==="ground");
+            if(corridorTiles.length>0){
+              const lockTile = zB.node.props?.isExit ? corridorTiles[Math.max(0, corridorTiles.length-2)] : corridorTiles[Math.min(corridorTiles.length-1,1)];
+              posMap.set(n.id,{gx:lockTile[0],gy:lockTile[1],node:n,carriedItems:carriedByEntity.get(n.id)||[]});
+              continue;
+            }
+          }
+        }
+      }
+
       let zoneId=null;
       const inZone=this.edges.find(e=>e.source===n.id && e.type==="IN_ZONE");
       if(inZone) zoneId=inZone.target;
