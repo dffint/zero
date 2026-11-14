@@ -327,6 +327,29 @@
       await refreshAll();
     });
 
+    visualizer.addEventListener("node-delete", async (e) => {
+      await executeStatements(`MATCH (n) WHERE id(n) = ${e.detail.id} DETACH DELETE n;`);
+      await refreshAll();
+    });
+
+    visualizer.addEventListener("edge-delete", async (e) => {
+      await executeStatements(`MATCH ()-[r]->() WHERE id(r) = ${e.detail.id} DELETE r;`);
+      await refreshAll();
+    });
+
+    visualizer.addEventListener("edge-update", async (e) => {
+      const { id, preset } = e.detail;
+      const propMap = {
+        door: "{icon: '🚪', locked: false}",
+        locked: "{icon: '🔒', lockType: 'security_gate', locked: true}",
+        pipe: "{icon: '🕳️', trait: 'aquatic', locked: false}",
+        vent: "{icon: '🪜', trait: 'climber', locked: false}"
+      };
+      const propsCypher = propMap[preset] || "{locked: false}";
+      await executeStatements(`MATCH ()-[r]->() WHERE id(r) = ${id} SET r = ${propsCypher};`);
+      await refreshAll();
+    });
+
     visualizer.addEventListener("level-save-slot", (e) => {
       const levelObj = serializeGraphToLevel(latestSnapshot, e.detail);
       saveCustomLevelToBrowser(levelObj);

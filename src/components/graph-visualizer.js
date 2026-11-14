@@ -212,9 +212,36 @@ export class GraphVisualizer extends HTMLElement {
           text-overflow: ellipsis;
           white-space: nowrap;
         }
+        .edge-popover {
+          position: absolute;
+          z-index: 25;
+          background: rgba(15, 23, 42, 0.96);
+          border: 1px solid #38bdf8;
+          border-radius: 12px;
+          padding: 8px;
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          box-shadow: 0 12px 32px rgba(0,0,0,0.75);
+          font-family: system-ui, sans-serif;
+          min-width: 165px;
+        }
+        .edge-popover.hidden { display: none; }
+        .edge-popover .pop-title { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #94a3b8; padding: 0 4px 4px; border-bottom: 1px solid #1e293b; }
+        .edge-popover button { background: #1e293b; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; text-align: left; cursor: pointer; }
+        .edge-popover button:hover { background: #334155; border-color: #38bdf8; }
+        .edge-popover button.danger { color: #fca5a5; border-color: #7f1d1d; }
       </style>
       <canvas></canvas>
       <div class="badge" id="stats">0 nodes · 0 edges</div>
+      <div class="edge-popover hidden" id="edgePopover">
+        <div class="pop-title" id="popTitle">Connector Settings</div>
+        <button data-preset="door">🚪 Open Doorway</button>
+        <button data-preset="locked">🔒 Locked Security Gate</button>
+        <button data-preset="pipe">🕳️ Aquatic Pipe (🐙)</button>
+        <button data-preset="vent">🪜 Climber Air Vent (🐒)</button>
+        <button data-preset="delete" class="danger">🗑️ Delete Relationship</button>
+      </div>
       <div class="editor-panel">
         <button class="edit-toggle" id="toggleEditBtn">🛠️ Edit Graph: OFF</button>
         <div class="drawer hidden" id="editorDrawer">
@@ -320,6 +347,23 @@ export class GraphVisualizer extends HTMLElement {
     this.shadowRoot.querySelector("#exportJsonBtn").addEventListener("click", () => {
       this.dispatchEvent(new CustomEvent("level-export-json", { detail: getSaveMeta() }));
     });
+
+    this.activePopoverEdge = null;
+    this.popoverEl = this.shadowRoot.querySelector("#edgePopover");
+    this.popoverEl.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const edge = this.activePopoverEdge;
+        this.popoverEl.classList.add("hidden");
+        this.activePopoverEdge = null;
+        if (!edge) return;
+        const preset = btn.dataset.preset;
+        if (preset === "delete") {
+          this.dispatchEvent(new CustomEvent("edge-delete", { detail: { id: edge.id } }));
+        } else {
+          this.dispatchEvent(new CustomEvent("edge-update", { detail: { id: edge.id, preset } }));
+        }
+      });
+    });
   }
 
   connectedCallback() {
@@ -408,16 +452,57 @@ export class GraphVisualizer extends HTMLElement {
     this.canvas.addEventListener("mousedown", (e) => {
       const pos = getMousePos(e);
       const hit = findNodeAt(pos);
-      if (!hit) return;
 
-      this.alpha = Math.max(this.alpha, 0.35);
-      this.dispatchEvent(new CustomEvent("node-select", { detail: hit }));
+      // Hide any open edge popover first
+      if (this.popoverEl) {
+        this.popoverEl.classList.add("hidden");
+        this.activePopoverEdge = null;
+      }
 
-      if (this.editMode && e.shiftKey) {
-        this.linkStartNode = hit;
-        this.pointerPos = pos;
-      } else {
-        this.draggedNode = hit;
+      if (hit) {
+        this.alpha = Math.max(this.alpha, 0.35);
+        this.dispatchEvent(new CustomEvent("node-select", { detail: hit }));
+
+        if (this.editMode && e.shiftKey) {
+          this.linkStartNode = hit;
+          this.pointerPos = pos;
+        } else {
+          this.draggedNode = hit;
+        }
+        return;
+      }
+
+      // Edge popover in edit mode
+      if (this.editMode) {
+        const _pointToSegmentPush = (pos, s, t, tolerance) => {
+          const px = pos.x, py = pos.y;
+          const sx = s.x, sy = s.y, tx = t.x, ty = t.y;
+          const vx = tx - sx, vy = ty - sy;
+          const wx = px - sx, wy = py - sy;
+          const c1 = vx * wx + vy * wy;
+          if (c1 <= 0) return Math.hypot(px - sx, py - sy) <= tolerance;
+          const c2 = vx * vx + vy * vy;
+          if (c2 <= c1) return Math.hypot(px - tx, py - ty) <= tolerance;
+          const b = c1 / c2;
+          const pbx = sx + b * vx;
+          const pby = sy + b * vy;
+          return Math.hypot(px - pbx, py - pby) <= tolerance;
+        };
+        const hitEdge = this.edges.find(edge => {
+          const s = this.nodeMap.get(edge.source);
+          const t = this.nodeMap.get(edge.target);
+          return s && t && _pointToSegmentPush(pos, s, t, 18);
+        });
+        if (hitEdge) {
+          this.activePopoverEdge = hitEdge;
+          const popTitle = this.shadowRoot.querySelector("#popTitle");
+          if (popTitle) popTitle.textContent = `[:${hitEdge.type}] Options`;
+          if (this.popoverEl) {
+            this.popoverEl.style.left = `${Math.min(this.canvas.clientWidth - 180, pos.x + 8)}px`;
+            this.popoverEl.style.top = `${Math.min(this.canvas.clientHeight - 190, pos.y + 8)}px`;
+            this.popoverEl.classList.remove("hidden");
+          }
+        }
       }
     });
 
@@ -457,6 +542,46 @@ export class GraphVisualizer extends HTMLElement {
         this.linkStartNode = null;
       }
       this.draggedNode = null;
+    });
+
+    const _pointToSegmentPush = (pos, s, t, tolerance) => {
+      const px = pos.x, py = pos.y;
+      const sx = s.x, sy = s.y, tx = t.x, ty = t.y;
+      const vx = tx - sx, vy = ty - sy;
+      const wx = px - sx, wy = py - sy;
+      const c1 = vx * wx + vy * wy;
+      if (c1 <= 0) return Math.hypot(px - sx, py - sy) <= tolerance;
+      const c2 = vx * vx + vy * vy;
+      if (c2 <= c1) return Math.hypot(px - tx, py - ty) <= tolerance;
+      const b = c1 / c2;
+      const pbx = sx + b * vx;
+      const pby = sy + b * vy;
+      return Math.hypot(px - pbx, py - pby) <= tolerance;
+    };
+
+    const findEdgeAt = (pos) => {
+      for (const edge of this.edges) {
+        const s = this.nodeMap.get(edge.source);
+        const t = this.nodeMap.get(edge.target);
+        if (!s || !t) continue;
+        if (_pointToSegmentPush(pos, s, t, 12)) return edge;
+      }
+      return null;
+    };
+
+    this.canvas.addEventListener("contextmenu", (e) => {
+      if (!this.editMode) return;
+      e.preventDefault();
+      const pos = getMousePos(e);
+      const hitNode = findNodeAt(pos);
+      if (hitNode) {
+        this.dispatchEvent(new CustomEvent("node-delete", { detail: { id: hitNode.id } }));
+        return;
+      }
+      const hitEdge = findEdgeAt(pos);
+      if (hitEdge) {
+        this.dispatchEvent(new CustomEvent("edge-delete", { detail: { id: hitEdge.id } }));
+      }
     });
   }
 
