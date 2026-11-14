@@ -1,0 +1,256 @@
+from collections import deque
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
+
+
+@dataclass(frozen=True)
+class WorldState:
+    """Immutable, hashable snapshot of the Zoo Escape graph for BFS exploration."""
+    animal_zones: Tuple[Tuple[int, int], ...]    # sorted (animal_id, zone_id)
+    animal_escaped: Tuple[Tuple[int, bool], ...] # sorted (animal_id, is_escaped)
+    item_holders: Tuple[Tuple[int, str, int], ...] # sorted (item_id, 'zone'|'entity', holder_id)
+    unlocked_edges: Tuple[int, ...]              # sorted edge_ids that have been unlocked
+
+
+def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[str, Any]:
+    """
+    Runs a Breadth-First Search across the 5 universal game verbs
+    (TRAVERSE, TAKE, TRADE, UNLOCK, ESCAPE) to prove solvability and compute Par.
+    """
+    nodes = {n["id"]: n for n in level_data.get("nodes", [])}
+    edges = level_data.get("edges", [])
+
+    def get_label(node: Dict[str, Any]) -> str:
+        lbls = node.get("labels", [])
+        return lbls[0] if isinstance(lbls, list) and lbls else str(lbls)
+
+    animals = {nid: n for nid, n in nodes.items() if get_label(n) == "Animal"}
+    guards = {nid: n for nid, n in nodes.items() if get_label(n) == "Guard"}
+    items = {nid: n for nid, n in nodes.items() if get_label(n) == "Item"}
+    zones = {nid: n for nid, n in nodes.items() if get_label(n) == "Zone"}
+
+    if not animals:
+        return {"solvable": False, "reason": "Level has no Animal nodes."}
+    if not any(z.get("props", {}).get("isExit") for z in zones.values()):
+        return {"solvable": False, "reason": "Level has no Zone with isExit=true."}
+
+    # Static topology lookups
+    connects_edges = [e for e in edges if e.get("type") == "CONNECTS_TO"]
+    wants_pairs = {
+        (e["source"], e["target"]) for e in edges if e.get("type") == "WANTS"
+    }
+
+    # Initial positions from edges
+    init_animal_zones: Dict[int, int] = {}
+    init_guard_zones: Dict[int, int] = {}
+    init_item_holders: Dict[int, Tuple[str, int]] = {}
+    init_unlocked: set[int] = set()
+
+    for e in edges:
+        etype = e.get("type")
+        src, dst = e.get("source"), e.get("target")
+        if etype == "IN_ZONE":
+            if src in animals:
+                init_animal_zones[src] = dst
+            elif src in guards:
+                init_guard_zones[src] = dst
+            elif src in items:
+                init_item_holders[src] = ("zone", dst)
+        elif etype == "CARRIES":
+            if dst in items:
+                init_item_holders[dst] = ("entity", src)
+        elif etype == "CONNECTS_TO":
+            if not e.get("props", {}).get("locked", False):
+                init_unlocked.add(e["id"])
+
+    # Verify every animal starts in a valid zone
+    for aid in animals:
+        if aid not in init_animal_zones:
+            name = animals[aid].get("props", {}).get("name", aid)
+            return {"solvable": False, "reason": f"Animal '{name}' is not linked to any Zone via [:IN_ZONE]."}
+
+    start_state = WorldState(
+        animal_zones=tuple(sorted(init_animal_zones.items())),
+        animal_escaped=tuple(sorted((aid, bool(animals[aid].get("props", {}).get("escaped", False))) for aid in animals)),
+        item_holders=tuple(sorted((iid, htype, hid) for iid, (htype, hid) in init_item_holders.items())),
+        unlocked_edges=tuple(sorted(init_unlocked)),
+    )
+
+    queue = deque([(start_state, [])])
+    visited = {start_state}
+
+    while queue:
+        state, path = queue.popleft()
+
+        if len(visited) > max_states:
+            return {
+                "solvable": False,
+                "reason": f"Search exceeded {max_states} states without finding an exit.",
+                "states_explored": len(visited),
+            }
+
+        escaped_map = dict(state.animal_escaped)
+        if all(escaped_map.values()):
+            return {
+                "solvable": True,
+                "par_moves": len(path),
+                "solution_steps": path,
+                "states_explored": len(visited),
+            }
+
+        az_map = dict(state.animal_zones)
+        ih_map = {iid: (htype, hid) for iid, htype, hid in state.item_holders}
+        unlocked_set = set(state.unlocked_edges)
+
+        # Generate all legal moves for each unescaped animal
+        for aid, animal in animals.items():
+            if escaped_map.get(aid):
+                continue
+
+            aprops = animal.get("props", {})
+            aname = aprops.get("name", f"Animal#{aid}")
+            atrait = aprops.get("trait")
+            curr_zone_id = az_map[aid]
+            curr_zone = zones.get(curr_zone_id, {})
+            zname = curr_zone.get("props", {}).get("name", f"Zone#{curr_zone_id}")
+
+            carried_items = [
+                iid for iid, (htype, hid) in ih_map.items()
+                if htype == "entity" and hid == aid
+            ]
+
+            # 1. VERB: ESCAPE
+            if curr_zone.get("props", {}).get("isExit"):
+                next_esc = dict(escaped_map)
+                next_esc[aid] = True
+                next_state = WorldState(
+                    animal_zones=state.animal_zones,
+                    animal_escaped=tuple(sorted(next_esc.items())),
+                    item_holders=state.item_holders,
+                    unlocked_edges=state.unlocked_edges,
+                )
+                if next_state not in visited:
+                    visited.add(next_state)
+                    queue.append((next_state, path + [f"[ESCAPE] {aname} escapes through {zname}!"]))
+
+            # 2. VERB: TRAVERSE & UNLOCK
+            for conn in connects_edges:
+                cid = conn["id"]
+                src, dst = conn["source"], conn["target"]
+                cprops = conn.get("props", {})
+                is_locked = cid not in unlocked_set
+
+                # 2A. TRAVERSE (outgoing from curr_zone_id)
+                if src == curr_zone_id and not is_locked:
+                    req_trait = cprops.get("trait")
+                    if not req_trait or req_trait == atrait:
+                        dest_name = zones.get(dst, {}).get("props", {}).get("name", f"Zone#{dst}")
+                        next_az = dict(az_map)
+                        next_az[aid] = dst
+                        next_state = WorldState(
+                            animal_zones=tuple(sorted(next_az.items())),
+                            animal_escaped=state.animal_escaped,
+                            item_holders=state.item_holders,
+                            unlocked_edges=state.unlocked_edges,
+                        )
+                        if next_state not in visited:
+                            visited.add(next_state)
+                            queue.append((next_state, path + [f"[TRAVERSE] {aname} moves {zname} -> {dest_name}"]))
+
+                # 2B. UNLOCK (from either side of a locked gate)
+                if is_locked and (src == curr_zone_id or dst == curr_zone_id):
+                    lock_type = cprops.get("lockType")
+                    matching_keys = [
+                        iid for iid in carried_items
+                        if items[iid].get("props", {}).get("unlocks") == lock_type
+                    ]
+                    if matching_keys:
+                        key_name = items[matching_keys[0]].get("props", {}).get("name", "Key")
+                        other_id = dst if src == curr_zone_id else src
+                        other_name = zones.get(other_id, {}).get("props", {}).get("name", f"Zone#{other_id}")
+                        next_unlocked = tuple(sorted(unlocked_set | {cid}))
+                        next_state = WorldState(
+                            animal_zones=state.animal_zones,
+                            animal_escaped=state.animal_escaped,
+                            item_holders=state.item_holders,
+                            unlocked_edges=next_unlocked,
+                        )
+                        if next_state not in visited:
+                            visited.add(next_state)
+                            queue.append((next_state, path + [f"[UNLOCK] {aname} unlocks {other_name} using {key_name}"]))
+
+            # 3. VERB: TAKE (loose items in room OR steal from guard in room)
+            for iid, (htype, hid) in ih_map.items():
+                iname = items[iid].get("props", {}).get("name", f"Item#{iid}")
+                can_take = False
+                action_desc = ""
+
+                if htype == "zone" and hid == curr_zone_id:
+                    can_take = True
+                    action_desc = f"[TAKE] {aname} picks up {iname} in {zname}"
+                elif htype == "entity" and hid in guards and init_guard_zones.get(hid) == curr_zone_id:
+                    gname = guards[hid].get("props", {}).get("name", "Guard")
+                    can_take = True
+                    action_desc = f"[TAKE] {aname} steals {iname} from {gname} in {zname}"
+
+                if can_take:
+                    next_ih = dict(ih_map)
+                    next_ih[iid] = ("entity", aid)
+                    next_state = WorldState(
+                        animal_zones=state.animal_zones,
+                        animal_escaped=state.animal_escaped,
+                        item_holders=tuple(sorted((k, v[0], v[1]) for k, v in next_ih.items())),
+                        unlocked_edges=state.unlocked_edges,
+                    )
+                    if next_state not in visited:
+                        visited.add(next_state)
+                        queue.append((next_state, path + [action_desc]))
+
+            # 4. VERB: TRADE (partner animal in same room wants an item we carry)
+            for pid, partner in animals.items():
+                if pid == aid or escaped_map.get(pid) or az_map.get(pid) != curr_zone_id:
+                    continue
+                pname = partner.get("props", {}).get("name", f"Animal#{pid}")
+                partner_items = [
+                    iid for iid, (htype, hid) in ih_map.items()
+                    if htype == "entity" and hid == pid
+                ]
+
+                for wanted_id in carried_items:
+                    if (pid, wanted_id) not in wants_pairs:
+                        continue
+                    wname = items[wanted_id].get("props", {}).get("name", "Item")
+
+                    if partner_items:
+                        for reward_id in partner_items:
+                            rname = items[reward_id].get("props", {}).get("name", "Reward")
+                            next_ih = dict(ih_map)
+                            next_ih[wanted_id] = ("entity", pid)
+                            next_ih[reward_id] = ("entity", aid)
+                            next_state = WorldState(
+                                animal_zones=state.animal_zones,
+                                animal_escaped=state.animal_escaped,
+                                item_holders=tuple(sorted((k, v[0], v[1]) for k, v in next_ih.items())),
+                                unlocked_edges=state.unlocked_edges,
+                            )
+                            if next_state not in visited:
+                                visited.add(next_state)
+                                queue.append((next_state, path + [f"[TRADE] {aname} trades {wname} to {pname} for {rname}"]))
+                    else:
+                        next_ih = dict(ih_map)
+                        next_ih[wanted_id] = ("entity", pid)
+                        next_state = WorldState(
+                            animal_zones=state.animal_zones,
+                            animal_escaped=state.animal_escaped,
+                            item_holders=tuple(sorted((k, v[0], v[1]) for k, v in next_ih.items())),
+                            unlocked_edges=state.unlocked_edges,
+                        )
+                        if next_state not in visited:
+                            visited.add(next_state)
+                            queue.append((next_state, path + [f"[TRADE] {aname} gives {wname} to {pname}"]))
+
+    return {
+        "solvable": False,
+        "reason": "Deadlock: No valid sequence of moves allows all animals to reach an exit.",
+        "states_explored": len(visited),
+    }

@@ -14,6 +14,46 @@ const DEFAULT_EMOJIS = {
   Default: "⚪"
 };
 
+const PALETTE_TABS = {
+  Animals: [
+    { label: "Animal", emoji: "🐒", name: "Milo", trait: "climber" },
+    { label: "Animal", emoji: "🐙", name: "Inky", trait: "aquatic" },
+    { label: "Animal", emoji: "🐘", name: "Ellie", trait: "heavy" },
+    { label: "Animal", emoji: "🦜", name: "Pip", trait: "flyer" },
+    { label: "Animal", emoji: "🦝", name: "Bandit", trait: "lockpick" },
+    { label: "Animal", emoji: "🐧", name: "Waddles", trait: "aquatic" },
+    { label: "Animal", emoji: "🦒", name: "Stretch", trait: "tall" },
+    { label: "Guard",  emoji: "👮", name: "Guard" }
+  ],
+  Items: [
+    { label: "Item", emoji: "🥜", name: "Peanuts" },
+    { label: "Item", emoji: "🐟", name: "Fish" },
+    { label: "Item", emoji: "🍌", name: "Banana" },
+    { label: "Item", emoji: "🍎", name: "Apple" },
+    { label: "Item", emoji: "🪪", name: "Keycard", unlocks: "security_gate" },
+    { label: "Item", emoji: "🔧", name: "Wrench", unlocks: "pipe_valve" },
+    { label: "Item", emoji: "🗝️", name: "Brass Key", unlocks: "cage_lock" },
+    { label: "Item", emoji: "📻", name: "Radio", unlocks: "distraction" }
+  ],
+  Enclosures: [
+    { label: "Zone", emoji: "🌿", name: "Primate Pen", biome: "grass" },
+    { label: "Zone", emoji: "💧", name: "Aquarium", biome: "water" },
+    { label: "Zone", emoji: "🏜️", name: "Savannah", biome: "sand" },
+    { label: "Zone", emoji: "❄️", name: "Arctic Pool", biome: "ice" },
+    { label: "Zone", emoji: "⛲", name: "Main Plaza", biome: "plaza" },
+    { label: "Zone", emoji: "🍔", name: "Food Court", biome: "plaza" },
+    { label: "Zone", emoji: "⚙️", name: "Pump Room", biome: "metal" },
+    { label: "Zone", emoji: "🚪", name: "Service Exit", biome: "exit", isExit: true }
+  ]
+};
+
+const EDGE_TYPES = [
+  { type: "IN_ZONE",     color: "#10b981", desc: "Place in room" },
+  { type: "CARRIES",     color: "#3b82f6", desc: "Hold item" },
+  { type: "WANTS",       color: "#a855f7", desc: "Barter desire" },
+  { type: "CONNECTS_TO", color: "#f59e0b", desc: "Door / pipe link" }
+];
+
 export class GraphVisualizer extends HTMLElement {
   constructor() {
     super();
@@ -63,61 +103,143 @@ export class GraphVisualizer extends HTMLElement {
           border-radius: 999px;
           pointer-events: none;
         }
-        .editor-bar {
+        .editor-panel {
           position: absolute;
           top: 14px;
           right: 14px;
           z-index: 12;
           display: flex;
-          align-items: center;
-          gap: 6px;
+          flex-direction: column;
+          align-items: flex-end;
+          gap: 8px;
+          font-family: system-ui, sans-serif;
+        }
+        .edit-toggle {
           background: rgba(15, 23, 42, 0.92);
           border: 1px solid #334155;
-          border-radius: 10px;
-          padding: 6px 10px;
-          font-family: system-ui, sans-serif;
-          font-size: 12px;
           color: #e2e8f0;
-          flex-wrap: wrap;
-        }
-        .editor-bar select, .editor-bar input, .editor-bar button {
-          background: #1e293b;
-          border: 1px solid #475569;
-          color: #f8fafc;
-          border-radius: 6px;
-          padding: 4px 8px;
-          font-size: 11px;
-        }
-        .editor-bar button {
+          border-radius: 999px;
+          padding: 6px 14px;
+          font-size: 12px;
+          font-weight: 700;
           cursor: pointer;
-          font-weight: 600;
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
         }
-        .editor-bar button.active {
+        .edit-toggle.active {
           background: #d97706;
           border-color: #fbbf24;
           color: #ffffff;
         }
+        .drawer {
+          background: rgba(15, 23, 42, 0.95);
+          border: 1px solid #334155;
+          border-radius: 14px;
+          padding: 12px;
+          width: 236px;
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .drawer.hidden {
+          display: none;
+        }
+        .section-title {
+          font-size: 10px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.06em;
+          color: #94a3b8;
+        }
+        .edge-pills {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 5px;
+        }
+        .edge-pill {
+          background: #1e293b;
+          border: 1px solid #334155;
+          color: #cbd5e1;
+          border-radius: 999px;
+          padding: 4px 9px;
+          font-family: ui-monospace, monospace;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.12s ease;
+        }
+        .edge-pill:hover {
+          border-color: #94a3b8;
+          color: #ffffff;
+        }
+        .edge-pill.active {
+          background: var(--pill-color, #0284c7);
+          border-color: #ffffff;
+          color: #ffffff;
+        }
+        .palette-grid {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 6px;
+        }
+        .tile-btn {
+          background: #1e293b;
+          border: 1px solid #334155;
+          border-radius: 10px;
+          padding: 6px 2px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 2px;
+          cursor: pointer;
+          transition: transform 0.1s ease, border-color 0.12s ease;
+        }
+        .tile-btn:hover {
+          background: #334155;
+          border-color: #38bdf8;
+          transform: translateY(-1px);
+        }
+        .tile-btn .emo {
+          font-size: 20px;
+          line-height: 1.1;
+        }
+        .tile-btn .lbl {
+          font-size: 9.5px;
+          color: #cbd5e1;
+          font-weight: 600;
+          max-width: 48px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
       </style>
       <canvas></canvas>
       <div class="badge" id="stats">0 nodes · 0 edges</div>
-      <div class="editor-bar">
-        <button id="toggleEditBtn">🛠️ Edit: OFF</button>
-        <select id="edgeTypeSelect" title="Relationship type for Shift+Drag">
-          <option value="WANTS">[:WANTS]</option>
-          <option value="CARRIES">[:CARRIES]</option>
-          <option value="IN_ZONE">[:IN_ZONE]</option>
-          <option value="CONNECTS_TO">[:CONNECTS_TO]</option>
-        </select>
-        <span style="color:#64748b;">|</span>
-        <select id="newLabelSelect">
-          <option value="Animal">Animal</option>
-          <option value="Item">Item</option>
-          <option value="Guard">Guard</option>
-          <option value="Zone">Zone</option>
-        </select>
-        <input id="newEmojiInput" value="🦜" style="width:32px; text-align:center;" title="Emoji" />
-        <input id="newNameInput" placeholder="Name (e.g. Pip)" style="width:95px;" />
-        <button id="addNodeBtn">+ Node</button>
+      <div class="editor-panel">
+        <button class="edit-toggle" id="toggleEditBtn">🛠️ Edit Graph: OFF</button>
+        <div class="drawer hidden" id="editorDrawer">
+          <div class="section-title">1. Shift+Drag Edge Verb</div>
+          <div class="edge-pills" id="edgePills"></div>
+          <div class="section-title">2. Spawn Node</div>
+          <div class="tab-bar" id="paletteTabs" style="display:flex; gap:4px;"></div>
+          <div class="palette-grid" id="paletteGrid"></div>
+          <div class="section-title">3. Save as Level</div>
+          <div style="display:flex; gap:5px;">
+            <select id="levelSlotSelect" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px;font-size:11px;">
+              <option value="1">Level 1</option>
+              <option value="2">Level 2</option>
+              <option value="3" selected>Level 3</option>
+              <option value="4">Level 4</option>
+              <option value="5">Level 5</option>
+            </select>
+            <input id="levelParInput" type="number" value="8" min="1" max="50" title="3-Star Par Moves" style="width:46px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px;font-size:11px;text-align:center;" />
+            <input id="levelTitleInput" placeholder="Level Title" value="Custom Heist" style="flex:1;min-width:0;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px 6px;font-size:11px;" />
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button id="saveSlotBtn" class="edge-pill" style="flex:1;background:#16a34a;border-color:#4ade80;color:#fff;text-align:center;">💾 Save Slot</button>
+            <button id="exportJsonBtn" class="edge-pill" style="flex:1;background:#0284c7;border-color:#38bdf8;color:#fff;text-align:center;">⬇️ Export JSON</button>
+          </div>
+        </div>
       </div>
     `;
 
@@ -125,27 +247,78 @@ export class GraphVisualizer extends HTMLElement {
     this.ctx = this.canvas.getContext("2d");
     this.statsEl = this.shadowRoot.querySelector("#stats");
 
+    this.selectedEdgeType = "WANTS";
+
     const toggleEditBtn = this.shadowRoot.querySelector("#toggleEditBtn");
-    const edgeTypeSelect = this.shadowRoot.querySelector("#edgeTypeSelect");
+    const editorDrawer = this.shadowRoot.querySelector("#editorDrawer");
+    const edgePillsEl = this.shadowRoot.querySelector("#edgePills");
+    const paletteGridEl = this.shadowRoot.querySelector("#paletteGrid");
 
     toggleEditBtn.addEventListener("click", () => {
       this.editMode = !this.editMode;
-      toggleEditBtn.textContent = this.editMode ? "🛠️ Edit: ON (Shift+Drag)" : "🛠️ Edit: OFF";
+      toggleEditBtn.textContent = this.editMode ? "🛠️ Edit Graph: ON" : "🛠️ Edit Graph: OFF";
       toggleEditBtn.classList.toggle("active", this.editMode);
+      editorDrawer.classList.toggle("hidden", !this.editMode);
     });
 
-    this.shadowRoot.querySelector("#addNodeBtn").addEventListener("click", () => {
-      const label = this.shadowRoot.querySelector("#newLabelSelect").value;
-      const emoji = this.shadowRoot.querySelector("#newEmojiInput").value.trim() || "🐾";
-      const nameInput = this.shadowRoot.querySelector("#newNameInput");
-      const name = nameInput.value.trim() || `${label}_${Math.floor(Math.random() * 90 + 10)}`;
-      nameInput.value = "";
+    EDGE_TYPES.forEach(({ type, color, desc }) => {
+      const pill = document.createElement("button");
+      pill.className = "edge-pill" + (type === this.selectedEdgeType ? " active" : "");
+      pill.style.setProperty("--pill-color", color);
+      pill.textContent = `:${type}`;
+      pill.title = desc;
+      pill.addEventListener("click", () => {
+        this.selectedEdgeType = type;
+        edgePillsEl.querySelectorAll(".edge-pill").forEach((el) => el.classList.remove("active"));
+        pill.classList.add("active");
+      });
+      edgePillsEl.appendChild(pill);
+    });
 
-      this.dispatchEvent(
-        new CustomEvent("node-create", {
-          detail: { label, emoji, name }
-        })
-      );
+    const tabsEl = this.shadowRoot.querySelector("#paletteTabs");
+    let activeTab = "Animals";
+    const renderPaletteGrid = () => {
+      paletteGridEl.innerHTML = "";
+      (PALETTE_TABS[activeTab] || []).forEach((preset) => {
+        const btn = document.createElement("button");
+        btn.className = "tile-btn";
+        btn.title = `Spawn ${preset.label}: ${preset.name}`;
+        btn.innerHTML = `<span class="emo">${preset.emoji}</span><span class="lbl">${preset.name}</span>`;
+        btn.addEventListener("click", () => {
+          this.dispatchEvent(new CustomEvent("node-create", { detail: { ...preset } }));
+        });
+        paletteGridEl.appendChild(btn);
+      });
+    };
+
+    Object.keys(PALETTE_TABS).forEach((tabName) => {
+      const tabBtn = document.createElement("button");
+      tabBtn.className = "edge-pill" + (tabName === activeTab ? " active" : "");
+      tabBtn.style.setProperty("--pill-color", "#0284c7");
+      tabBtn.textContent = tabName;
+      tabBtn.addEventListener("click", () => {
+        activeTab = tabName;
+        tabsEl.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+        tabBtn.classList.add("active");
+        renderPaletteGrid();
+      });
+      tabsEl.appendChild(tabBtn);
+    });
+
+    renderPaletteGrid();
+
+    const getSaveMeta = () => ({
+      id: Number(this.shadowRoot.querySelector("#levelSlotSelect").value),
+      parMoves: Number(this.shadowRoot.querySelector("#levelParInput").value) || 8,
+      title: this.shadowRoot.querySelector("#levelTitleInput").value.trim() || "Custom Heist"
+    });
+
+    this.shadowRoot.querySelector("#saveSlotBtn").addEventListener("click", () => {
+      this.dispatchEvent(new CustomEvent("level-save-slot", { detail: getSaveMeta() }));
+    });
+
+    this.shadowRoot.querySelector("#exportJsonBtn").addEventListener("click", () => {
+      this.dispatchEvent(new CustomEvent("level-export-json", { detail: getSaveMeta() }));
     });
   }
 
@@ -270,7 +443,7 @@ export class GraphVisualizer extends HTMLElement {
       if (this.linkStartNode) {
         const targetNode = findNodeAt(getMousePos(e));
         if (targetNode && targetNode.id !== this.linkStartNode.id) {
-          const relType = this.shadowRoot.querySelector("#edgeTypeSelect").value;
+          const relType = this.selectedEdgeType;
           this.dispatchEvent(
             new CustomEvent("edge-create", {
               detail: {

@@ -7,19 +7,35 @@ export class ZooHudBar extends HTMLElement {
         :host {
           position: absolute;
           top: 14px;
-          right: 14px;
-          z-index: 10;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 11;
           display: flex;
           align-items: center;
-          gap: 12px;
+          gap: 10px;
           background: rgba(15, 23, 42, 0.92);
           border: 1px solid #334155;
           border-radius: 999px;
-          padding: 6px 14px;
+          padding: 5px 14px;
           color: #f8fafc;
           font-family: system-ui, sans-serif;
           font-size: 12px;
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+          white-space: nowrap;
+        }
+        select {
+          background: #1e293b;
+          border: 1px solid #475569;
+          color: #38bdf8;
+          border-radius: 999px;
+          padding: 3px 10px;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          outline: none;
+        }
+        select:hover {
+          border-color: #38bdf8;
         }
         .pill {
           display: flex;
@@ -44,33 +60,55 @@ export class ZooHudBar extends HTMLElement {
         }
         button:hover {
           background: #334155;
+          color: #ffffff;
         }
       </style>
-      <div class="pill" id="escaped">🐾 Escaped: 0 / 2</div>
+
+      <select id="levelSelect" title="Select Campaign or Custom Level"></select>
       <div class="divider"></div>
-      <div class="pill" id="alert">🟢 Undetected</div>
+      <div class="pill" id="escaped">🐾 0 / 2</div>
       <div class="divider"></div>
-      <div class="pill" id="turns">⏱ Turn 1</div>
-      <button id="resetBtn">↻ Reset</button>
+      <div class="pill" id="moves">⏱ 0 / Par 7</div>
+      <button id="resetBtn" title="Restart Current Level">↻ Reset</button>
     `;
 
+    this.levelSelectEl = this.shadowRoot.querySelector("#levelSelect");
     this.escapedEl = this.shadowRoot.querySelector("#escaped");
-    this.alertEl = this.shadowRoot.querySelector("#alert");
-    this.turnsEl = this.shadowRoot.querySelector("#turns");
+    this.movesEl = this.shadowRoot.querySelector("#moves");
+
+    this.levelSelectEl.addEventListener("change", () => {
+      const selectedId = Number(this.levelSelectEl.value);
+      this.dispatchEvent(new CustomEvent("level-change", { detail: { levelId: selectedId } }));
+    });
 
     this.shadowRoot.querySelector("#resetBtn").addEventListener("click", () => {
       this.dispatchEvent(new CustomEvent("reset-game"));
     });
   }
 
-  updateState({ escaped = 0, total = 2, turns = 1, alert = false, levelTitle = '', parMoves = 0 }) {
-    this.escapedEl.textContent = `🐾 Escaped: ${escaped} / ${total}`;
-    if (levelTitle && parMoves) {
-      this.escapedEl.textContent += ` · ${levelTitle} (Par ${parMoves})`;
+  /**
+   * Populates the dropdown with all built-in + custom saved levels
+   * and highlights the currently active level.
+   */
+  setLevels(levels = [], currentLevelId = 1) {
+    this.levelSelectEl.innerHTML = "";
+    levels.forEach((lvl) => {
+      const opt = document.createElement("option");
+      opt.value = lvl.id;
+      opt.textContent = lvl.title || `Level ${lvl.id}`;
+      if (lvl.id === currentLevelId) opt.selected = true;
+      this.levelSelectEl.appendChild(opt);
+    });
+  }
+
+  updateState({ escaped = 0, total = 2, moves = 0, parMoves = 7, currentLevelId = null }) {
+    this.escapedEl.textContent = `🐾 ${escaped} / ${total}`;
+    this.movesEl.textContent = `⏱ ${moves} / Par ${parMoves}`;
+    this.movesEl.style.color = moves <= parMoves ? "#4ade80" : "#fbbf24";
+
+    if (currentLevelId !== null && Number(this.levelSelectEl.value) !== currentLevelId) {
+      this.levelSelectEl.value = String(currentLevelId);
     }
-    this.turnsEl.textContent = `⏱ Turn ${turns}`;
-    this.alertEl.textContent = alert ? "🚨 Alert!" : "🟢 Undetected";
-    this.alertEl.style.color = alert ? "#f87171" : "#4ade80";
   }
 }
 
