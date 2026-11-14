@@ -1,4 +1,4 @@
-import init, * as relateMod from "@relate/relate-wasm";
+import init, * as relateMod from "/node_modules/@relate/relate-wasm/relate.js";
 
 let db = null;
 

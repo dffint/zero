@@ -1,0 +1,8 @@
+{
+  "id": 1,
+  "title": "Level 1: The Touch Tank Heist",
+  "subtitle": "Inky can swim through pipes; Milo can sneak through unlocked doors.",
+  "parMoves": 7,
+  "unlockedVerbs": ["TRAVERSE", "TAKE", "UNLOCK", "ESCAPE"],
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', trait: 'climber', escaped: false}),\n  (inky:Animal {name: 'Inky', species: 'Octopus', emoji: '🐙', trait: 'aquatic', escaped: false}),\n  (bob:Guard {name: 'Bob', emoji: '👮'}),\n  (key:Item {name: 'Keycard', emoji: '🪪', unlocks: 'security_gate'}),\n\n  (cage:Zone {name: 'Primate Enclosure', emoji: '🌿', gx: 3, gy: 2, isExit: false}),\n  (tank:Zone {name: 'Touch Tank', emoji: '💧', gx: 3, gy: 7, isExit: false}),\n  (plaza:Zone {name: 'Main Plaza', emoji: '⛲', gx: 9, gy: 5, isExit: false}),\n  (exit:Zone {name: 'Service Exit', emoji: '🚪', gx: 13, gy: 5, isExit: true}),\n\n  (milo)-[:IN_ZONE]->(cage),\n  (inky)-[:IN_ZONE]->(tank),\n  (bob)-[:IN_ZONE]->(plaza),\n  (bob)-[:CARRIES]->(key),\n\n  (tank)-[:CONNECTS_TO {icon: '🕳️', trait: 'aquatic', locked: false, animRoute: 'tank_to_plaza'}]->(plaza),\n  (cage)-[:CONNECTS_TO {icon: '🚪', gateId: 'north_gate', lockType: 'security_gate', locked: true, animRoute: 'cage_to_plaza'}]->(plaza),\n  (plaza)-[:CONNECTS_TO {icon: '🚪', gateId: 'exit_gate', lockType: 'security_gate', locked: true, animRoute: 'plaza_to_exit'}]->(exit);\n"
+}

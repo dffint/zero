@@ -127,13 +127,13 @@
     import "./src/components/zoo-hud-bar.js";
     import "./src/components/zoo-action-dock.js";
     import "./src/components/zoo-victory-modal.js";
-    import { CAMPAIGN_LEVELS, calculateStars } from "./src/levels/campaign.js";
-    import {
-      serializeGraphToLevel,
-      saveCustomLevelToBrowser,
-      loadCustomLevelsFromBrowser,
-      downloadLevelJson
-    } from "./src/levels/level-io.js";
+    import { serializeGraphToLevel } from "./src/levels/level-io.js";
+
+    function calculateStars(movesUsed, parMoves) {
+      if (movesUsed <= parMoves) return 3;
+      if (movesUsed <= parMoves + 3) return 2;
+      return 1;
+    }
 
     const zooMap = document.getElementById("zooMap");
     const visualizer = document.getElementById("visualizer");
@@ -152,17 +152,33 @@
     let movesUsed = 0;
     let selectedNode = null;
     let latestSnapshot = { nodes: [], edges: [] };
+    let activeLevels = [];
 
-    function getMergedCampaign() {
-      const customMap = loadCustomLevelsFromBrowser();
-      const byId = new Map(CAMPAIGN_LEVELS.map((lvl) => [lvl.id, lvl]));
-      Object.values(customMap).forEach((lvl) => byId.set(lvl.id, lvl));
-      return Array.from(byId.values()).sort((a, b) => a.id - b.id);
+    async function fetchLevels() {
+      const res = await fetch('/api/levels');
+      activeLevels = await res.json();
+      if (activeLevels.length === 0) activeLevels = [{ id: 1, title: 'Loading…', parMoves: 0, cypherSeed: '' }];
     }
 
-    let activeLevels = getMergedCampaign();
-
+    await fetchLevels();
     hud.setLevels(activeLevels, activeLevels[currentLevelIndex]?.id || 1);
+
+    async function saveCurrentLevelToServer(overrides = {}) {
+      const current = activeLevels[currentLevelIndex];
+      if (!current) return;
+      const levelObj = serializeGraphToLevel(latestSnapshot, {
+        id: current.id,
+        title: overrides.title ?? current.title,
+        parMoves: overrides.parMoves ?? current.parMoves
+      });
+      await fetch(`/api/levels/${current.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(levelObj)
+      });
+      await fetchLevels();
+      hud.setLevels(activeLevels, levelObj.id);
+    }
 
     btnMap.addEventListener("click", () => {
       btnMap.classList.add("active");
@@ -185,6 +201,7 @@
       movesUsed = 0;
       await executeStatements(level.cypherSeed);
       await refreshAll(level);
+      visualizer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
     }
 
     async function refreshAll(levelOverride) {
@@ -219,7 +236,7 @@
           movesUsed,
           parMoves: level.parMoves,
           stars,
-          hasNextLevel: currentLevelIndex < CAMPAIGN_LEVELS.length - 1
+          hasNextLevel: currentLevelIndex < activeLevels.length - 1
         });
       }
     }
@@ -290,7 +307,7 @@
 
     victoryModal.addEventListener("next-level", async () => {
       const nextIndex = currentLevelIndex + 1;
-      if (nextIndex < CAMPAIGN_LEVELS.length) {
+      if (nextIndex < activeLevels.length) {
         await loadLevel(nextIndex);
       }
     });
@@ -350,21 +367,36 @@
       await refreshAll();
     });
 
-    visualizer.addEventListener("level-save-slot", (e) => {
-      const levelObj = serializeGraphToLevel(latestSnapshot, e.detail);
-      saveCustomLevelToBrowser(levelObj);
-      activeLevels = getMergedCampaign();
-      currentLevelIndex = activeLevels.findIndex((l) => l.id === levelObj.id);
-      hud.setLevels(activeLevels, levelObj.id);
-      repl.showResult({
-        data: { savedLevel: levelObj.id, title: levelObj.title, parMoves: levelObj.parMoves },
-        durationMs: 0
-      });
+    visualizer.addEventListener("level-save-server", async (e) => {
+      await saveCurrentLevelToServer(e.detail);
+      repl.showResult({ data: { status: "Saved to disk", levelId: activeLevels[currentLevelIndex]?.id }, durationMs: 0 });
     });
 
-    visualizer.addEventListener("level-export-json", (e) => {
-      const levelObj = serializeGraphToLevel(latestSnapshot, e.detail);
-      downloadLevelJson(levelObj);
+    visualizer.addEventListener("level-create-new", async () => {
+      const nextId = activeLevels.reduce((max, l) => Math.max(max, l.id), 0) + 1;
+      const starterSeed = `MATCH (n) DETACH DELETE n;
+CREATE
+  (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', trait: 'climber', escaped: false}),
+  (cage:Zone {name: 'Primate Pen', emoji: '🌿', biome: 'grass', isExit: false}),
+  (exit:Zone {name: 'Service Exit', emoji: '🚪', biome: 'exit', isExit: true}),
+  (milo)-[:IN_ZONE]->(cage),
+  (cage)-[:CONNECTS_TO {icon: '🚪', locked: false}]->(exit);`;
+      const newLevel = {
+        id: nextId,
+        title: `Level ${nextId}: New Heist`,
+        subtitle: "Custom editor level",
+        parMoves: 3,
+        unlockedVerbs: ["TRAVERSE", "TAKE", "TRADE", "UNLOCK", "ESCAPE"],
+        cypherSeed: starterSeed
+      };
+      await fetch(`/api/levels/${nextId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newLevel)
+      });
+      await fetchLevels();
+      await loadLevel(activeLevels.findIndex(l => l.id === nextId));
+      hud.setLevels(activeLevels, nextId);
     });
 
     hud.addEventListener("level-change", async (e) => {

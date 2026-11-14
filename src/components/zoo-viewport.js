@@ -1,6 +1,6 @@
 const TILE_SIZE = 46;
 const COLS = 22;
-const ROWS = 14;
+const ROWS = 15;
 
 const BIOME_PALETTES = {
   grass: { colors: ["#15803d", "#166534", "#14532d"], decor: "🌱" },
@@ -159,14 +159,38 @@ export class ZooViewport extends HTMLElement {
     }
   }
 
-  _buildOrthogonalTilePath(zA,zB,laneOffset=0){
-    const start=[zA.cx,zA.cy], end=[zB.cx,zB.cy];
+  _buildOrthogonalTilePath(zA,zB,trait=null){
+    if(trait==="aquatic"){
+      const start=[zA.cx, zA.r0+zA.h-1];
+      const [endCol, endRow]=[zB.cx, zB.r0+zB.h-1];
+      const channelRow=Math.min(ROWS-1, Math.max(start[1], endRow)+2);
+      const tiles=[start];
+      let [c,r]=start;
+      while(r<channelRow){r++; tiles.push([c,r]);}
+      while(c!==endCol){c+=c<endCol?1:-1; tiles.push([c,r]);}
+      while(r>endRow){r--; tiles.push([c,r]);}
+      return tiles;
+    }
+    if(trait==="climber"){
+      const start=[zA.cx, zA.r0];
+      const [endCol, endRow]=[zB.cx, zB.r0];
+      const ceilingRow=Math.max(0, Math.min(start[1], endRow)-1);
+      const tiles=[start];
+      let [c,r]=start;
+      while(r>ceilingRow){r--; tiles.push([c,r]);}
+      while(c!==endCol){c+=c<endCol?1:-1; tiles.push([c,r]);}
+      while(r<endRow){r++; tiles.push([c,r]);}
+      return tiles;
+    }
+    const goRight=zA.cx<=zB.cx;
+    const start=[goRight?zA.c0+zA.w-1:zA.c0, zA.cy];
+    const [endCol, endRow]=[goRight?zB.c0:zB.c0+zB.w-1, zB.cy];
+    const midCol=goRight?Math.min(COLS-2,start[0]+2):Math.max(1,start[0]-2);
     const tiles=[start];
-    const midCol = zA.cx<zB.cx ? Math.min(COLS-2,zA.c0+zA.w+1+laneOffset) : Math.max(1,zA.c0-2-laneOffset);
     let [c,r]=start;
     while(c!==midCol){c+=c<midCol?1:-1; tiles.push([c,r]);}
-    while(r!==end[1]){r+=r<end[1]?1:-1; tiles.push([c,r]);}
-    while(c!==end[0]){c+=c<end[0]?1:-1; tiles.push([c,r]);}
+    while(r!==endRow){r+=r<endRow?1:-1; tiles.push([c,r]);}
+    while(c!==endCol){c+=c<endCol?1:-1; tiles.push([c,r]);}
     return tiles;
   }
 
@@ -174,9 +198,8 @@ export class ZooViewport extends HTMLElement {
     const zA=this.zoneRects.get(fromZoneId), zB=this.zoneRects.get(toZoneId);
     if(!zA||!zB) return;
     const conn=this.edges.find(e=>e.type==="CONNECTS_TO"&&e.source===fromZoneId&&e.target===toZoneId);
-    const trait=conn?.props?.trait||"walk";
-    const laneOffset=trait==="aquatic"?0:trait==="climber"?1:0;
-    const tileCoords=this._buildOrthogonalTilePath(zA,zB,laneOffset);
+    const trait=conn?.props?.trait||null;
+    const tileCoords=this._buildOrthogonalTilePath(zA,zB,trait);
     const wps=tileCoords.map(([c,r])=>({x:(c+0.5)*TILE_SIZE,y:(r+0.5)*TILE_SIZE,mode:trait}));
     this.waypointQueues.set(aid,wps);
   }
@@ -341,16 +364,20 @@ export class ZooViewport extends HTMLElement {
       const pairKey=[e.source,e.target].sort().join("_");
       const trait=e.props?.trait||null, locked=e.props?.locked===true;
       if(trait==="aquatic"){
-        const path=this._buildOrthogonalTilePath(zA,zB,0);
+        const path=this._buildOrthogonalTilePath(zA,zB,"aquatic");
         this._drawChunkyPipe(path,"#0ea5e9","#bae6fd",false);
-        grate.push({gx:zA.cx,gy:zA.cy+1,icon:"🕳️"},{gx:zB.cx,gy:zB.cy+1,icon:"⛲"});
+        const entryTile=path[0];
+        const exitTile=path[path.length-1];
+        grate.push({gx:entryTile[0],gy:entryTile[1],icon:"🕳️"},{gx:exitTile[0],gy:exitTile[1],icon:"⛲"});
       }else if(trait==="climber"){
-        const path=this._buildOrthogonalTilePath(zA,zB,1);
+        const path=this._buildOrthogonalTilePath(zA,zB,"climber");
         this._drawChunkyPipe(path,"#9333ea","#e9d5ff",true);
-        grate.push({gx:zA.cx+1,gy:zA.cy,icon:"🪜"});
+        const entryTile=path[0];
+        const exitTile=path[path.length-1];
+        grate.push({gx:entryTile[0],gy:entryTile[1],icon:"🪜"},{gx:exitTile[0],gy:exitTile[1],icon:"🪜"});
       }else if(!drawn.has(pairKey)){
         drawn.add(pairKey);
-        const path=this._buildOrthogonalTilePath(zA,zB,0);
+        const path=this._buildOrthogonalTilePath(zA,zB,null);
         this._drawChunkyPipe(path,locked?"#991b1b":"#15803d",locked?"#fca5a5":"#86efac",false);
         const corridorTiles = path.filter(([c,r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
         if(locked || e.props?.lockType){

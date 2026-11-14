@@ -1,0 +1,84 @@
+import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
+import { join, extname } from "node:path";
+
+const PORT = 3000;
+const ROOT_DIR = import.meta.dir;
+const LEVELS_DIR = join(ROOT_DIR, "levels");
+
+await mkdir(LEVELS_DIR, { recursive: true });
+
+const MIME_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".ts": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".svg": "image/svg+xml",
+  ".png": "image/png"
+};
+
+async function loadAllLevels() {
+  const files = await readdir(LEVELS_DIR);
+  const jsonFiles = files.filter((f) => f.endsWith(".json")).sort();
+  const levels = [];
+
+  for (const file of jsonFiles) {
+    try {
+      const raw = await readFile(join(LEVELS_DIR, file), "utf-8");
+      levels.push(JSON.parse(raw));
+    } catch (err) {
+      console.error(`Skipping invalid level file ${file}:`, err);
+    }
+  }
+  return levels.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+}
+
+Bun.serve({
+  port: PORT,
+  async fetch(req) {
+    const url = new URL(req.url);
+
+    if (req.method === "GET" && url.pathname === "/api/levels") {
+      const levels = await loadAllLevels();
+      return Response.json(levels);
+    }
+
+    if (url.pathname === "/@relate/relate-wasm") {
+      const pkgPath = join(ROOT_DIR, "node_modules/@relate/relate-wasm/package.json");
+      const pkg = JSON.parse(await readFile(pkgPath, "utf-8"));
+      const entry = pkg.exports?.["."]?.default || pkg.main || "relate.js";
+      return Response.redirect(new URL(`/node_modules/@relate/relate-wasm/${entry}`, url.origin), 302);
+    }
+
+    const levelMatch = url.pathname.match(/^\/api\/levels\/(\d+)$/);
+    if (req.method === "POST" && levelMatch) {
+      const id = Number(levelMatch[1]);
+      const body = await req.json();
+      body.id = id;
+      const padded = String(id).padStart(2, "0");
+      const filePath = join(LEVELS_DIR, `level-${padded}.json`);
+      await writeFile(filePath, JSON.stringify(body, null, 2), "utf-8");
+      return Response.json({ ok: true, saved: `levels/level-${padded}.json` });
+    }
+
+    let reqPath = url.pathname === "/" ? "/index.html" : url.pathname;
+    const filePath = join(ROOT_DIR, reqPath);
+    const file = Bun.file(filePath);
+
+    if (await file.exists()) {
+      const ext = extname(filePath);
+      return new Response(file, {
+        headers: {
+          "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+          "Cross-Origin-Opener-Policy": "same-origin",
+          "Cross-Origin-Embedder-Policy": "require-corp"
+        }
+      });
+    }
+
+    return new Response("Not Found", { status: 404 });
+  }
+});
+
+console.log(`🐾 Zoo Escape server running at http://localhost:${PORT}`);

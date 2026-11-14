@@ -250,21 +250,16 @@ export class GraphVisualizer extends HTMLElement {
           <div class="section-title">2. Spawn Node</div>
           <div class="tab-bar" id="paletteTabs" style="display:flex; gap:4px;"></div>
           <div class="palette-grid" id="paletteGrid"></div>
-          <div class="section-title">3. Save as Level</div>
+          <div class="section-title">3. Server Level File</div>
           <div style="display:flex; gap:5px;">
-            <select id="levelSlotSelect" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px;font-size:11px;">
-              <option value="1">Level 1</option>
-              <option value="2">Level 2</option>
-              <option value="3" selected>Level 3</option>
-              <option value="4">Level 4</option>
-              <option value="5">Level 5</option>
-            </select>
-            <input id="levelParInput" type="number" value="8" min="1" max="50" title="3-Star Par Moves" style="width:46px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px;font-size:11px;text-align:center;" />
-            <input id="levelTitleInput" placeholder="Level Title" value="Custom Heist" style="flex:1;min-width:0;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px 6px;font-size:11px;" />
+            <input id="levelTitleInput" placeholder="Level Title" value="Custom Heist"
+              style="flex:1;min-width:0;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px 6px;font-size:11px;" />
+            <input id="levelParInput" type="number" value="7" min="1" max="50" title="3-Star Par Moves"
+              style="width:44px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px;font-size:11px;text-align:center;" />
           </div>
           <div style="display:flex; gap:6px;">
-            <button id="saveSlotBtn" class="edge-pill" style="flex:1;background:#16a34a;border-color:#4ade80;color:#fff;text-align:center;">💾 Save Slot</button>
-            <button id="exportJsonBtn" class="edge-pill" style="flex:1;background:#0284c7;border-color:#38bdf8;color:#fff;text-align:center;">⬇️ Export JSON</button>
+            <button id="saveServerBtn" class="edge-pill" style="flex:1;background:#16a34a;border-color:#4ade80;color:#fff;text-align:center;">💾 Save to Server</button>
+            <button id="newLevelBtn" class="edge-pill" style="background:#0284c7;border-color:#38bdf8;color:#fff;text-align:center;" title="Create next level file on disk">+ New</button>
           </div>
         </div>
       </div>
@@ -334,18 +329,19 @@ export class GraphVisualizer extends HTMLElement {
 
     renderPaletteGrid();
 
-    const getSaveMeta = () => ({
-      id: Number(this.shadowRoot.querySelector("#levelSlotSelect").value),
-      parMoves: Number(this.shadowRoot.querySelector("#levelParInput").value) || 8,
-      title: this.shadowRoot.querySelector("#levelTitleInput").value.trim() || "Custom Heist"
+    this.shadowRoot.querySelector("#saveServerBtn").addEventListener("click", () => {
+      this.dispatchEvent(
+        new CustomEvent("level-save-server", {
+          detail: {
+            title: this.shadowRoot.querySelector("#levelTitleInput").value.trim() || "Custom Heist",
+            parMoves: Number(this.shadowRoot.querySelector("#levelParInput").value) || 7
+          }
+        })
+      );
     });
 
-    this.shadowRoot.querySelector("#saveSlotBtn").addEventListener("click", () => {
-      this.dispatchEvent(new CustomEvent("level-save-slot", { detail: getSaveMeta() }));
-    });
-
-    this.shadowRoot.querySelector("#exportJsonBtn").addEventListener("click", () => {
-      this.dispatchEvent(new CustomEvent("level-export-json", { detail: getSaveMeta() }));
+    this.shadowRoot.querySelector("#newLevelBtn").addEventListener("click", () => {
+      this.dispatchEvent(new CustomEvent("level-create-new"));
     });
 
     this.activePopoverEdge = null;
@@ -422,6 +418,13 @@ export class GraphVisualizer extends HTMLElement {
     );
 
     this.statsEl.textContent = `${this.nodes.length} nodes · ${this.edges.length} edges`;
+  }
+
+  setLevelMeta({ title, parMoves }) {
+    const titleEl = this.shadowRoot.querySelector("#levelTitleInput");
+    const parEl = this.shadowRoot.querySelector("#levelParInput");
+    if (titleEl) titleEl.value = title || "";
+    if (parEl && typeof parMoves === "number") parEl.value = parMoves;
   }
 
   _resize() {

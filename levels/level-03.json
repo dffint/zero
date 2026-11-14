@@ -1,0 +1,212 @@
+{
+  "id": 3,
+  "title": "Level 3: Food Court Surprise",
+  "subtitle": "Custom Level 3 · Par 6 moves",
+  "parMoves": 6,
+  "unlockedVerbs": [
+    "TRAVERSE",
+    "TAKE",
+    "TRADE",
+    "UNLOCK",
+    "ESCAPE"
+  ],
+  "nodes": [
+    {
+      "id": 26,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "emoji": "🐒",
+        "escaped": false,
+        "name": "Milo",
+        "species": "Monkey",
+        "trait": "climber"
+      }
+    },
+    {
+      "id": 27,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "biome": "grass",
+        "emoji": "🌿",
+        "isExit": false,
+        "name": "Primate Pen"
+      }
+    },
+    {
+      "id": 29,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "🍔",
+        "gx": 9,
+        "gy": 5,
+        "isExit": false,
+        "name": "Food Court"
+      }
+    },
+    {
+      "id": 30,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "emoji": "🦝",
+        "name": "Bandit",
+        "trait": "lockpick"
+      }
+    },
+    {
+      "id": 31,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "⛲",
+        "gx": 9,
+        "gy": 5,
+        "isExit": false,
+        "name": "Main Plaza"
+      }
+    },
+    {
+      "id": 32,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "🏜️",
+        "gx": 9,
+        "gy": 5,
+        "isExit": false,
+        "name": "Savannah"
+      }
+    },
+    {
+      "id": 33,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "emoji": "🐘",
+        "name": "Ellie",
+        "trait": "heavy"
+      }
+    },
+    {
+      "id": 34,
+      "labels": [
+        "Guard"
+      ],
+      "props": {
+        "emoji": "👮",
+        "name": "Guard"
+      }
+    },
+    {
+      "id": 35,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "emoji": "🪪",
+        "name": "Keycard",
+        "unlocks": "security_gate"
+      }
+    },
+    {
+      "id": 36,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "🚪",
+        "isExit": true,
+        "name": "Service Exit"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": 37,
+      "props": {},
+      "source": 26,
+      "target": 31,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 38,
+      "props": {},
+      "source": 26,
+      "target": 35,
+      "type": "CARRIES"
+    },
+    {
+      "id": 32,
+      "props": {
+        "icon": "➡️",
+        "locked": false
+      },
+      "source": 27,
+      "target": 31,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 31,
+      "props": {
+        "icon": "➡️",
+        "locked": false
+      },
+      "source": 29,
+      "target": 31,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 30,
+      "props": {},
+      "source": 30,
+      "target": 29,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 39,
+      "props": {
+        "icon": "➡️",
+        "locked": false
+      },
+      "source": 31,
+      "target": 36,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 33,
+      "props": {
+        "icon": "🔒",
+        "lockType": "security_gate",
+        "locked": true
+      },
+      "source": 32,
+      "target": 29,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 34,
+      "props": {},
+      "source": 33,
+      "target": 32,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 35,
+      "props": {},
+      "source": 34,
+      "target": 31,
+      "type": "IN_ZONE"
+    }
+  ],
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n1:Zone {biome: 'grass', emoji: '🌿', isExit: false, name: 'Primate Pen'}),\n  (n2:Zone {emoji: '🍔', gx: 9, gy: 5, isExit: false, name: 'Food Court'}),\n  (n3:Animal {emoji: '🦝', name: 'Bandit', trait: 'lockpick', escaped: false}),\n  (n4:Zone {emoji: '⛲', gx: 9, gy: 5, isExit: false, name: 'Main Plaza'}),\n  (n5:Zone {emoji: '🏜️', gx: 9, gy: 5, isExit: false, name: 'Savannah'}),\n  (n6:Animal {emoji: '🐘', name: 'Ellie', trait: 'heavy', escaped: false}),\n  (n7:Guard {emoji: '👮', name: 'Guard'}),\n  (n8:Item {emoji: '🪪', name: 'Keycard', unlocks: 'security_gate'}),\n  (n9:Zone {emoji: '🚪', isExit: true, name: 'Service Exit'}),\n  (n0)-[:IN_ZONE]->(n4),\n  (n0)-[:CARRIES]->(n8),\n  (n1)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n4),\n  (n2)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n4),\n  (n3)-[:IN_ZONE]->(n2),\n  (n4)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n9),\n  (n5)-[:CONNECTS_TO {icon: '🔒', lockType: 'security_gate', locked: true}]->(n2),\n  (n6)-[:IN_ZONE]->(n5),\n  (n7)-[:IN_ZONE]->(n4);"
+}

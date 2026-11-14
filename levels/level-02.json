@@ -1,0 +1,195 @@
+{
+  "id": 2,
+  "title": "Level 2: Peanuts for a Passport",
+  "subtitle": "Custom Level 2 · Par 11 moves",
+  "parMoves": 11,
+  "unlockedVerbs": [
+    "TRAVERSE",
+    "TAKE",
+    "TRADE",
+    "UNLOCK",
+    "ESCAPE"
+  ],
+  "nodes": [
+    {
+      "id": 8,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "emoji": "🐒",
+        "escaped": false,
+        "name": "Milo",
+        "species": "Monkey",
+        "trait": "climber"
+      }
+    },
+    {
+      "id": 9,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "emoji": "🐙",
+        "escaped": false,
+        "name": "Inky",
+        "species": "Octopus",
+        "trait": "aquatic"
+      }
+    },
+    {
+      "id": 10,
+      "labels": [
+        "Guard"
+      ],
+      "props": {
+        "emoji": "👮",
+        "name": "Bob"
+      }
+    },
+    {
+      "id": 11,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "emoji": "🥜",
+        "name": "Peanuts"
+      }
+    },
+    {
+      "id": 13,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "emoji": "🪪",
+        "name": "Keycard",
+        "unlocks": "security_gate"
+      }
+    },
+    {
+      "id": 14,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "🌿",
+        "gx": 3,
+        "gy": 2,
+        "isExit": false,
+        "name": "Primate Enclosure"
+      }
+    },
+    {
+      "id": 15,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "💧",
+        "gx": 3,
+        "gy": 7,
+        "isExit": false,
+        "name": "Touch Tank"
+      }
+    },
+    {
+      "id": 16,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "⛲",
+        "gx": 9,
+        "gy": 5,
+        "isExit": false,
+        "name": "Main Plaza"
+      }
+    },
+    {
+      "id": 17,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "🚪",
+        "gx": 13,
+        "gy": 5,
+        "isExit": true,
+        "name": "Service Exit"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": 7,
+      "props": {},
+      "source": 8,
+      "target": 14,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 8,
+      "props": {},
+      "source": 9,
+      "target": 15,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 10,
+      "props": {},
+      "source": 10,
+      "target": 16,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 11,
+      "props": {},
+      "source": 10,
+      "target": 13,
+      "type": "CARRIES"
+    },
+    {
+      "id": 12,
+      "props": {},
+      "source": 11,
+      "target": 16,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 13,
+      "props": {
+        "icon": "➡️",
+        "locked": false
+      },
+      "source": 14,
+      "target": 16,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 14,
+      "props": {
+        "icon": "➡️",
+        "locked": false
+      },
+      "source": 15,
+      "target": 16,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 15,
+      "props": {
+        "animRoute": "plaza_to_exit",
+        "gateId": "exit_gate",
+        "icon": "🚪",
+        "lockType": "security_gate",
+        "locked": true
+      },
+      "source": 16,
+      "target": 17,
+      "type": "CONNECTS_TO"
+    }
+  ],
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),\n  (n2:Guard {emoji: '👮', name: 'Bob'}),\n  (n3:Item {emoji: '🥜', name: 'Peanuts'}),\n  (n4:Item {emoji: '🪪', name: 'Keycard', unlocks: 'security_gate'}),\n  (n5:Zone {emoji: '🌿', gx: 3, gy: 2, isExit: false, name: 'Primate Enclosure'}),\n  (n6:Zone {emoji: '💧', gx: 3, gy: 7, isExit: false, name: 'Touch Tank'}),\n  (n7:Zone {emoji: '⛲', gx: 9, gy: 5, isExit: false, name: 'Main Plaza'}),\n  (n8:Zone {emoji: '🚪', gx: 13, gy: 5, isExit: true, name: 'Service Exit'}),\n  (n0)-[:IN_ZONE]->(n5),\n  (n1)-[:IN_ZONE]->(n6),\n  (n2)-[:IN_ZONE]->(n7),\n  (n2)-[:CARRIES]->(n4),\n  (n3)-[:IN_ZONE]->(n7),\n  (n5)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n7),\n  (n6)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n7),\n  (n7)-[:CONNECTS_TO {animRoute: 'plaza_to_exit', gateId: 'exit_gate', icon: '🚪', lockType: 'security_gate', locked: true}]->(n8);"
+}
