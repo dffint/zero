@@ -224,9 +224,24 @@ export class ZooViewport extends HTMLElement {
     this.emojiCache.set(key,off); return off;
   }
 
+  _drawDreamBubble(bx,by,wantedEmoji){
+    const ctx=this.ctx;
+    const floatY=by+Math.sin(performance.now()*0.004)*2.5;
+    ctx.save();
+    ctx.fillStyle="rgba(248,250,252,0.92)";
+    ctx.beginPath(); ctx.arc(bx+8,floatY+12,2,0,Math.PI*2); ctx.arc(bx+5,floatY+8,3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle="rgba(248,250,252,0.96)";
+    ctx.strokeStyle="#c084fc"; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.arc(bx,floatY,11,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    const miniStamp=this._getEmojiStamp(wantedEmoji,14);
+    ctx.drawImage(miniStamp,bx-miniStamp.width/2,floatY-miniStamp.height/2);
+    ctx.restore();
+  }
+
   _computePositions(){
     const posMap=new Map(), zoneOccupants=new Map();
     const carriedByEntity=new Map();
+    const wantedByEntity=new Map();
 
     for(const [zId,rect] of this.zoneRects.entries()){
       posMap.set(zId,{gx:rect.cx,gy:rect.cy,node:rect.node});
@@ -238,6 +253,12 @@ export class ZooViewport extends HTMLElement {
         if(itemNode){
           if(!carriedByEntity.has(edge.source)) carriedByEntity.set(edge.source,[]);
           carriedByEntity.get(edge.source).push(itemNode);
+        }
+      } else if(edge.type==="WANTS"){
+        const itemNode=this.nodes.find(n=>n.id===edge.target);
+        if(itemNode){
+          if(!wantedByEntity.has(edge.source)) wantedByEntity.set(edge.source,[]);
+          wantedByEntity.get(edge.source).push(itemNode);
         }
       }
     }
@@ -257,7 +278,7 @@ export class ZooViewport extends HTMLElement {
             const corridorTiles=pathTiles.filter(([c,r])=>this.terrainGrid[r]?.[c]?.biome==="ground");
             if(corridorTiles.length>0){
               const lockTile = zB.node.props?.isExit ? corridorTiles[Math.max(0, corridorTiles.length-2)] : corridorTiles[Math.min(corridorTiles.length-1,1)];
-              posMap.set(n.id,{gx:lockTile[0],gy:lockTile[1],node:n,carriedItems:carriedByEntity.get(n.id)||[]});
+              posMap.set(n.id,{gx:lockTile[0],gy:lockTile[1],node:n,carriedItems:carriedByEntity.get(n.id)||[],wantedItems:wantedByEntity.get(n.id)||[]});
               continue;
             }
           }
@@ -280,7 +301,7 @@ export class ZooViewport extends HTMLElement {
       const [ox,oy]=localOffsets[count%localOffsets.length];
       const gx=Math.max(rect.c0,Math.min(rect.c0+rect.w-1,rect.cx+ox));
       const gy=Math.max(rect.r0,Math.min(rect.r0+rect.h-1,rect.cy+oy));
-      posMap.set(n.id,{gx,gy,node:n,carriedItems:carriedByEntity.get(n.id)||[]});
+      posMap.set(n.id,{gx,gy,node:n,carriedItems:carriedByEntity.get(n.id)||[],wantedItems:wantedByEntity.get(n.id)||[]});
     }
     return posMap;
   }
@@ -453,16 +474,6 @@ export class ZooViewport extends HTMLElement {
       ctx.beginPath();ctx.ellipse(cx,vPos.y+14,13,4.5,0,0,Math.PI*2);ctx.fillStyle="rgba(0,0,0,0.38)";ctx.fill();
       const stamp=this._getEmojiStamp(emoji,28);
       ctx.drawImage(stamp,cx-stamp.width/2,cy-stamp.height/2);
-
-      if(entry.carriedItems && entry.carriedItems.length>0){
-        entry.carriedItems.forEach((item,idx)=>{
-          const bx=cx+14; const by=cy-11+idx*14;
-          ctx.fillStyle="rgba(15,23,42,0.92)"; ctx.strokeStyle="#38bdf8"; ctx.lineWidth=1.2;
-          ctx.beginPath(); ctx.arc(bx,by,9,0,Math.PI*2); ctx.fill(); ctx.stroke();
-          const miniStamp=this._getEmojiStamp(item.props?.emoji||"🎒",13);
-          ctx.drawImage(miniStamp,bx-miniStamp.width/2,by-miniStamp.height/2);
-        });
-      }
 
       if(props.name){
         ctx.font="600 9.5px system-ui,sans-serif"; ctx.textAlign="center";

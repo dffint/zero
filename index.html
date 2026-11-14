@@ -26,6 +26,8 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      display: grid;
+      grid-template-columns: 1fr 360px;
     }
     .stage, cypher-repl {
       min-height: 0;
@@ -112,7 +114,7 @@
       <zoo-hud-bar id="hud"></zoo-hud-bar>
       <zoo-viewport id="zooMap"></zoo-viewport>
       <graph-visualizer id="visualizer" class="hidden"></graph-visualizer>
-      <zoo-action-dock id="actionDock"></zoo-action-dock>
+      <zoo-comms-panel id="commsPanel"></zoo-comms-panel>
       <zoo-victory-modal id="victoryModal"></zoo-victory-modal>
       <button class="debug-toggle" id="btnDebug" title="Toggle Cypher REPL (or press `)">🐞 Cypher Debug</button>
     </div>
@@ -125,7 +127,7 @@
     import "./src/components/graph-visualizer.js";
     import "./src/components/cypher-repl.js";
     import "./src/components/zoo-hud-bar.js";
-    import "./src/components/zoo-action-dock.js";
+    import "./src/components/zoo-comms-panel.js";
     import "./src/components/zoo-victory-modal.js";
     import { serializeGraphToLevel } from "./src/levels/level-io.js";
 
@@ -139,7 +141,7 @@
     const visualizer = document.getElementById("visualizer");
     const repl = document.getElementById("repl");
     const hud = document.getElementById("hud");
-    const actionDock = document.getElementById("actionDock");
+    const commsPanel = document.getElementById("commsPanel");
     const victoryModal = document.createElement("zoo-victory-modal");
     document.body.appendChild(victoryModal);
     const btnMap = document.getElementById("btnMap");
@@ -224,7 +226,7 @@
             label: Array.isArray(freshNode.labels) ? freshNode.labels[0] : freshNode.labels,
             props: freshNode.props || {}
           };
-          actionDock.setSelection(selectedNode, latestSnapshot);
+          commsPanel.setSelection(selectedNode, latestSnapshot);
         }
       }
 
@@ -281,15 +283,15 @@
     zooMap.addEventListener("node-select", (e) => {
       selectedNode = e.detail;
       repl.inspectNode(selectedNode);
-      actionDock.setSelection(selectedNode, latestSnapshot);
+      commsPanel.setSelection(selectedNode, latestSnapshot);
     });
     visualizer.addEventListener("node-select", (e) => {
       selectedNode = e.detail;
       repl.inspectNode(selectedNode);
-      actionDock.setSelection(selectedNode, latestSnapshot);
+      commsPanel.setSelection(selectedNode, latestSnapshot);
     });
 
-    actionDock.addEventListener("execute-action", async (e) => {
+    commsPanel.addEventListener("execute-action", async (e) => {
       const { cypher, animRoute } = e.detail;
       if (animRoute && selectedNode?.props?.name) {
         zooMap.queueRouteAnimation(selectedNode.props.name, animRoute);
