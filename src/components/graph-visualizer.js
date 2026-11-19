@@ -23,7 +23,11 @@ const PALETTE_TABS = {
     { label: "Animal", emoji: "🦝", name: "Bandit", trait: "lockpick" },
     { label: "Animal", emoji: "🐧", name: "Waddles", trait: "aquatic" },
     { label: "Animal", emoji: "🦒", name: "Stretch", trait: "tall" },
-    { label: "Guard",  emoji: "👮", name: "Guard" }
+    { label: "Animal", emoji: "🐻", name: "Brutus", trait: "tall" },
+    { label: "Animal", emoji: "🦍", name: "Gary", trait: "tall" },
+    { label: "Animal", emoji: "🐍", name: "Sally", trait: "climber" },
+    { label: "Guard", emoji: "👮", name: "Guard" },
+    { label: "Guard", emoji: "🤖", name: "Robbie"}
   ],
   Items: [
     { label: "Item", emoji: "🥜", name: "Peanuts" },
