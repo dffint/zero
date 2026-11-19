@@ -66,7 +66,7 @@ export class ZooActionDock extends HTMLElement {
           const icon=cProps.icon||"➡️";
           actions.push({verb:"TRAVERSE",label:`${icon} Move to ${targetZone.props?.name}`,cypher:`MATCH (a:Animal)-[r:IN_ZONE]->(z) WHERE id(a)=${animalId} MATCH (dest:Zone) WHERE id(dest)=${targetZone.id} SET a.atGate=null DELETE r CREATE (a)-[:IN_ZONE]->(dest);`});
         }
-      } else if(isLocked && isOutgoing){
+      } else if(isLocked){
         const matchingKey=carriedItems.find(it=>it.props?.unlocks===cProps.lockType);
         const lockNoun = cProps.lockType === "pipe_valve" ? "Pipe Valve" : (cProps.lockType === "cage_lock" ? "Cage Lock" : (cProps.lockType === "security_gate" ? "Security Gate" : "Lock"));
         const lockVerb = cProps.lockType === "pipe_valve" ? "Turn" : (cProps.lockType === "security_gate" ? "Swipe" : "Unlock with");

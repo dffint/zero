@@ -26,11 +26,22 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      display: grid;
-      grid-template-columns: 1fr 360px;
+      display: flex;
     }
-    .stage, cypher-repl {
-      min-height: 0;
+    .main-view {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      min-width: 0;
+    }
+    .right-dock {
+      height: 100%;
+      display: flex;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    zoo-comms-panel {
+      width: 360px;
       height: 100%;
     }
     .mode-switch {
@@ -62,40 +73,6 @@
     .hidden {
       display: none !important;
     }
-    cypher-repl {
-      position: fixed;
-      top: 0;
-      right: 0;
-      width: 420px;
-      max-width: 92vw;
-      height: 100vh;
-      z-index: 40;
-      box-shadow: -16px 0 40px rgba(0, 0, 0, 0.7);
-      transition: transform 0.22s ease;
-    }
-    cypher-repl.collapsed {
-      transform: translateX(100%);
-      pointer-events: none;
-    }
-    .debug-toggle {
-      position: absolute;
-      bottom: 12px;
-      right: 14px;
-      z-index: 25;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid #334155;
-      color: #94a3b8;
-      border-radius: 999px;
-      padding: 5px 12px;
-      font-family: ui-monospace, monospace;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .debug-toggle:hover {
-      color: #f8fafc;
-      border-color: #38bdf8;
-    }
     @media (max-width: 820px) {
       .workbench {
         grid-template-columns: 1fr;
@@ -112,20 +89,23 @@
         <button id="btnGraph">🕸️ Graph X-Ray</button>
       </div>
       <zoo-hud-bar id="hud"></zoo-hud-bar>
-      <zoo-viewport id="zooMap"></zoo-viewport>
-      <graph-visualizer id="visualizer" class="hidden"></graph-visualizer>
-      <zoo-comms-panel id="commsPanel"></zoo-comms-panel>
+      <div class="main-view">
+        <zoo-viewport id="zooMap"></zoo-viewport>
+        <graph-visualizer id="visualizer" class="hidden"></graph-visualizer>
+      </div>
+      <div class="right-dock">
+        <zoo-comms-panel id="commsPanel"></zoo-comms-panel>
+        <studio-drawer id="studioDrawer" class="hidden"></studio-drawer>
+      </div>
       <zoo-victory-modal id="victoryModal"></zoo-victory-modal>
-      <button class="debug-toggle" id="btnDebug" title="Toggle Cypher REPL (or press `)">🐞 Cypher Debug</button>
     </div>
   </div>
-  <cypher-repl id="repl" class="collapsed"></cypher-repl>
 
   <script type="module">
     import { RelateClient } from "./src/worker/relate-client.js";
     import "./src/components/zoo-viewport.js";
     import "./src/components/graph-visualizer.js";
-    import "./src/components/cypher-repl.js";
+    import "./src/components/studio-drawer.js";
     import "./src/components/zoo-hud-bar.js";
     import "./src/components/zoo-comms-panel.js";
     import "./src/components/zoo-victory-modal.js";
@@ -139,14 +119,13 @@
 
     const zooMap = document.getElementById("zooMap");
     const visualizer = document.getElementById("visualizer");
-    const repl = document.getElementById("repl");
+    const studioDrawer = document.getElementById("studioDrawer");
     const hud = document.getElementById("hud");
     const commsPanel = document.getElementById("commsPanel");
     const victoryModal = document.createElement("zoo-victory-modal");
     document.body.appendChild(victoryModal);
     const btnMap = document.getElementById("btnMap");
     const btnGraph = document.getElementById("btnGraph");
-    const btnDebug = document.getElementById("btnDebug");
     const relate = new RelateClient();
 
     let currentLevelIndex = 0;
@@ -188,6 +167,7 @@
       zooMap.classList.remove("hidden");
       visualizer.classList.add("hidden");
       commsPanel.classList.remove("hidden");
+      studioDrawer.classList.add("hidden");
     });
 
     btnGraph.addEventListener("click", () => {
@@ -196,6 +176,7 @@
       visualizer.classList.remove("hidden");
       zooMap.classList.add("hidden");
       commsPanel.classList.add("hidden");
+      studioDrawer.classList.remove("hidden");
     });
 
     async function loadLevel(index) {
@@ -208,7 +189,7 @@
       commsPanel.reset(level.title);
       await executeStatements(level.cypherSeed);
       await refreshAll(level);
-      visualizer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
+      studioDrawer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
     }
 
     async function refreshAll(levelOverride) {
@@ -221,7 +202,7 @@
       const totalAnimals = animals.length;
       const escapedCount = animals.filter((a) => a.props?.escaped).length;
 
-      hud.updateState({ escaped: escapedCount, total: totalAnimals, turns: turnCount, alert: false, levelTitle: level?.title, parMoves: level?.parMoves || 0 });
+      hud.updateState({ escaped: escapedCount, total: totalAnimals, moves: movesUsed, alert: false, levelTitle: level?.title, parMoves: level?.parMoves || 0 });
 
       if (selectedNode) {
         const freshNode = latestSnapshot.nodes.find((n) => n.id === selectedNode.id);
@@ -232,6 +213,7 @@
             props: freshNode.props || {}
           };
           commsPanel.setSelection(selectedNode, latestSnapshot);
+          studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
         }
       }
 
@@ -269,32 +251,43 @@
     (async () => {
       try {
         await relate.init();
-        repl.setReady(true);
+        studioDrawer.repl.setReady(true);
         await loadLevel(0);
       } catch (err) {
-        repl.showError(`Failed to boot Relate WASM: ${err.message}`);
+        studioDrawer.repl.showError(`Failed to boot Relate WASM: ${err.message}`);
       }
     })();
 
-    repl.addEventListener("run-cypher", async (e) => {
+    studioDrawer.addEventListener("run-cypher", async (e) => {
       try {
         const res = await executeStatements(e.detail.cypher);
-        repl.showResult(res);
+        studioDrawer.repl.showResult(res);
         await refreshAll();
       } catch (err) {
-        repl.showError(err.message);
+        studioDrawer.repl.showError(err.message);
       }
     });
 
     zooMap.addEventListener("node-select", (e) => {
       selectedNode = e.detail;
-      repl.inspectNode(selectedNode);
+      studioDrawer.repl.inspectNode(selectedNode);
       commsPanel.setSelection(selectedNode, latestSnapshot);
+      studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
     });
+
     visualizer.addEventListener("node-select", (e) => {
-      selectedNode = e.detail;
-      repl.inspectNode(selectedNode);
+      selectedNode = e.detail.node;
+      studioDrawer.repl.inspectNode(selectedNode);
       commsPanel.setSelection(selectedNode, latestSnapshot);
+      studioDrawer.setSelection(e.detail);
+    });
+
+    visualizer.addEventListener("edge-select", (e) => {
+      studioDrawer.setSelection(e.detail);
+    });
+
+    studioDrawer.addEventListener("edge-type-change", (e) => {
+      visualizer.setEdgeType(e.detail.relType);
     });
 
     commsPanel.addEventListener("execute-action", async (e) => {
@@ -305,7 +298,7 @@
       movesUsed++;
       turnCount++;
       const res = await executeStatements(cypher);
-      repl.showResult(res);
+      studioDrawer.repl.showResult(res);
       await refreshAll();
     });
 
@@ -320,7 +313,7 @@
       }
     });
 
-    visualizer.addEventListener("node-create", async (e) => {
+    document.addEventListener("node-create", async (e) => {
       const { label, emoji, name, trait, unlocks, isExit } = e.detail;
       const props = [];
       props.push(`name: '${name}'`);
@@ -333,11 +326,11 @@
 
       const cypher = `CREATE (n:${label} {${props.join(', ')}}) RETURN n;`;
       const res = await executeStatements(cypher);
-      repl.showResult(res);
+      studioDrawer.repl.showResult(res);
       await refreshAll();
     });
 
-    visualizer.addEventListener("edge-create", async (e) => {
+    document.addEventListener("edge-create", async (e) => {
       const { sourceId, targetId, relType } = e.detail;
       const extraProps = relType === "CONNECTS_TO" ? " {icon: '➡️', locked: false}" : "";
 
@@ -348,25 +341,24 @@
         RETURN a.name AS from, type(r) AS rel, b.name AS to;
       `;
       const res = await executeStatements(cypher);
-      repl.showResult(res);
+      studioDrawer.repl.showResult(res);
       await refreshAll();
     });
 
-    visualizer.addEventListener("node-delete", async (e) => {
+    document.addEventListener("node-delete", async (e) => {
       await executeStatements(`MATCH (n) WHERE id(n) = ${e.detail.id} DETACH DELETE n;`);
       await refreshAll();
     });
 
-    visualizer.addEventListener("edge-delete", async (e) => {
+    document.addEventListener("edge-delete", async (e) => {
       await executeStatements(`MATCH ()-[r]->() WHERE id(r) = ${e.detail.id} DELETE r;`);
       await refreshAll();
     });
 
-    visualizer.addEventListener("edge-update", async (e) => {
+    document.addEventListener("edge-update", async (e) => {
       const { id, preset, props } = e.detail;
       let propsCypher;
       if (props) {
-        // Direct property dictionary update
         const formatted = Object.entries(props)
           .filter(([, v]) => v !== undefined && v !== null && v !== "")
           .map(([k, v]) => {
@@ -390,7 +382,7 @@
       await refreshAll();
     });
 
-    visualizer.addEventListener("node-update", async (e) => {
+    document.addEventListener("node-update", async (e) => {
       const { id, props } = e.detail;
       if (!props) return;
       const setClauses = Object.entries(props)
@@ -407,12 +399,12 @@
       }
     });
 
-    visualizer.addEventListener("level-save-server", async (e) => {
+    document.addEventListener("level-save-server", async (e) => {
       await saveCurrentLevelToServer(e.detail);
-      repl.showResult({ data: { status: "Saved to disk", levelId: activeLevels[currentLevelIndex]?.id }, durationMs: 0 });
+      studioDrawer.repl.showResult({ data: { status: "Saved to disk", levelId: activeLevels[currentLevelIndex]?.id }, durationMs: 0 });
     });
 
-    visualizer.addEventListener("level-create-new", async () => {
+    document.addEventListener("level-create-new", async () => {
       const nextId = activeLevels.reduce((max, l) => Math.max(max, l.id), 0) + 1;
       const starterSeed = `MATCH (n) DETACH DELETE n;
 CREATE
@@ -454,15 +446,16 @@ CREATE
       await loadLevel(currentLevelIndex);
     });
 
-    const toggleDebugDrawer = () => {
-      const isClosed = repl.classList.toggle("collapsed");
-      btnDebug.textContent = isClosed ? "🐞 Cypher Debug" : "✕ Close Debug";
-    };
-    btnDebug.addEventListener("click", toggleDebugDrawer);
     window.addEventListener("keydown", (e) => {
       if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA") {
         e.preventDefault();
-        toggleDebugDrawer();
+        // Toggle studio drawer on/off or toggle Cypher tab
+        if (studioDrawer.classList.contains("hidden")) {
+          // Switch to Graph X-Ray if pressed while on Zoo Map
+          btnGraph.click();
+        }
+        studioDrawer.switchTab("cypher");
+        studioDrawer.expand();
       }
     });
   </script>
