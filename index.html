@@ -187,6 +187,7 @@
       btnGraph.classList.remove("active");
       zooMap.classList.remove("hidden");
       visualizer.classList.add("hidden");
+      commsPanel.classList.remove("hidden");
     });
 
     btnGraph.addEventListener("click", () => {
@@ -194,6 +195,7 @@
       btnMap.classList.remove("active");
       visualizer.classList.remove("hidden");
       zooMap.classList.add("hidden");
+      commsPanel.classList.add("hidden");
     });
 
     async function loadLevel(index) {
@@ -361,16 +363,48 @@
     });
 
     visualizer.addEventListener("edge-update", async (e) => {
-      const { id, preset } = e.detail;
-      const propMap = {
-        door: "{icon: '🚪', locked: false}",
-        locked: "{icon: '🔒', lockType: 'security_gate', locked: true}",
-        pipe: "{icon: '🕳️', trait: 'aquatic', locked: false}",
-        vent: "{icon: '🪜', trait: 'climber', locked: false}"
-      };
-      const propsCypher = propMap[preset] || "{locked: false}";
+      const { id, preset, props } = e.detail;
+      let propsCypher;
+      if (props) {
+        // Direct property dictionary update
+        const formatted = Object.entries(props)
+          .filter(([, v]) => v !== undefined && v !== null && v !== "")
+          .map(([k, v]) => {
+            if (typeof v === "boolean" || typeof v === "number") return `${k}: ${v}`;
+            return `${k}: '${String(v).replace(/'/g, "\\'")}'`;
+          })
+          .join(", ");
+        propsCypher = `{${formatted}}`;
+      } else {
+        const propMap = {
+          door: "{icon: '🚪', locked: false}",
+          locked: "{icon: '🔒', lockType: 'security_gate', locked: true}",
+          valve: "{icon: '🚰', lockType: 'pipe_valve', locked: true}",
+          cage: "{icon: '🗝️', lockType: 'cage_lock', locked: true}",
+          pipe: "{icon: '🕳️', trait: 'aquatic', locked: false}",
+          vent: "{icon: '🪜', trait: 'climber', locked: false}"
+        };
+        propsCypher = propMap[preset] || "{locked: false}";
+      }
       await executeStatements(`MATCH ()-[r]->() WHERE id(r) = ${id} SET r = ${propsCypher};`);
       await refreshAll();
+    });
+
+    visualizer.addEventListener("node-update", async (e) => {
+      const { id, props } = e.detail;
+      if (!props) return;
+      const setClauses = Object.entries(props)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => {
+          if (v === null || v === "") return `n.${k} = null`;
+          if (typeof v === "boolean" || typeof v === "number") return `n.${k} = ${v}`;
+          return `n.${k} = '${String(v).replace(/'/g, "\\'")}'`;
+        })
+        .join(", ");
+      if (setClauses) {
+        await executeStatements(`MATCH (n) WHERE id(n) = ${id} SET ${setClauses};`);
+        await refreshAll();
+      }
     });
 
     visualizer.addEventListener("level-save-server", async (e) => {

@@ -68,9 +68,11 @@ export class GraphVisualizer extends HTMLElement {
     this.nodeMap = new Map();
     this.draggedNode = null;
     this.hoveredNode = null;
+    this.selectedNode = null;
+    this.selectedEdge = null;
     this.animFrameId = null;
     this.alpha = 1.0;
-    this.editMode = false;
+    this.editMode = true;
     this.linkStartNode = null;
     this.pointerPos = { x: 0, y: 0 };
 
@@ -107,53 +109,106 @@ export class GraphVisualizer extends HTMLElement {
           border-radius: 999px;
           pointer-events: none;
         }
-        .editor-panel {
+        .side-inspector {
           position: absolute;
-          top: 14px;
-          right: 14px;
-          z-index: 12;
-          display: flex;
-          flex-direction: column;
-          align-items: flex-end;
-          gap: 8px;
-          font-family: system-ui, sans-serif;
-        }
-        .edit-toggle {
-          background: rgba(15, 23, 42, 0.92);
-          border: 1px solid #334155;
-          color: #e2e8f0;
-          border-radius: 999px;
-          padding: 6px 14px;
-          font-size: 12px;
-          font-weight: 700;
-          cursor: pointer;
-          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-        }
-        .edit-toggle.active {
-          background: #d97706;
-          border-color: #fbbf24;
-          color: #ffffff;
-        }
-        .drawer {
-          background: rgba(15, 23, 42, 0.95);
+          top: 12px;
+          right: 12px;
+          bottom: 12px;
+          width: 320px;
+          background: rgba(15, 23, 42, 0.94);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
           border: 1px solid #334155;
           border-radius: 14px;
-          padding: 12px;
-          width: 236px;
-          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+          box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
           display: flex;
           flex-direction: column;
-          gap: 10px;
+          z-index: 15;
+          font-family: system-ui, -apple-system, sans-serif;
+          color: #f1f5f9;
+          overflow: hidden;
         }
-        .drawer.hidden {
-          display: none;
+        .inspector-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 10px 14px;
+          border-bottom: 1px solid #334155;
+          background: rgba(30, 41, 59, 0.7);
+        }
+        .inspector-title {
+          font-size: 13px;
+          font-weight: 700;
+          color: #38bdf8;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .inspector-body {
+          flex: 1;
+          overflow-y: auto;
+          padding: 12px;
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+        .inspector-body::-webkit-scrollbar {
+          width: 6px;
+        }
+        .inspector-body::-webkit-scrollbar-thumb {
+          background: #334155;
+          border-radius: 3px;
+        }
+        .section-box {
+          background: #1e293b;
+          border: 1px solid #334155;
+          border-radius: 10px;
+          padding: 10px;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
         }
         .section-title {
-          font-size: 10px;
+          font-size: 10.5px;
           font-weight: 700;
           text-transform: uppercase;
-          letter-spacing: 0.06em;
+          letter-spacing: 0.05em;
           color: #94a3b8;
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+        .form-row {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+        .form-row.inline {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .form-label {
+          font-size: 11px;
+          color: #94a3b8;
+          font-weight: 600;
+        }
+        .form-input, .form-select, .form-textarea {
+          background: #0f172a;
+          border: 1px solid #475569;
+          color: #f8fafc;
+          border-radius: 6px;
+          padding: 5px 8px;
+          font-size: 12px;
+          font-family: inherit;
+        }
+        .form-textarea {
+          min-height: 48px;
+          resize: vertical;
+        }
+        .form-input:focus, .form-select:focus, .form-textarea:focus {
+          border-color: #38bdf8;
+          outline: none;
         }
         .edge-pills {
           display: flex;
@@ -165,7 +220,7 @@ export class GraphVisualizer extends HTMLElement {
           border: 1px solid #334155;
           color: #cbd5e1;
           border-radius: 999px;
-          padding: 4px 9px;
+          padding: 4px 8px;
           font-family: ui-monospace, monospace;
           font-size: 11px;
           font-weight: 600;
@@ -187,9 +242,9 @@ export class GraphVisualizer extends HTMLElement {
           gap: 6px;
         }
         .tile-btn {
-          background: #1e293b;
+          background: #0f172a;
           border: 1px solid #334155;
-          border-radius: 10px;
+          border-radius: 8px;
           padding: 6px 2px;
           display: flex;
           flex-direction: column;
@@ -204,66 +259,103 @@ export class GraphVisualizer extends HTMLElement {
           transform: translateY(-1px);
         }
         .tile-btn .emo {
-          font-size: 20px;
+          font-size: 18px;
           line-height: 1.1;
         }
         .tile-btn .lbl {
-          font-size: 9.5px;
+          font-size: 9px;
           color: #cbd5e1;
           font-weight: 600;
-          max-width: 48px;
+          max-width: 56px;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
         }
-        .edge-popover {
-          position: absolute;
-          z-index: 25;
-          background: rgba(15, 23, 42, 0.96);
-          border: 1px solid #38bdf8;
-          border-radius: 12px;
-          padding: 8px;
-          display: flex;
-          flex-direction: column;
+        .btn-action {
+          background: #1e293b;
+          border: 1px solid #334155;
+          color: #f8fafc;
+          border-radius: 6px;
+          padding: 6px 10px;
+          font-size: 11.5px;
+          font-weight: 600;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           gap: 5px;
-          box-shadow: 0 12px 32px rgba(0,0,0,0.75);
-          font-family: system-ui, sans-serif;
-          min-width: 165px;
         }
-        .edge-popover.hidden { display: none; }
-        .edge-popover .pop-title { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #94a3b8; padding: 0 4px 4px; border-bottom: 1px solid #1e293b; }
-        .edge-popover button { background: #1e293b; border: 1px solid #334155; color: #f8fafc; border-radius: 6px; padding: 5px 8px; font-size: 11.5px; font-weight: 600; text-align: left; cursor: pointer; }
-        .edge-popover button:hover { background: #334155; border-color: #38bdf8; }
-        .edge-popover button.danger { color: #fca5a5; border-color: #7f1d1d; }
+        .btn-action:hover {
+          border-color: #38bdf8;
+          background: #334155;
+        }
+        .btn-action.danger {
+          color: #fca5a5;
+          border-color: #991b1b;
+          background: rgba(153, 27, 27, 0.2);
+        }
+        .btn-action.danger:hover {
+          border-color: #ef4444;
+          background: rgba(239, 68, 68, 0.3);
+        }
+        .btn-action.success {
+          background: #15803d;
+          border-color: #22c55e;
+          color: #ffffff;
+        }
+        .empty-state {
+          color: #64748b;
+          font-size: 11.5px;
+          font-style: italic;
+          padding: 6px 0;
+          text-align: center;
+        }
       </style>
       <canvas></canvas>
       <div class="badge" id="stats">0 nodes · 0 edges</div>
-      <div class="edge-popover hidden" id="edgePopover">
-        <div class="pop-title" id="popTitle">Connector Settings</div>
-        <button data-preset="door">🚪 Open Doorway</button>
-        <button data-preset="locked">🔒 Locked Security Gate</button>
-        <button data-preset="pipe">🕳️ Aquatic Pipe (🐙)</button>
-        <button data-preset="vent">🪜 Climber Air Vent (🐒)</button>
-        <button data-preset="delete" class="danger">🗑️ Delete Relationship</button>
-      </div>
-      <div class="editor-panel">
-        <button class="edit-toggle" id="toggleEditBtn">🛠️ Edit Graph: OFF</button>
-        <div class="drawer hidden" id="editorDrawer">
-          <div class="section-title">1. Shift+Drag Edge Verb</div>
-          <div class="edge-pills" id="edgePills"></div>
-          <div class="section-title">2. Spawn Node</div>
-          <div class="tab-bar" id="paletteTabs" style="display:flex; gap:4px;"></div>
-          <div class="palette-grid" id="paletteGrid"></div>
-          <div class="section-title">3. Server Level File</div>
-          <div style="display:flex; gap:5px;">
-            <input id="levelTitleInput" placeholder="Level Title" value="Custom Heist"
-              style="flex:1;min-width:0;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px 6px;font-size:11px;" />
-            <input id="levelParInput" type="number" value="7" min="1" max="50" title="3-Star Par Moves"
-              style="width:44px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:4px;font-size:11px;text-align:center;" />
+      
+      <div class="side-inspector" id="sideInspector">
+        <div class="inspector-header">
+          <div class="inspector-title" id="inspectorHeaderTitle">🕸️ Graph Inspector</div>
+          <button class="edge-pill" id="clearSelectBtn" style="font-size:10px; padding:2px 8px;">Deselect</button>
+        </div>
+        <div class="inspector-body">
+          <!-- Active Selection (Node or Edge) -->
+          <div class="section-box" id="selectionBox">
+            <div class="section-title">
+              <span id="selectionKind">Selection</span>
+              <span id="selectionBadge" style="font-size:9.5px; color:#38bdf8;">None</span>
+            </div>
+            <div id="selectionForm">
+              <div class="empty-state">Click a node or edge to edit its properties</div>
+            </div>
           </div>
-          <div style="display:flex; gap:6px;">
-            <button id="saveServerBtn" class="edge-pill" style="flex:1;background:#16a34a;border-color:#4ade80;color:#fff;text-align:center;">💾 Save to Server</button>
-            <button id="newLevelBtn" class="edge-pill" style="background:#0284c7;border-color:#38bdf8;color:#fff;text-align:center;" title="Create next level file on disk">+ New</button>
+
+          <!-- Shift+Drag Tool -->
+          <div class="section-box">
+            <div class="section-title">Shift+Drag Edge Tool</div>
+            <div class="edge-pills" id="edgePills"></div>
+            <div style="font-size:10px; color:#94a3b8;">Tip: Hold Shift and drag from one node to another to create relationship.</div>
+          </div>
+
+          <!-- Spawn Palette -->
+          <div class="section-box">
+            <div class="section-title">Spawn Node</div>
+            <div class="edge-pills" id="paletteTabs"></div>
+            <div class="palette-grid" id="paletteGrid"></div>
+          </div>
+
+          <!-- Level Meta & Persistence -->
+          <div class="section-box">
+            <div class="section-title">Level Settings</div>
+            <div style="display:flex; gap:6px;">
+              <input id="levelTitleInput" placeholder="Level Title" value="Custom Heist" class="form-input" style="flex:1; min-width:0;" />
+              <input id="levelParInput" type="number" value="7" min="1" max="50" title="3-Star Par Moves" class="form-input" style="width:48px; text-align:center;" />
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button id="saveServerBtn" class="btn-action success" style="flex:1;">💾 Save to Server</button>
+              <button id="newLevelBtn" class="btn-action" title="Create next level">+ New</button>
+            </div>
           </div>
         </div>
       </div>
@@ -272,19 +364,20 @@ export class GraphVisualizer extends HTMLElement {
     this.canvas = this.shadowRoot.querySelector("canvas");
     this.ctx = this.canvas.getContext("2d");
     this.statsEl = this.shadowRoot.querySelector("#stats");
+    this.selectionFormEl = this.shadowRoot.querySelector("#selectionForm");
+    this.selectionKindEl = this.shadowRoot.querySelector("#selectionKind");
+    this.selectionBadgeEl = this.shadowRoot.querySelector("#selectionBadge");
 
-    this.selectedEdgeType = "WANTS";
+    this.selectedEdgeType = "CONNECTS_TO";
 
-    const toggleEditBtn = this.shadowRoot.querySelector("#toggleEditBtn");
-    const editorDrawer = this.shadowRoot.querySelector("#editorDrawer");
     const edgePillsEl = this.shadowRoot.querySelector("#edgePills");
     const paletteGridEl = this.shadowRoot.querySelector("#paletteGrid");
+    const tabsEl = this.shadowRoot.querySelector("#paletteTabs");
 
-    toggleEditBtn.addEventListener("click", () => {
-      this.editMode = !this.editMode;
-      toggleEditBtn.textContent = this.editMode ? "🛠️ Edit Graph: ON" : "🛠️ Edit Graph: OFF";
-      toggleEditBtn.classList.toggle("active", this.editMode);
-      editorDrawer.classList.toggle("hidden", !this.editMode);
+    this.shadowRoot.querySelector("#clearSelectBtn").addEventListener("click", () => {
+      this.selectedNode = null;
+      this.selectedEdge = null;
+      this._renderSelection();
     });
 
     EDGE_TYPES.forEach(({ type, color, desc }) => {
@@ -301,7 +394,6 @@ export class GraphVisualizer extends HTMLElement {
       edgePillsEl.appendChild(pill);
     });
 
-    const tabsEl = this.shadowRoot.querySelector("#paletteTabs");
     let activeTab = "Animals";
     const renderPaletteGrid = () => {
       paletteGridEl.innerHTML = "";
@@ -346,23 +438,6 @@ export class GraphVisualizer extends HTMLElement {
 
     this.shadowRoot.querySelector("#newLevelBtn").addEventListener("click", () => {
       this.dispatchEvent(new CustomEvent("level-create-new"));
-    });
-
-    this.activePopoverEdge = null;
-    this.popoverEl = this.shadowRoot.querySelector("#edgePopover");
-    this.popoverEl.querySelectorAll("button").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const edge = this.activePopoverEdge;
-        this.popoverEl.classList.add("hidden");
-        this.activePopoverEdge = null;
-        if (!edge) return;
-        const preset = btn.dataset.preset;
-        if (preset === "delete") {
-          this.dispatchEvent(new CustomEvent("edge-delete", { detail: { id: edge.id } }));
-        } else {
-          this.dispatchEvent(new CustomEvent("edge-update", { detail: { id: edge.id, preset } }));
-        }
-      });
     });
   }
 
@@ -422,6 +497,15 @@ export class GraphVisualizer extends HTMLElement {
     );
 
     this.statsEl.textContent = `${this.nodes.length} nodes · ${this.edges.length} edges`;
+
+    // Keep active selection fresh
+    if (this.selectedNode) {
+      this.selectedNode = this.nodeMap.get(this.selectedNode.id) || null;
+    }
+    if (this.selectedEdge) {
+      this.selectedEdge = this.edges.find((e) => e.id === this.selectedEdge.id) || null;
+    }
+    this._renderSelection();
   }
 
   setLevelMeta({ title, parMoves }) {
@@ -437,6 +521,196 @@ export class GraphVisualizer extends HTMLElement {
     this.canvas.width = rect.width * dpr;
     this.canvas.height = rect.height * dpr;
     this.ctx.setTransform(dpr, 0, 0, 0, 0, 0);
+  }
+
+  _renderSelection() {
+    if (this.selectedNode) {
+      const n = this.selectedNode;
+      const p = n.props || {};
+      this.selectionKindEl.textContent = `${n.label || 'Node'} Inspector`;
+      this.selectionBadgeEl.textContent = `ID #${n.id}`;
+
+      let extraFields = '';
+      if (n.label === 'Animal') {
+        extraFields = `
+          <div class="form-row">
+            <label class="form-label">Trait</label>
+            <select class="form-select" data-field="trait">
+              <option value="" ${!p.trait ? 'selected' : ''}>None</option>
+              <option value="climber" ${p.trait === 'climber' ? 'selected' : ''}>climber (vent/bars)</option>
+              <option value="aquatic" ${p.trait === 'aquatic' ? 'selected' : ''}>aquatic (pipes/water)</option>
+              <option value="heavy" ${p.trait === 'heavy' ? 'selected' : ''}>heavy (strength/brute)</option>
+              <option value="flyer" ${p.trait === 'flyer' ? 'selected' : ''}>flyer</option>
+              <option value="tall" ${p.trait === 'tall' ? 'selected' : ''}>tall</option>
+              <option value="lockpick" ${p.trait === 'lockpick' ? 'selected' : ''}>lockpick</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="form-label">Catchphrase / Dialogue</label>
+            <textarea class="form-textarea" data-field="dialogue" placeholder="Catchphrase when selected...">${p.dialogue || ''}</textarea>
+          </div>
+          <div class="form-row">
+            <label class="form-label">Desire Dialogue (Wants)</label>
+            <textarea class="form-textarea" data-field="wantDialogue" placeholder="Dialogue when wanting trade...">${p.wantDialogue || ''}</textarea>
+          </div>
+        `;
+      } else if (n.label === 'Item') {
+        extraFields = `
+          <div class="form-row">
+            <label class="form-label">Unlocks Lock Type</label>
+            <select class="form-select" data-field="unlocks">
+              <option value="" ${!p.unlocks ? 'selected' : ''}>None (Barter Only)</option>
+              <option value="pipe_valve" ${p.unlocks === 'pipe_valve' ? 'selected' : ''}>pipe_valve (Wrench)</option>
+              <option value="security_gate" ${p.unlocks === 'security_gate' ? 'selected' : ''}>security_gate (Keycard)</option>
+              <option value="cage_lock" ${p.unlocks === 'cage_lock' ? 'selected' : ''}>cage_lock (Brass Key)</option>
+              <option value="distraction" ${p.unlocks === 'distraction' ? 'selected' : ''}>distraction (Radio)</option>
+            </select>
+          </div>
+        `;
+      } else if (n.label === 'Zone') {
+        extraFields = `
+          <div class="form-row">
+            <label class="form-label">Biome</label>
+            <input class="form-input" data-field="biome" value="${p.biome || 'plaza'}" />
+          </div>
+          <div class="form-row inline">
+            <label class="form-label">Is Service Exit?</label>
+            <input type="checkbox" data-field="isExit" ${p.isExit ? 'checked' : ''} />
+          </div>
+        `;
+      }
+
+      this.selectionFormEl.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="form-row inline">
+            <label class="form-label">Emoji</label>
+            <input class="form-input" data-field="emoji" value="${n.emoji || ''}" style="width:52px; text-align:center; font-size:16px;" />
+          </div>
+          <div class="form-row">
+            <label class="form-label">Name</label>
+            <input class="form-input" data-field="name" value="${n.name || ''}" />
+          </div>
+          ${extraFields}
+          <div style="display:flex; gap:6px; margin-top:4px;">
+            <button id="applyNodePropsBtn" class="btn-action success" style="flex:1;">Save Properties</button>
+            <button id="deleteNodeBtn" class="btn-action danger">🗑️ Delete</button>
+          </div>
+        </div>
+      `;
+
+      this.selectionFormEl.querySelector('#applyNodePropsBtn').addEventListener('click', () => {
+        const updated = {};
+        this.selectionFormEl.querySelectorAll('[data-field]').forEach((input) => {
+          const f = input.dataset.field;
+          if (input.type === 'checkbox') {
+            updated[f] = input.checked;
+          } else {
+            updated[f] = input.value.trim();
+          }
+        });
+        this.dispatchEvent(new CustomEvent('node-update', {
+          detail: { id: n.id, props: updated }
+        }));
+      });
+
+      this.selectionFormEl.querySelector('#deleteNodeBtn').addEventListener('click', () => {
+        const id = n.id;
+        this.selectedNode = null;
+        this._renderSelection();
+        this.dispatchEvent(new CustomEvent('node-delete', { detail: { id } }));
+      });
+      return;
+    }
+
+    if (this.selectedEdge) {
+      const e = this.selectedEdge;
+      const s = this.nodeMap.get(e.source);
+      const t = this.nodeMap.get(e.target);
+      const p = e.props || {};
+
+      this.selectionKindEl.textContent = `Edge :${e.type}`;
+      this.selectionBadgeEl.textContent = `${s?.name || e.source} ➔ ${t?.name || e.target}`;
+
+      this.selectionFormEl.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div class="form-row inline">
+            <label class="form-label">Locked?</label>
+            <input type="checkbox" id="edgeLockedInput" ${p.locked ? 'checked' : ''} />
+          </div>
+          <div class="form-row">
+            <label class="form-label">Lock Mechanism (lockType)</label>
+            <select class="form-select" id="edgeLockTypeInput">
+              <option value="" ${!p.lockType ? 'selected' : ''}>None (Unlocked / Trait)</option>
+              <option value="pipe_valve" ${p.lockType === 'pipe_valve' ? 'selected' : ''}>pipe_valve (Wrench)</option>
+              <option value="security_gate" ${p.lockType === 'security_gate' ? 'selected' : ''}>security_gate (Keycard)</option>
+              <option value="cage_lock" ${p.lockType === 'cage_lock' ? 'selected' : ''}>cage_lock (Brass Key)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label class="form-label">Required Animal Trait</label>
+            <select class="form-select" id="edgeTraitInput">
+              <option value="" ${!p.trait ? 'selected' : ''}>None (Any Animal)</option>
+              <option value="climber" ${p.trait === 'climber' ? 'selected' : ''}>climber (vent/bars)</option>
+              <option value="aquatic" ${p.trait === 'aquatic' ? 'selected' : ''}>aquatic (pipes/water)</option>
+              <option value="heavy" ${p.trait === 'heavy' ? 'selected' : ''}>heavy (break obstacles)</option>
+              <option value="flyer" ${p.trait === 'flyer' ? 'selected' : ''}>flyer</option>
+            </select>
+          </div>
+          <div class="form-row inline">
+            <label class="form-label">Icon / Emoji</label>
+            <input class="form-input" id="edgeIconInput" value="${p.icon || '➡️'}" style="width:52px; text-align:center;" />
+          </div>
+          <div class="section-title" style="margin-top:4px;">Presets</div>
+          <div class="edge-pills">
+            <button class="edge-pill" data-preset="door">🚪 Door</button>
+            <button class="edge-pill" data-preset="locked">🔒 Gate</button>
+            <button class="edge-pill" data-preset="valve">🚰 Valve</button>
+            <button class="edge-pill" data-preset="cage">🗝️ Cage</button>
+            <button class="edge-pill" data-preset="pipe">🕳️ Pipe</button>
+            <button class="edge-pill" data-preset="vent">🪜 Vent</button>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <button id="applyEdgePropsBtn" class="btn-action success" style="flex:1;">Save Edge</button>
+            <button id="deleteEdgeBtn" class="btn-action danger">🗑️ Delete</button>
+          </div>
+        </div>
+      `;
+
+      this.selectionFormEl.querySelectorAll('[data-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.dispatchEvent(new CustomEvent('edge-update', {
+            detail: { id: e.id, preset: btn.dataset.preset }
+          }));
+        });
+      });
+
+      this.selectionFormEl.querySelector('#applyEdgePropsBtn').addEventListener('click', () => {
+        const locked = this.selectionFormEl.querySelector('#edgeLockedInput').checked;
+        const lockType = this.selectionFormEl.querySelector('#edgeLockTypeInput').value;
+        const trait = this.selectionFormEl.querySelector('#edgeTraitInput').value;
+        const icon = this.selectionFormEl.querySelector('#edgeIconInput').value.trim() || '➡️';
+
+        const updatedProps = { locked, icon };
+        if (lockType) updatedProps.lockType = lockType;
+        if (trait) updatedProps.trait = trait;
+
+        this.dispatchEvent(new CustomEvent('edge-update', {
+          detail: { id: e.id, props: updatedProps }
+        }));
+      });
+
+      this.selectionFormEl.querySelector('#deleteEdgeBtn').addEventListener('click', () => {
+        const id = e.id;
+        this.selectedEdge = null;
+        this._renderSelection();
+        this.dispatchEvent(new CustomEvent('edge-delete', { detail: { id } }));
+      });
+      return;
+    }
+
+    this.selectionKindEl.textContent = 'Selection';
+    this.selectionBadgeEl.textContent = 'None';
+    this.selectionFormEl.innerHTML = `<div class="empty-state">Click a node or edge to edit its properties</div>`;
   }
 
   _bindEvents() {
@@ -456,61 +730,60 @@ export class GraphVisualizer extends HTMLElement {
       return null;
     };
 
+    const _pointToSegmentPush = (pos, s, t, tolerance) => {
+      const px = pos.x, py = pos.y;
+      const sx = s.x, sy = s.y, tx = t.x, ty = t.y;
+      const vx = tx - sx, vy = ty - sy;
+      const wx = px - sx, wy = py - sy;
+      const c1 = vx * wx + vy * wy;
+      if (c1 <= 0) return Math.hypot(px - sx, py - sy) <= tolerance;
+      const c2 = vx * vx + vy * vy;
+      if (c2 <= c1) return Math.hypot(px - tx, py - ty) <= tolerance;
+      const b = c1 / c2;
+      const pbx = sx + b * vx;
+      const pby = sy + b * vy;
+      return Math.hypot(px - pbx, py - pby) <= tolerance;
+    };
+
+    const findEdgeAt = (pos) => {
+      for (const edge of this.edges) {
+        const s = this.nodeMap.get(edge.source);
+        const t = this.nodeMap.get(edge.target);
+        if (!s || !t) continue;
+        if (_pointToSegmentPush(pos, s, t, 14)) return edge;
+      }
+      return null;
+    };
+
     this.canvas.addEventListener("mousedown", (e) => {
       const pos = getMousePos(e);
-      const hit = findNodeAt(pos);
+      const hitNode = findNodeAt(pos);
 
-      // Hide any open edge popover first
-      if (this.popoverEl) {
-        this.popoverEl.classList.add("hidden");
-        this.activePopoverEdge = null;
-      }
-
-      if (hit) {
+      if (hitNode) {
         this.alpha = Math.max(this.alpha, 0.35);
-        this.dispatchEvent(new CustomEvent("node-select", { detail: hit }));
+        this.selectedNode = hitNode;
+        this.selectedEdge = null;
+        this._renderSelection();
+        this.dispatchEvent(new CustomEvent("node-select", { detail: hitNode }));
 
-        if (this.editMode && e.shiftKey) {
-          this.linkStartNode = hit;
+        if (e.shiftKey) {
+          this.linkStartNode = hitNode;
           this.pointerPos = pos;
         } else {
-          this.draggedNode = hit;
+          this.draggedNode = hitNode;
         }
         return;
       }
 
-      // Edge popover in edit mode
-      if (this.editMode) {
-        const _pointToSegmentPush = (pos, s, t, tolerance) => {
-          const px = pos.x, py = pos.y;
-          const sx = s.x, sy = s.y, tx = t.x, ty = t.y;
-          const vx = tx - sx, vy = ty - sy;
-          const wx = px - sx, wy = py - sy;
-          const c1 = vx * wx + vy * wy;
-          if (c1 <= 0) return Math.hypot(px - sx, py - sy) <= tolerance;
-          const c2 = vx * vx + vy * vy;
-          if (c2 <= c1) return Math.hypot(px - tx, py - ty) <= tolerance;
-          const b = c1 / c2;
-          const pbx = sx + b * vx;
-          const pby = sy + b * vy;
-          return Math.hypot(px - pbx, py - pby) <= tolerance;
-        };
-        const hitEdge = this.edges.find(edge => {
-          const s = this.nodeMap.get(edge.source);
-          const t = this.nodeMap.get(edge.target);
-          return s && t && _pointToSegmentPush(pos, s, t, 18);
-        });
-        if (hitEdge) {
-          this.activePopoverEdge = hitEdge;
-          const popTitle = this.shadowRoot.querySelector("#popTitle");
-          if (popTitle) popTitle.textContent = `[:${hitEdge.type}] Options`;
-          if (this.popoverEl) {
-            this.popoverEl.style.left = `${Math.min(this.canvas.clientWidth - 180, pos.x + 8)}px`;
-            this.popoverEl.style.top = `${Math.min(this.canvas.clientHeight - 190, pos.y + 8)}px`;
-            this.popoverEl.classList.remove("hidden");
-          }
-        }
+      const hitEdge = findEdgeAt(pos);
+      if (hitEdge) {
+        this.selectedEdge = hitEdge;
+        this.selectedNode = null;
+        this._renderSelection();
+        return;
       }
+
+      // Clicked blank canvas background: keep current selection or deselect if not dragging
     });
 
     window.addEventListener("mousemove", (e) => {
@@ -551,42 +824,24 @@ export class GraphVisualizer extends HTMLElement {
       this.draggedNode = null;
     });
 
-    const _pointToSegmentPush = (pos, s, t, tolerance) => {
-      const px = pos.x, py = pos.y;
-      const sx = s.x, sy = s.y, tx = t.x, ty = t.y;
-      const vx = tx - sx, vy = ty - sy;
-      const wx = px - sx, wy = py - sy;
-      const c1 = vx * wx + vy * wy;
-      if (c1 <= 0) return Math.hypot(px - sx, py - sy) <= tolerance;
-      const c2 = vx * vx + vy * vy;
-      if (c2 <= c1) return Math.hypot(px - tx, py - ty) <= tolerance;
-      const b = c1 / c2;
-      const pbx = sx + b * vx;
-      const pby = sy + b * vy;
-      return Math.hypot(px - pbx, py - pby) <= tolerance;
-    };
-
-    const findEdgeAt = (pos) => {
-      for (const edge of this.edges) {
-        const s = this.nodeMap.get(edge.source);
-        const t = this.nodeMap.get(edge.target);
-        if (!s || !t) continue;
-        if (_pointToSegmentPush(pos, s, t, 12)) return edge;
-      }
-      return null;
-    };
-
     this.canvas.addEventListener("contextmenu", (e) => {
-      if (!this.editMode) return;
       e.preventDefault();
       const pos = getMousePos(e);
       const hitNode = findNodeAt(pos);
       if (hitNode) {
+        if (this.selectedNode?.id === hitNode.id) {
+          this.selectedNode = null;
+          this._renderSelection();
+        }
         this.dispatchEvent(new CustomEvent("node-delete", { detail: { id: hitNode.id } }));
         return;
       }
       const hitEdge = findEdgeAt(pos);
       if (hitEdge) {
+        if (this.selectedEdge?.id === hitEdge.id) {
+          this.selectedEdge = null;
+          this._renderSelection();
+        }
         this.dispatchEvent(new CustomEvent("edge-delete", { detail: { id: hitEdge.id } }));
       }
     });
@@ -798,29 +1053,56 @@ export class GraphVisualizer extends HTMLElement {
     ctx.clearRect(0, 0, w, h);
 
     // 1. Draw edges & relationship labels
+    const drawnPairs = new Set();
+
     for (const edge of this.edges) {
       const s = this.nodeMap.get(edge.source);
       const t = this.nodeMap.get(edge.target);
       if (!s || !t) continue;
 
+      // Identify reciprocal/bidirectional edges between the same two nodes
+      const pairKey = edge.source < edge.target 
+        ? `${edge.source}-${edge.target}-${edge.type}`
+        : `${edge.target}-${edge.source}-${edge.type}`;
+      
+      const isReverse = edge.source > edge.target;
+      const reverseEdge = this.edges.find(
+        (other) => other !== edge && 
+                   other.source === edge.target && 
+                   other.target === edge.source && 
+                   other.type === edge.type
+      );
+      const isBidirectional = Boolean(reverseEdge || edge.props?.bidirectional);
+
+      if (isBidirectional) {
+        if (drawnPairs.has(pairKey)) continue;
+        drawnPairs.add(pairKey);
+      }
+
       const rS = s.radius || 24;
       const rT = t.radius || 24;
       const angle = Math.atan2(t.y - s.y, t.x - s.x);
 
-      const startX = s.x + Math.cos(angle) * rS;
-      const startY = s.y + Math.sin(angle) * rS;
+      const isSelected = this.selectedEdge && (
+        this.selectedEdge.id === edge.id || 
+        (reverseEdge && this.selectedEdge.id === reverseEdge.id)
+      );
+
+      // Endpoints trimmed to node boundary
+      const startX = s.x + Math.cos(angle) * (rS + (isBidirectional ? 6 : 0));
+      const startY = s.y + Math.sin(angle) * (rS + (isBidirectional ? 6 : 0));
       const endX = t.x - Math.cos(angle) * (rT + 6);
       const endY = t.y - Math.sin(angle) * (rT + 6);
 
-      ctx.strokeStyle = "#64748b";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = isSelected ? "#38bdf8" : "#64748b";
+      ctx.lineWidth = isSelected ? 3.5 : 2;
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.lineTo(endX, endY);
       ctx.stroke();
 
-      // Arrowhead
-      ctx.fillStyle = "#94a3b8";
+      // Forward Arrowhead (at target)
+      ctx.fillStyle = isSelected ? "#38bdf8" : "#94a3b8";
       ctx.beginPath();
       ctx.moveTo(endX, endY);
       ctx.lineTo(endX - 10 * Math.cos(angle - 0.35), endY - 10 * Math.sin(angle - 0.35));
@@ -828,14 +1110,41 @@ export class GraphVisualizer extends HTMLElement {
       ctx.closePath();
       ctx.fill();
 
-      // Edge label
+      // Backward Arrowhead (at source) if bidirectional
+      if (isBidirectional) {
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(startX + 10 * Math.cos(angle - 0.35), startY + 10 * Math.sin(angle - 0.35));
+        ctx.lineTo(startX + 10 * Math.cos(angle + 0.35), startY + 10 * Math.sin(angle + 0.35));
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Edge icon / label badge at midpoint
       const midX = (startX + endX) / 2;
       const midY = (startY + endY) / 2;
-      ctx.font = "11px ui-monospace, monospace";
+
+      // Optional icon display (e.g. 🚰, 🔒, 🚪, 🕳️)
+      const edgeIcon = edge.props?.icon || (reverseEdge?.props?.icon) || "";
+      const lockBadge = (edge.props?.locked || reverseEdge?.props?.locked) ? "🔒" : "";
+      const labelText = lockBadge || edgeIcon 
+        ? `${lockBadge} ${edgeIcon} :${edge.type}`.trim()
+        : `:${edge.type}`;
+
+      ctx.font = isSelected ? "bold 11px ui-monospace, monospace" : "11px ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillStyle = "#cbd5e1";
-      ctx.fillText(String(edge.type || ""), midX, midY - 8);
+
+      // Background pill for label legibility
+      const textWidth = ctx.measureText(labelText).width;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(midX - textWidth / 2 - 4, midY - 16, textWidth + 8, 16);
+      ctx.strokeStyle = isSelected ? "#38bdf8" : "rgba(100, 116, 139, 0.4)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(midX - textWidth / 2 - 4, midY - 16, textWidth + 8, 16);
+
+      ctx.fillStyle = isSelected ? "#ffffff" : "#cbd5e1";
+      ctx.fillText(labelText, midX, midY - 8);
     }
 
     // Draw active Shift+Drag relationship preview line

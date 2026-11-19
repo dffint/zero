@@ -84,8 +84,35 @@ export class ZooCommsPanel extends HTMLElement {
     const exitHasLockedGate = edges.some(e=> e.type === "CONNECTS_TO" && e.props?.locked === true && (e.source === currentZone?.id || e.target === currentZone?.id));
     if(currentZone?.props?.isExit && currentZone.props?.locked !== true && !exitHasLockedGate){ actions.push({verb:"ESCAPE",cssClass:"verb-escape",label:"🚪 Escape to Freedom!",cypher:`MATCH (a:Animal) WHERE id(a)=${entityId} SET a.escaped=true, a.atGate=null;`}); }
     if(currentZone){
+      const visitedZones = new Set();
       const connectedEdges=edges.filter(e=>e.type==="CONNECTS_TO" && (e.source===currentZone.id||e.target===currentZone.id));
-      for(const conn of connectedEdges){ const isOutgoing=conn.source===currentZone.id; const targetZoneId=isOutgoing?conn.target:conn.source; const targetZone=nodeById.get(targetZoneId); if(!targetZone) continue; const cProps=conn.props||{}; const isLocked=cProps.locked===true; const reqTrait=cProps.trait||null; const traitOk=!reqTrait||reqTrait===trait; if(!isOutgoing && reqTrait) continue; if(!isLocked && traitOk){ actions.push({verb:"TRAVERSE",label:`${cProps.icon||"➡️"} Move to ${targetZone.props?.name}`,cypher:`MATCH (a:Animal)-[r:IN_ZONE]->(z) WHERE id(a)=${entityId} MATCH (dest:Zone) WHERE id(dest)=${targetZone.id} SET a.atGate=null DELETE r CREATE (a)-[:IN_ZONE]->(dest);`}); } else if(isLocked){ if(isOutgoing && !targetZone.props?.isExit) continue; const matchingKey=carriedItems.find(it=>it.props?.unlocks===cProps.lockType); if(!matchingKey) continue; if(atGateId!==conn.id){ actions.push({verb:"APPROACH_LOCK",label:`🚶 Walk to ${targetZone.props?.name} Lock`,cypher:`MATCH (a:Animal) WHERE id(a)=${entityId} SET a.atGate=${conn.id};`}); } else { actions.push({verb:"UNLOCK",cssClass:"verb-unlock",label:`🔓 Swipe ${matchingKey.props?.name} (${matchingKey.props?.emoji||"🔑"})`,cypher:`MATCH (z1)-[c:CONNECTS_TO]->(z2) WHERE id(c)=${conn.id} SET c.locked=false,z2.locked=false;`}); } } }
+      for(const conn of connectedEdges){
+        const isOutgoing=conn.source===currentZone.id;
+        const targetZoneId=isOutgoing?conn.target:conn.source;
+        const targetZone=nodeById.get(targetZoneId);
+        if(!targetZone) continue;
+        const cProps=conn.props||{};
+        const isLocked=cProps.locked===true;
+        const reqTrait=cProps.trait||null;
+        const traitOk=!reqTrait||reqTrait===trait;
+        if(!isOutgoing && reqTrait) continue;
+
+        if(!isLocked && traitOk){
+          if (!visitedZones.has(targetZone.id)) {
+            visitedZones.add(targetZone.id);
+            actions.push({verb:"TRAVERSE",label:`${cProps.icon||"➡️"} Move to ${targetZone.props?.name}`,cypher:`MATCH (a:Animal)-[r:IN_ZONE]->(z) WHERE id(a)=${entityId} MATCH (dest:Zone) WHERE id(dest)=${targetZone.id} SET a.atGate=null DELETE r CREATE (a)-[:IN_ZONE]->(dest);`});
+          }
+        } else if(isLocked && isOutgoing){
+          const matchingKey=carriedItems.find(it=>it.props?.unlocks===cProps.lockType);
+          const lockNoun = cProps.lockType === "pipe_valve" ? "Pipe Valve" : (cProps.lockType === "cage_lock" ? "Cage Lock" : (cProps.lockType === "security_gate" ? "Security Gate" : "Lock"));
+          const lockVerb = cProps.lockType === "pipe_valve" ? "Turn" : (cProps.lockType === "security_gate" ? "Swipe" : "Unlock with");
+          if(atGateId!==conn.id){
+            actions.push({verb:"APPROACH_LOCK",label:`🚶 Approach ${targetZone.props?.name} ${lockNoun}`,cypher:`MATCH (a:Animal) WHERE id(a)=${entityId} SET a.atGate=${conn.id};`});
+          } else if(matchingKey) {
+            actions.push({verb:"UNLOCK",cssClass:"verb-unlock",label:`🔓 ${lockVerb} ${matchingKey.props?.name} (${matchingKey.props?.emoji||"🔑"})`,cypher:`MATCH (z1)-[c:CONNECTS_TO]->(z2) WHERE id(c)=${conn.id} SET c.locked=false,z2.locked=false; MATCH (a:Animal) WHERE id(a)=${entityId} SET a.atGate=null;`});
+          }
+        }
+      }
       const entitiesInRoom=edges.filter(e=>e.target===currentZone.id && e.type==="IN_ZONE" && e.source!==entityId).map(e=>nodeById.get(e.source)).filter(Boolean);
       for(const ent of entitiesInRoom){ const entLabel=Array.isArray(ent.labels)?ent.labels[0]:ent.labels; if(entLabel==="Item"){ actions.push({verb:"TAKE",label:`✋ Pick up ${ent.props?.emoji||""} ${ent.props?.name}`,cypher:`MATCH (a:Animal),(i:Item)-[r:IN_ZONE]->(z) WHERE id(a)=${entityId} AND id(i)=${ent.id} DELETE r CREATE (a)-[:CARRIES]->(i);`}); } else if(entLabel==="Guard"){ edges.filter(e=>e.source===ent.id && e.type==="CARRIES").forEach(carryEdge=>{ const item=nodeById.get(carryEdge.target); if(!item) return; actions.push({verb:"TAKE",label:`🥷 Steal ${item.props?.emoji||""} ${item.props?.name} from ${ent.props?.name}`,cypher:`MATCH (a:Animal),(g:Guard)-[c:CARRIES]->(i:Item) WHERE id(a)=${entityId} AND id(c)=${carryEdge.id} DELETE c CREATE (a)-[:CARRIES]->(i);`}); }); } else if(entLabel==="Animal"){ edges.filter(e=>e.source===ent.id && e.type==="WANTS").forEach(wEdge=>{ const wantedItem=carriedItems.find(ci=>ci.id===wEdge.target); if(!wantedItem) return; const partnerRewardEdge=edges.find(e=>e.source===ent.id && e.type==="CARRIES"); const rewardItem=partnerRewardEdge?nodeById.get(partnerRewardEdge.target):null; actions.push({verb:"TRADE",cssClass:"verb-trade",label:rewardItem?`🤝 Give ${wantedItem.props?.emoji} to ${ent.props?.name} (Get ${rewardItem.props?.emoji})`:`🤝 Give ${wantedItem.props?.emoji} to ${ent.props?.name}`,cypher:rewardItem?`MATCH (a:Animal)-[c1:CARRIES]->(want:Item),(p:Animal)-[w:WANTS]->(want),(p)-[c2:CARRIES]->(rew:Item) WHERE id(a)=${entityId} AND id(want)=${wantedItem.id} AND id(p)=${ent.id} AND id(rew)=${rewardItem.id} DELETE c1,c2,w CREATE (p)-[:CARRIES]->(want),(a)-[:CARRIES]->(rew),(a)-[:ALLIED_WITH]->(p);`:`MATCH (a:Animal)-[c1:CARRIES]->(want:Item),(p:Animal)-[w:WANTS]->(want) WHERE id(a)=${entityId} AND id(want)=${wantedItem.id} AND id(p)=${ent.id} DELETE c1,w CREATE (p)-[:CARRIES]->(want),(a)-[:ALLIED_WITH]->(p);`}); }); } }
     }
