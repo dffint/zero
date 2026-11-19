@@ -22,10 +22,12 @@ CREATE
   },
   {
     label: "2. Octopus Steals Key",
-    cypher: `MATCH (ink:Animal {name: 'Inky'})-[:IN_ZONE]->(tank)-[:PIPE_TO]->(plaza)<-[:IN_ZONE]-(guard:Guard)-[c:CARRIES]->(key:Item)
-DELETE c
-CREATE (ink)-[:CARRIES]->(key)
-RETURN ink.name AS thief, key.name AS stolenItem;`
+    cypher: `MATCH (guard:Guard {name:'Bob'})-[c:CARRIES]->(key:Item {name:'Keycard'})
+    WITH c, key
+    MATCH (ink:Animal {name:'Inky'})
+    MERGE (ink)-[:CARRIES]->(key)
+    DELETE c
+    RETURN ink.name AS thief, key.name AS stolenItem;`
   },
   {
     label: "3. Unlock Escape Route",
