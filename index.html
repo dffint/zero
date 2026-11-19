@@ -201,6 +201,9 @@
       currentLevelIndex = index;
       turnCount = 1;
       movesUsed = 0;
+      selectedNode = null;
+      zooMap.selectedAnimalId = null;
+      commsPanel.reset(level.title);
       await executeStatements(level.cypherSeed);
       await refreshAll(level);
       visualizer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
@@ -233,6 +236,7 @@
       // Check win condition
       if (totalAnimals > 0 && escapedCount === totalAnimals) {
         const stars = calculateStars(movesUsed, level.parMoves);
+        commsPanel.reset(level.title);
         victoryModal.show({
           levelTitle: level.title,
           movesUsed,

@@ -12,7 +12,7 @@
   ],
   "nodes": [
     {
-      "id": 8,
+      "id": 112,
       "labels": [
         "Animal"
       ],
@@ -25,7 +25,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 113,
       "labels": [
         "Animal"
       ],
@@ -38,7 +38,7 @@
       }
     },
     {
-      "id": 10,
+      "id": 114,
       "labels": [
         "Guard"
       ],
@@ -48,7 +48,7 @@
       }
     },
     {
-      "id": 11,
+      "id": 115,
       "labels": [
         "Item"
       ],
@@ -58,7 +58,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 116,
       "labels": [
         "Item"
       ],
@@ -69,7 +69,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 117,
       "labels": [
         "Zone"
       ],
@@ -82,7 +82,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 118,
       "labels": [
         "Zone"
       ],
@@ -95,7 +95,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 119,
       "labels": [
         "Zone"
       ],
@@ -108,7 +108,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 120,
       "labels": [
         "Zone"
       ],
@@ -121,7 +121,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 121,
       "labels": [
         "Item"
       ],
@@ -131,7 +131,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 122,
       "labels": [
         "Animal"
       ],
@@ -143,7 +143,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 123,
       "labels": [
         "Zone"
       ],
@@ -154,73 +154,123 @@
         "isExit": false,
         "name": "Savannah"
       }
+    },
+    {
+      "id": 124,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "❄️",
+        "gx": 9,
+        "gy": 5,
+        "isExit": false,
+        "name": "Arctic Pool"
+      }
+    },
+    {
+      "id": 125,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "emoji": "🐧",
+        "escaped": false,
+        "name": "Waddles",
+        "trait": "aquatic"
+      }
+    },
+    {
+      "id": 126,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "emoji": "🍔",
+        "gx": 9,
+        "gy": 5,
+        "isExit": false,
+        "name": "Food Court"
+      }
     }
   ],
   "edges": [
     {
-      "id": 7,
+      "id": 160,
       "props": {},
-      "source": 8,
-      "target": 13,
+      "source": 112,
+      "target": 117,
       "type": "IN_ZONE"
     },
     {
-      "id": 8,
+      "id": 143,
       "props": {},
-      "source": 9,
-      "target": 14,
+      "source": 113,
+      "target": 118,
       "type": "IN_ZONE"
     },
     {
-      "id": 9,
+      "id": 144,
       "props": {},
-      "source": 9,
-      "target": 17,
+      "source": 113,
+      "target": 121,
       "type": "WANTS"
     },
     {
-      "id": 10,
+      "id": 145,
       "props": {},
-      "source": 10,
-      "target": 15,
+      "source": 114,
+      "target": 119,
       "type": "IN_ZONE"
     },
     {
-      "id": 11,
+      "id": 146,
       "props": {},
-      "source": 10,
-      "target": 12,
+      "source": 114,
+      "target": 116,
       "type": "CARRIES"
     },
     {
-      "id": 12,
+      "id": 159,
       "props": {},
-      "source": 11,
-      "target": 15,
+      "source": 115,
+      "target": 126,
       "type": "IN_ZONE"
     },
     {
-      "id": 13,
+      "id": 161,
+      "props": {
+        "icon": "🕳️",
+        "locked": false,
+        "trait": "aquatic"
+      },
+      "source": 117,
+      "target": 126,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 148,
       "props": {
         "icon": "➡️",
         "locked": false
       },
-      "source": 13,
-      "target": 15,
+      "source": 117,
+      "target": 123,
       "type": "CONNECTS_TO"
     },
     {
-      "id": 14,
+      "id": 149,
       "props": {
-        "icon": "➡️",
-        "locked": false
+        "icon": "🕳️",
+        "locked": false,
+        "trait": "aquatic"
       },
-      "source": 14,
-      "target": 15,
+      "source": 118,
+      "target": 119,
       "type": "CONNECTS_TO"
     },
     {
-      "id": 15,
+      "id": 151,
       "props": {
         "animRoute": "plaza_to_exit",
         "gateId": "exit_gate",
@@ -228,41 +278,66 @@
         "lockType": "security_gate",
         "locked": true
       },
-      "source": 15,
-      "target": 16,
+      "source": 119,
+      "target": 120,
       "type": "CONNECTS_TO"
     },
     {
-      "id": 19,
+      "id": 152,
       "props": {},
-      "source": 18,
-      "target": 19,
+      "source": 122,
+      "target": 123,
       "type": "IN_ZONE"
     },
     {
-      "id": 17,
+      "id": 153,
       "props": {},
-      "source": 18,
-      "target": 17,
+      "source": 122,
+      "target": 121,
       "type": "CARRIES"
     },
     {
-      "id": 18,
+      "id": 154,
       "props": {},
-      "source": 18,
-      "target": 11,
+      "source": 122,
+      "target": 115,
       "type": "WANTS"
     },
     {
-      "id": 20,
+      "id": 155,
       "props": {
         "icon": "➡️",
         "locked": false
       },
-      "source": 19,
-      "target": 15,
+      "source": 123,
+      "target": 119,
       "type": "CONNECTS_TO"
+    },
+    {
+      "id": 156,
+      "props": {
+        "icon": "🕳️",
+        "locked": false,
+        "trait": "aquatic"
+      },
+      "source": 124,
+      "target": 118,
+      "type": "CONNECTS_TO"
+    },
+    {
+      "id": 157,
+      "props": {},
+      "source": 125,
+      "target": 124,
+      "type": "IN_ZONE"
+    },
+    {
+      "id": 158,
+      "props": {},
+      "source": 125,
+      "target": 121,
+      "type": "CARRIES"
     }
   ],
-  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),\n  (n2:Guard {emoji: '👮', name: 'Bob'}),\n  (n3:Item {emoji: '🥜', name: 'Peanuts'}),\n  (n4:Item {emoji: '🪪', name: 'Keycard', unlocks: 'security_gate'}),\n  (n5:Zone {emoji: '🌿', gx: 3, gy: 2, isExit: false, name: 'Primate Enclosure'}),\n  (n6:Zone {emoji: '💧', gx: 3, gy: 7, isExit: false, name: 'Touch Tank'}),\n  (n7:Zone {emoji: '⛲', gx: 9, gy: 5, isExit: false, name: 'Main Plaza'}),\n  (n8:Zone {emoji: '🚪', gx: 13, gy: 5, isExit: true, name: 'Service Exit'}),\n  (n9:Item {emoji: '🐟', name: 'Fish'}),\n  (n10:Animal {emoji: '🐘', escaped: false, name: 'Ellie', trait: 'heavy'}),\n  (n11:Zone {emoji: '🏜️', gx: 9, gy: 5, isExit: false, name: 'Savannah'}),\n  (n0)-[:IN_ZONE]->(n5),\n  (n1)-[:IN_ZONE]->(n6),\n  (n1)-[:WANTS]->(n9),\n  (n2)-[:IN_ZONE]->(n7),\n  (n2)-[:CARRIES]->(n4),\n  (n3)-[:IN_ZONE]->(n7),\n  (n5)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n7),\n  (n6)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n7),\n  (n7)-[:CONNECTS_TO {animRoute: 'plaza_to_exit', gateId: 'exit_gate', icon: '🚪', lockType: 'security_gate', locked: true}]->(n8),\n  (n10)-[:IN_ZONE]->(n11),\n  (n10)-[:CARRIES]->(n9),\n  (n10)-[:WANTS]->(n3),\n  (n11)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n7);"
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),\n  (n2:Guard {emoji: '👮', name: 'Bob'}),\n  (n3:Item {emoji: '🥜', name: 'Peanuts'}),\n  (n4:Item {emoji: '🪪', name: 'Keycard', unlocks: 'security_gate'}),\n  (n5:Zone {emoji: '🌿', gx: 3, gy: 2, isExit: false, name: 'Primate Enclosure'}),\n  (n6:Zone {emoji: '💧', gx: 3, gy: 7, isExit: false, name: 'Touch Tank'}),\n  (n7:Zone {emoji: '⛲', gx: 9, gy: 5, isExit: false, name: 'Main Plaza'}),\n  (n8:Zone {emoji: '🚪', gx: 13, gy: 5, isExit: true, name: 'Service Exit'}),\n  (n9:Item {emoji: '🐟', name: 'Fish'}),\n  (n10:Animal {emoji: '🐘', escaped: false, name: 'Ellie', trait: 'heavy'}),\n  (n11:Zone {emoji: '🏜️', gx: 9, gy: 5, isExit: false, name: 'Savannah'}),\n  (n12:Zone {emoji: '❄️', gx: 9, gy: 5, isExit: false, name: 'Arctic Pool'}),\n  (n13:Animal {emoji: '🐧', escaped: false, name: 'Waddles', trait: 'aquatic'}),\n  (n14:Zone {emoji: '🍔', gx: 9, gy: 5, isExit: false, name: 'Food Court'}),\n  (n0)-[:IN_ZONE]->(n5),\n  (n1)-[:IN_ZONE]->(n6),\n  (n1)-[:WANTS]->(n9),\n  (n2)-[:IN_ZONE]->(n7),\n  (n2)-[:CARRIES]->(n4),\n  (n3)-[:IN_ZONE]->(n14),\n  (n5)-[:CONNECTS_TO {icon: '🕳️', locked: false, trait: 'aquatic'}]->(n14),\n  (n5)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n11),\n  (n6)-[:CONNECTS_TO {icon: '🕳️', locked: false, trait: 'aquatic'}]->(n7),\n  (n7)-[:CONNECTS_TO {animRoute: 'plaza_to_exit', gateId: 'exit_gate', icon: '🚪', lockType: 'security_gate', locked: true}]->(n8),\n  (n10)-[:IN_ZONE]->(n11),\n  (n10)-[:CARRIES]->(n9),\n  (n10)-[:WANTS]->(n3),\n  (n11)-[:CONNECTS_TO {icon: '➡️', locked: false}]->(n7),\n  (n12)-[:CONNECTS_TO {icon: '🕳️', locked: false, trait: 'aquatic'}]->(n6),\n  (n13)-[:IN_ZONE]->(n12),\n  (n13)-[:CARRIES]->(n9);"
 }
