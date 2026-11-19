@@ -309,8 +309,10 @@ export class StudioDrawer extends HTMLElement {
 
   setSelection(selection) {
     this.inspectorTab.setSelection(selection);
-    // Automated Tab Switching: open inspector tab on select
-    this.switchTab("inspector");
+    // Keep Cypher tab sticky: don't auto-switch away from Cypher
+    if (this.activeTab !== "cypher") {
+      this.switchTab("inspector");
+    }
     this.expand();
   }
 

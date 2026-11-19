@@ -236,7 +236,7 @@ export class CypherRepl extends HTMLElement {
   _emitRun() {
     const cypher = this.textarea.value.trim();
     if (!cypher) return;
-    this.dispatchEvent(new CustomEvent("run-cypher", { detail: { cypher } }));
+    this.dispatchEvent(new CustomEvent("run-cypher", { detail: { cypher }, bubbles: true, composed: true }));
   }
 
   setReady(isReady) {
