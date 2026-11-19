@@ -3,7 +3,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from solver import solve_level
+from solver import solve_level, generate_cypher_seed
 
 try:
     from generator import generate_verified_level
@@ -36,10 +36,32 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     if args.update_par:
         level_data["parMoves"] = par
+        level_data["solutionSteps"] = result["solution_steps"]
         level_data["subtitle"] = f"Level {level_data.get('id', '?')} · Verified Par {par} moves"
+        if args.build_cypher or not level_data.get("cypherSeed"):
+            nodes = level_data.get("nodes", [])
+            edges = level_data.get("edges", [])
+            level_data["cypherSeed"] = generate_cypher_seed(nodes, edges)
+            print("  Cypher seed synchronized.")
         path.write_text(json.dumps(level_data, indent=2), encoding="utf-8")
-        print(f"\n💾 Updated parMoves={par} in {path}")
+        print(f"\n💾 Updated parMoves={par} and solution in {path}")
 
+    return 0
+
+
+def cmd_build_cypher(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    if not path.exists():
+        print(f"Error: File not found -> {path}", file=sys.stderr)
+        return 1
+
+    level_data = json.loads(path.read_text(encoding="utf-8"))
+    nodes = level_data.get("nodes", [])
+    edges = level_data.get("edges", [])
+    cypher = generate_cypher_seed(nodes, edges)
+    level_data["cypherSeed"] = cypher
+    path.write_text(json.dumps(level_data, indent=2), encoding="utf-8")
+    print(f"✅ Generated and updated cypherSeed in {path}")
     return 0
 
 
@@ -49,8 +71,13 @@ def main() -> int:
 
     verify_p = subparsers.add_parser("verify", help="Verify solvability & auto-calibrate 3-star Par")
     verify_p.add_argument("file", help="Path to exported level JSON file (e.g. level-03.json)")
-    verify_p.add_argument("--update-par", action="store_true", help="Write optimal parMoves back into the JSON file")
+    verify_p.add_argument("--update-par", action="store_true", help="Write optimal parMoves & solutionSteps back into the JSON file")
+    verify_p.add_argument("--build-cypher", action="store_true", help="Also re-generate cypherSeed")
     verify_p.set_defaults(func=cmd_verify)
+
+    cypher_p = subparsers.add_parser("build-cypher", help="Re-generate cypherSeed for a level JSON file")
+    cypher_p.add_argument("file", help="Path to level JSON file")
+    cypher_p.set_defaults(func=cmd_build_cypher)
 
     if generate_verified_level is not None:
         def cmd_generate(args: argparse.Namespace) -> int:

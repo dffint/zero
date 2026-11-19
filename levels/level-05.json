@@ -1,0 +1,329 @@
+{
+  "id": 5,
+  "title": "Level 5: Dual Valve Syndicate",
+  "subtitle": "Level 5 \u00b7 Verified Par 18 moves",
+  "parMoves": 18,
+  "unlockedVerbs": [
+    "TRAVERSE",
+    "TAKE",
+    "TRADE",
+    "UNLOCK",
+    "ESCAPE"
+  ],
+  "nodes": [
+    {
+      "id": 501,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "name": "Milo",
+        "species": "Monkey",
+        "emoji": "\ud83d\udc12",
+        "trait": "climber",
+        "escaped": false
+      }
+    },
+    {
+      "id": 502,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "name": "Inky",
+        "species": "Octopus",
+        "emoji": "\ud83d\udc19",
+        "trait": "aquatic",
+        "escaped": false
+      }
+    },
+    {
+      "id": 503,
+      "labels": [
+        "Animal"
+      ],
+      "props": {
+        "name": "Ellie",
+        "species": "Elephant",
+        "emoji": "\ud83d\udc18",
+        "trait": "heavy",
+        "escaped": false
+      }
+    },
+    {
+      "id": 504,
+      "labels": [
+        "Guard"
+      ],
+      "props": {
+        "name": "Guard Robbie",
+        "emoji": "\ud83d\udc6e"
+      }
+    },
+    {
+      "id": 601,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "name": "Wrench",
+        "emoji": "\ud83d\udd27",
+        "unlocks": "pipe_valve"
+      }
+    },
+    {
+      "id": 602,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "name": "Keycard",
+        "emoji": "\ud83e\udeaa",
+        "unlocks": "security_gate"
+      }
+    },
+    {
+      "id": 603,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "name": "Peanuts",
+        "emoji": "\ud83e\udd5c"
+      }
+    },
+    {
+      "id": 604,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "name": "Fish",
+        "emoji": "\ud83d\udc1f"
+      }
+    },
+    {
+      "id": 701,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "name": "Jungle Canopy",
+        "emoji": "\ud83c\udf3f",
+        "isExit": false
+      }
+    },
+    {
+      "id": 702,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "name": "Maintenance Plaza",
+        "emoji": "\u2699\ufe0f",
+        "isExit": false
+      }
+    },
+    {
+      "id": 703,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "name": "Water Reservoir",
+        "emoji": "\ud83c\udf0a",
+        "isExit": false
+      }
+    },
+    {
+      "id": 704,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "name": "Security Office",
+        "emoji": "\ud83d\udda5\ufe0f",
+        "isExit": false
+      }
+    },
+    {
+      "id": 705,
+      "labels": [
+        "Zone"
+      ],
+      "props": {
+        "name": "Service Exit",
+        "emoji": "\ud83d\udeaa",
+        "isExit": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": 801,
+      "source": 501,
+      "target": 701,
+      "type": "IN_ZONE",
+      "props": {}
+    },
+    {
+      "id": 802,
+      "source": 502,
+      "target": 702,
+      "type": "IN_ZONE",
+      "props": {}
+    },
+    {
+      "id": 803,
+      "source": 503,
+      "target": 702,
+      "type": "IN_ZONE",
+      "props": {}
+    },
+    {
+      "id": 804,
+      "source": 504,
+      "target": 704,
+      "type": "IN_ZONE",
+      "props": {}
+    },
+    {
+      "id": 805,
+      "source": 603,
+      "target": 701,
+      "type": "IN_ZONE",
+      "props": {}
+    },
+    {
+      "id": 806,
+      "source": 503,
+      "target": 601,
+      "type": "CARRIES",
+      "props": {}
+    },
+    {
+      "id": 807,
+      "source": 504,
+      "target": 604,
+      "type": "CARRIES",
+      "props": {}
+    },
+    {
+      "id": 808,
+      "source": 602,
+      "target": 703,
+      "type": "IN_ZONE",
+      "props": {}
+    },
+    {
+      "id": 809,
+      "source": 503,
+      "target": 603,
+      "type": "WANTS",
+      "props": {}
+    },
+    {
+      "id": 810,
+      "source": 502,
+      "target": 604,
+      "type": "WANTS",
+      "props": {}
+    },
+    {
+      "id": 811,
+      "source": 701,
+      "target": 702,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\ud83e\ude9c",
+        "trait": "climber",
+        "locked": false
+      }
+    },
+    {
+      "id": 812,
+      "source": 702,
+      "target": 701,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\ud83e\ude9c",
+        "trait": "climber",
+        "locked": false
+      }
+    },
+    {
+      "id": 813,
+      "source": 702,
+      "target": 704,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\u27a1\ufe0f",
+        "locked": false
+      }
+    },
+    {
+      "id": 814,
+      "source": 704,
+      "target": 702,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\u27a1\ufe0f",
+        "locked": false
+      }
+    },
+    {
+      "id": 815,
+      "source": 702,
+      "target": 703,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\ud83d\udeb0",
+        "lockType": "pipe_valve",
+        "locked": true
+      }
+    },
+    {
+      "id": 816,
+      "source": 703,
+      "target": 702,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\ud83d\udd73\ufe0f",
+        "trait": "aquatic",
+        "locked": false
+      }
+    },
+    {
+      "id": 817,
+      "source": 702,
+      "target": 705,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\ud83d\udeaa",
+        "lockType": "security_gate",
+        "locked": true
+      }
+    }
+  ],
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {name: 'Milo', species: 'Monkey', emoji: '\ud83d\udc12', trait: 'climber', escaped: false}),\n  (n1:Animal {name: 'Inky', species: 'Octopus', emoji: '\ud83d\udc19', trait: 'aquatic', escaped: false}),\n  (n2:Animal {name: 'Ellie', species: 'Elephant', emoji: '\ud83d\udc18', trait: 'heavy', escaped: false}),\n  (n3:Guard {name: 'Guard Robbie', emoji: '\ud83d\udc6e'}),\n  (n4:Item {name: 'Wrench', emoji: '\ud83d\udd27', unlocks: 'pipe_valve'}),\n  (n5:Item {name: 'Keycard', emoji: '\ud83e\udeaa', unlocks: 'security_gate'}),\n  (n6:Item {name: 'Peanuts', emoji: '\ud83e\udd5c'}),\n  (n7:Item {name: 'Fish', emoji: '\ud83d\udc1f'}),\n  (n8:Zone {name: 'Jungle Canopy', emoji: '\ud83c\udf3f', isExit: false}),\n  (n9:Zone {name: 'Maintenance Plaza', emoji: '\u2699\ufe0f', isExit: false}),\n  (n10:Zone {name: 'Water Reservoir', emoji: '\ud83c\udf0a', isExit: false}),\n  (n11:Zone {name: 'Security Office', emoji: '\ud83d\udda5\ufe0f', isExit: false}),\n  (n12:Zone {name: 'Service Exit', emoji: '\ud83d\udeaa', isExit: true}),\n  (n0)-[:IN_ZONE]->(n8),\n  (n1)-[:IN_ZONE]->(n9),\n  (n2)-[:IN_ZONE]->(n9),\n  (n3)-[:IN_ZONE]->(n11),\n  (n6)-[:IN_ZONE]->(n8),\n  (n2)-[:CARRIES]->(n4),\n  (n3)-[:CARRIES]->(n7),\n  (n5)-[:IN_ZONE]->(n10),\n  (n2)-[:WANTS]->(n6),\n  (n1)-[:WANTS]->(n7),\n  (n8)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n9),\n  (n9)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n8),\n  (n9)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n9),\n  (n9)-[:CONNECTS_TO {icon: '\ud83d\udeb0', lockType: 'pipe_valve', locked: true}]->(n10),\n  (n10)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', trait: 'aquatic', locked: false}]->(n9),\n  (n9)-[:CONNECTS_TO {icon: '\ud83d\udeaa', lockType: 'security_gate', locked: true}]->(n12);",
+  "solutionSteps": [
+    "[TAKE] Milo picks up Peanuts in Jungle Canopy",
+    "[TRAVERSE] Milo moves Jungle Canopy -> Maintenance Plaza",
+    "[TRAVERSE] Milo moves Maintenance Plaza -> Security Office",
+    "[TAKE] Milo steals Fish from Guard Robbie in Security Office",
+    "[TRAVERSE] Milo moves Security Office -> Maintenance Plaza",
+    "[TRADE] Milo gives Fish to Inky",
+    "[TRADE] Milo trades Peanuts to Ellie for Wrench",
+    "[UNLOCK] Milo unlocks Water Reservoir using Wrench",
+    "[TRAVERSE] Inky moves Maintenance Plaza -> Water Reservoir",
+    "[TAKE] Inky picks up Keycard in Water Reservoir",
+    "[TRAVERSE] Inky moves Water Reservoir -> Maintenance Plaza",
+    "[UNLOCK] Inky unlocks Service Exit using Keycard",
+    "[TRAVERSE] Milo moves Maintenance Plaza -> Service Exit",
+    "[ESCAPE] Milo escapes through Service Exit!",
+    "[TRAVERSE] Inky moves Maintenance Plaza -> Service Exit",
+    "[ESCAPE] Inky escapes through Service Exit!",
+    "[TRAVERSE] Ellie moves Maintenance Plaza -> Service Exit",
+    "[ESCAPE] Ellie escapes through Service Exit!"
+  ]
+}

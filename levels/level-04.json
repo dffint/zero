@@ -1,8 +1,8 @@
 {
   "id": 4,
   "title": "Level 4: Four-Way Barter Heist",
-  "subtitle": "Progressive multi-trade + trait gates + locked exit",
-  "parMoves": 13,
+  "subtitle": "Level 4 \u00b7 Verified Par 20 moves",
+  "parMoves": 20,
   "unlockedVerbs": [
     "TRAVERSE",
     "TAKE",
@@ -61,16 +61,6 @@
         "emoji": "\ud83d\udc3b",
         "trait": "heavy",
         "escaped": false
-      }
-    },
-    {
-      "id": 105,
-      "labels": [
-        "Guard"
-      ],
-      "props": {
-        "name": "Guard1",
-        "emoji": "\ud83d\udc6e"
       }
     },
     {
@@ -181,7 +171,7 @@
     {
       "id": 402,
       "source": 102,
-      "target": 301,
+      "target": 304,
       "type": "IN_ZONE",
       "props": {}
     },
@@ -201,84 +191,55 @@
     },
     {
       "id": 405,
-      "source": 105,
-      "target": 304,
+      "source": 204,
+      "target": 302,
       "type": "IN_ZONE",
       "props": {}
     },
     {
       "id": 406,
-      "source": 105,
-      "target": 201,
-      "type": "CARRIES",
-      "props": {}
-    },
-    {
-      "id": 407,
-      "source": 104,
-      "target": 203,
-      "type": "CARRIES",
-      "props": {}
-    },
-    {
-      "id": 408,
-      "source": 202,
-      "target": 304,
-      "type": "IN_ZONE",
-      "props": {}
-    },
-    {
-      "id": 409,
-      "source": 204,
+      "source": 201,
       "target": 301,
       "type": "IN_ZONE",
       "props": {}
     },
     {
+      "id": 407,
+      "source": 104,
+      "target": 202,
+      "type": "CARRIES",
+      "props": {}
+    },
+    {
+      "id": 408,
+      "source": 103,
+      "target": 203,
+      "type": "CARRIES",
+      "props": {}
+    },
+    {
+      "id": 409,
+      "source": 104,
+      "target": 204,
+      "type": "WANTS",
+      "props": {}
+    },
+    {
       "id": 410,
+      "source": 103,
+      "target": 202,
+      "type": "WANTS",
+      "props": {}
+    },
+    {
+      "id": 411,
       "source": 102,
       "target": 203,
       "type": "WANTS",
       "props": {}
     },
     {
-      "id": 411,
-      "source": 104,
-      "target": 202,
-      "type": "WANTS",
-      "props": {}
-    },
-    {
       "id": 412,
-      "source": 103,
-      "target": 204,
-      "type": "WANTS",
-      "props": {}
-    },
-    {
-      "id": 413,
-      "source": 301,
-      "target": 304,
-      "type": "CONNECTS_TO",
-      "props": {
-        "icon": "\ud83d\udd73\ufe0f",
-        "trait": "aquatic",
-        "locked": false
-      }
-    },
-    {
-      "id": 414,
-      "source": 304,
-      "target": 301,
-      "type": "CONNECTS_TO",
-      "props": {
-        "icon": "\ud83d\udd73\ufe0f",
-        "trait": "aquatic",
-        "locked": false
-      }
-    },
-    {
-      "id": 415,
       "source": 302,
       "target": 304,
       "type": "CONNECTS_TO",
@@ -289,7 +250,7 @@
       }
     },
     {
-      "id": 416,
+      "id": 413,
       "source": 304,
       "target": 302,
       "type": "CONNECTS_TO",
@@ -300,7 +261,7 @@
       }
     },
     {
-      "id": 417,
+      "id": 414,
       "source": 303,
       "target": 304,
       "type": "CONNECTS_TO",
@@ -310,7 +271,7 @@
       }
     },
     {
-      "id": 418,
+      "id": 415,
       "source": 304,
       "target": 303,
       "type": "CONNECTS_TO",
@@ -320,7 +281,29 @@
       }
     },
     {
-      "id": 419,
+      "id": 416,
+      "source": 301,
+      "target": 304,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\ud83d\udd73\ufe0f",
+        "trait": "aquatic",
+        "locked": false
+      }
+    },
+    {
+      "id": 417,
+      "source": 304,
+      "target": 301,
+      "type": "CONNECTS_TO",
+      "props": {
+        "icon": "\ud83d\udd73\ufe0f",
+        "trait": "aquatic",
+        "locked": false
+      }
+    },
+    {
+      "id": 418,
       "source": 304,
       "target": 305,
       "type": "CONNECTS_TO",
@@ -331,14 +314,21 @@
       }
     }
   ],
-  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {name: 'Milo', species: 'Monkey', emoji: '\ud83d\udc12', trait: 'climber', escaped: false}),\n  (n1:Animal {name: 'Inky', species: 'Octopus', emoji: '\ud83d\udc19', trait: 'aquatic', escaped: false}),\n  (n2:Animal {name: 'Zazu', species: 'Parrot', emoji: '\ud83e\udd9c', trait: 'flyer', escaped: false}),\n  (n3:Animal {name: 'Brutus', species: 'Bear', emoji: '\ud83d\udc3b', trait: 'heavy', escaped: false}),\n  (n4:Guard {name: 'Guard1', emoji: '\ud83d\udc6e'}),\n  (n5:Item {name: 'Keycard', emoji: '\ud83e\udeaa', unlocks: 'security_gate'}),\n  (n6:Item {name: 'Peanuts', emoji: '\ud83e\udd5c'}),\n  (n7:Item {name: 'Fish', emoji: '\ud83d\udc1f'}),\n  (n8:Item {name: 'Banana', emoji: '\ud83c\udf4c'}),\n  (n9:Zone {name: 'Arctic Ice', emoji: '\u2744\ufe0f', isExit: false}),\n  (n10:Zone {name: 'Jungle Canopy', emoji: '\ud83c\udf3f', isExit: false}),\n  (n11:Zone {name: 'Desert Oasis', emoji: '\ud83c\udfdc\ufe0f', isExit: false}),\n  (n12:Zone {name: 'Main Plaza', emoji: '\u26f2', isExit: false}),\n  (n13:Zone {name: 'Service Exit', emoji: '\ud83d\udeaa', isExit: true}),\n  (n0)-[:IN_ZONE]->(n10),\n  (n1)-[:IN_ZONE]->(n9),\n  (n2)-[:IN_ZONE]->(n11),\n  (n3)-[:IN_ZONE]->(n12),\n  (n4)-[:IN_ZONE]->(n12),\n  (n4)-[:CARRIES]->(n5),\n  (n3)-[:CARRIES]->(n7),\n  (n6)-[:IN_ZONE]->(n12),\n  (n8)-[:IN_ZONE]->(n9),\n  (n1)-[:WANTS]->(n7),\n  (n3)-[:WANTS]->(n6),\n  (n2)-[:WANTS]->(n8),\n  (n9)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', trait: 'aquatic', locked: false}]->(n12),\n  (n12)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', trait: 'aquatic', locked: false}]->(n9),\n  (n10)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n12),\n  (n12)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n10),\n  (n11)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n12),\n  (n12)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n11),\n  (n12)-[:CONNECTS_TO {icon: '\ud83d\udeaa', lockType: 'security_gate', locked: true}]->(n13);",
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {name: 'Milo', species: 'Monkey', emoji: '\ud83d\udc12', trait: 'climber', escaped: false}),\n  (n1:Animal {name: 'Inky', species: 'Octopus', emoji: '\ud83d\udc19', trait: 'aquatic', escaped: false}),\n  (n2:Animal {name: 'Zazu', species: 'Parrot', emoji: '\ud83e\udd9c', trait: 'flyer', escaped: false}),\n  (n3:Animal {name: 'Brutus', species: 'Bear', emoji: '\ud83d\udc3b', trait: 'heavy', escaped: false}),\n  (n4:Item {name: 'Keycard', emoji: '\ud83e\udeaa', unlocks: 'security_gate'}),\n  (n5:Item {name: 'Peanuts', emoji: '\ud83e\udd5c'}),\n  (n6:Item {name: 'Fish', emoji: '\ud83d\udc1f'}),\n  (n7:Item {name: 'Banana', emoji: '\ud83c\udf4c'}),\n  (n8:Zone {name: 'Arctic Ice', emoji: '\u2744\ufe0f', isExit: false}),\n  (n9:Zone {name: 'Jungle Canopy', emoji: '\ud83c\udf3f', isExit: false}),\n  (n10:Zone {name: 'Desert Oasis', emoji: '\ud83c\udfdc\ufe0f', isExit: false}),\n  (n11:Zone {name: 'Main Plaza', emoji: '\u26f2', isExit: false}),\n  (n12:Zone {name: 'Service Exit', emoji: '\ud83d\udeaa', isExit: true}),\n  (n0)-[:IN_ZONE]->(n9),\n  (n1)-[:IN_ZONE]->(n11),\n  (n2)-[:IN_ZONE]->(n10),\n  (n3)-[:IN_ZONE]->(n11),\n  (n7)-[:IN_ZONE]->(n9),\n  (n4)-[:IN_ZONE]->(n8),\n  (n3)-[:CARRIES]->(n5),\n  (n2)-[:CARRIES]->(n6),\n  (n3)-[:WANTS]->(n7),\n  (n2)-[:WANTS]->(n5),\n  (n1)-[:WANTS]->(n6),\n  (n9)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n9),\n  (n10)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n10),\n  (n8)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', trait: 'aquatic', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', trait: 'aquatic', locked: false}]->(n8),\n  (n11)-[:CONNECTS_TO {icon: '\ud83d\udeaa', lockType: 'security_gate', locked: true}]->(n12);",
   "solutionSteps": [
+    "[TAKE] Milo picks up Banana in Jungle Canopy",
     "[TRAVERSE] Milo moves Jungle Canopy -> Main Plaza",
-    "[TAKE] Milo steals Keycard from Guard1 in Main Plaza",
-    "[UNLOCK] Milo unlocks Service Exit using Keycard",
+    "[TRADE] Milo trades Banana to Brutus for Peanuts",
+    "[TRAVERSE] Milo moves Main Plaza -> Desert Oasis",
+    "[TRADE] Milo trades Peanuts to Zazu for Fish",
+    "[TRAVERSE] Milo moves Desert Oasis -> Main Plaza",
+    "[TRADE] Milo gives Fish to Inky",
+    "[TRAVERSE] Inky moves Main Plaza -> Arctic Ice",
+    "[TAKE] Inky picks up Keycard in Arctic Ice",
+    "[TRAVERSE] Inky moves Arctic Ice -> Main Plaza",
+    "[UNLOCK] Inky unlocks Service Exit using Keycard",
     "[TRAVERSE] Milo moves Main Plaza -> Service Exit",
     "[ESCAPE] Milo escapes through Service Exit!",
-    "[TRAVERSE] Inky moves Arctic Ice -> Main Plaza",
     "[TRAVERSE] Inky moves Main Plaza -> Service Exit",
     "[ESCAPE] Inky escapes through Service Exit!",
     "[TRAVERSE] Zazu moves Desert Oasis -> Main Plaza",

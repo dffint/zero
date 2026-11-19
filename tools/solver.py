@@ -10,6 +10,63 @@ class WorldState:
     animal_escaped: Tuple[Tuple[int, bool], ...] # sorted (animal_id, is_escaped)
     item_holders: Tuple[Tuple[int, str, int], ...] # sorted (item_id, 'zone'|'entity', holder_id)
     unlocked_edges: Tuple[int, ...]              # sorted edge_ids that have been unlocked
+    active_wants: Tuple[Tuple[int, int], ...]    # sorted (animal_id, wanted_item_id)
+
+
+def generate_cypher_seed(nodes: List[Dict[str, Any]], edges: List[Dict[str, Any]]) -> str:
+    """
+    Deterministically formats graph nodes and edges into a standardized Cypher CREATE script.
+    """
+    alias_map: Dict[int, str] = {}
+    node_lines: List[str] = []
+
+    for idx, n in enumerate(nodes):
+        alias = f"n{idx}"
+        alias_map[n["id"]] = alias
+        lbls = n.get("labels", ["Node"])
+        label = lbls[0] if isinstance(lbls, list) and lbls else str(lbls)
+        props = n.get("props", {})
+
+        parts = []
+        for k, v in props.items():
+            if isinstance(v, str):
+                escaped = v.replace("'", "\\'")
+                parts.append(f"{k}: '{escaped}'")
+            elif isinstance(v, bool):
+                parts.append(f"{k}: {str(v).lower()}")
+            elif isinstance(v, (int, float)):
+                parts.append(f"{k}: {v}")
+            else:
+                parts.append(f"{k}: '{v}'")
+        prop_str = ", ".join(parts)
+        node_lines.append(f"  ({alias}:{label} {{{prop_str}}})")
+
+    edge_lines: List[str] = []
+    for e in edges:
+        src = alias_map.get(e.get("source"))
+        dst = alias_map.get(e.get("target"))
+        if not src or not dst:
+            continue
+        rel = e.get("type", "RELATED_TO")
+        props = e.get("props", {})
+        if props:
+            parts = []
+            for k, v in props.items():
+                if isinstance(v, str):
+                    escaped = v.replace("'", "\\'")
+                    parts.append(f"{k}: '{escaped}'")
+                elif isinstance(v, bool):
+                    parts.append(f"{k}: {str(v).lower()}")
+                elif isinstance(v, (int, float)):
+                    parts.append(f"{k}: {v}")
+                else:
+                    parts.append(f"{k}: '{v}'")
+            prop_str = " {" + ", ".join(parts) + "}"
+        else:
+            prop_str = ""
+        edge_lines.append(f"  ({src})-[:{rel}{prop_str}]->({dst})")
+
+    return "MATCH (n) DETACH DELETE n;\nCREATE\n" + ",\n".join(node_lines + edge_lines) + ";"
 
 
 def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[str, Any]:
@@ -36,15 +93,13 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
 
     # Static topology lookups
     connects_edges = [e for e in edges if e.get("type") == "CONNECTS_TO"]
-    wants_pairs = {
-        (e["source"], e["target"]) for e in edges if e.get("type") == "WANTS"
-    }
 
-    # Initial positions from edges
+    # Initial positions and active desires
     init_animal_zones: Dict[int, int] = {}
     init_guard_zones: Dict[int, int] = {}
     init_item_holders: Dict[int, Tuple[str, int]] = {}
     init_unlocked: set[int] = set()
+    init_wants: set[Tuple[int, int]] = set()
 
     for e in edges:
         etype = e.get("type")
@@ -62,6 +117,8 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
         elif etype == "CONNECTS_TO":
             if not e.get("props", {}).get("locked", False):
                 init_unlocked.add(e["id"])
+        elif etype == "WANTS":
+            init_wants.add((src, dst))
 
     # Verify every animal starts in a valid zone
     for aid in animals:
@@ -74,6 +131,7 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
         animal_escaped=tuple(sorted((aid, bool(animals[aid].get("props", {}).get("escaped", False))) for aid in animals)),
         item_holders=tuple(sorted((iid, htype, hid) for iid, (htype, hid) in init_item_holders.items())),
         unlocked_edges=tuple(sorted(init_unlocked)),
+        active_wants=tuple(sorted(init_wants)),
     )
 
     queue = deque([(start_state, [])])
@@ -101,6 +159,8 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
         az_map = dict(state.animal_zones)
         ih_map = {iid: (htype, hid) for iid, htype, hid in state.item_holders}
         unlocked_set = set(state.unlocked_edges)
+        wants_set = set(state.active_wants)
+        blocked_animals = {aid for aid, _ in wants_set}
 
         # Generate all legal moves for each unescaped animal
         for aid, animal in animals.items():
@@ -119,6 +179,11 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                 if htype == "entity" and hid == aid
             ]
 
+            # In Zoo Escape, an animal with an unsatisfied desire (WANTS) is blocked
+            # and cannot move, pick up items, unlock doors, or escape until traded with.
+            if aid in blocked_animals:
+                continue
+
             # 1. VERB: ESCAPE
             if curr_zone.get("props", {}).get("isExit"):
                 next_esc = dict(escaped_map)
@@ -128,6 +193,7 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                     animal_escaped=tuple(sorted(next_esc.items())),
                     item_holders=state.item_holders,
                     unlocked_edges=state.unlocked_edges,
+                    active_wants=state.active_wants,
                 )
                 if next_state not in visited:
                     visited.add(next_state)
@@ -152,6 +218,7 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                             animal_escaped=state.animal_escaped,
                             item_holders=state.item_holders,
                             unlocked_edges=state.unlocked_edges,
+                            active_wants=state.active_wants,
                         )
                         if next_state not in visited:
                             visited.add(next_state)
@@ -174,6 +241,7 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                             animal_escaped=state.animal_escaped,
                             item_holders=state.item_holders,
                             unlocked_edges=next_unlocked,
+                            active_wants=state.active_wants,
                         )
                         if next_state not in visited:
                             visited.add(next_state)
@@ -201,6 +269,7 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                         animal_escaped=state.animal_escaped,
                         item_holders=tuple(sorted((k, v[0], v[1]) for k, v in next_ih.items())),
                         unlocked_edges=state.unlocked_edges,
+                        active_wants=state.active_wants,
                     )
                     if next_state not in visited:
                         visited.add(next_state)
@@ -217,9 +286,10 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                 ]
 
                 for wanted_id in carried_items:
-                    if (pid, wanted_id) not in wants_pairs:
+                    if (pid, wanted_id) not in wants_set:
                         continue
                     wname = items[wanted_id].get("props", {}).get("name", "Item")
+                    new_wants = tuple(sorted(wants_set - {(pid, wanted_id)}))
 
                     if partner_items:
                         for reward_id in partner_items:
@@ -232,6 +302,7 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                                 animal_escaped=state.animal_escaped,
                                 item_holders=tuple(sorted((k, v[0], v[1]) for k, v in next_ih.items())),
                                 unlocked_edges=state.unlocked_edges,
+                                active_wants=new_wants,
                             )
                             if next_state not in visited:
                                 visited.add(next_state)
@@ -244,6 +315,7 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                             animal_escaped=state.animal_escaped,
                             item_holders=tuple(sorted((k, v[0], v[1]) for k, v in next_ih.items())),
                             unlocked_edges=state.unlocked_edges,
+                            active_wants=new_wants,
                         )
                         if next_state not in visited:
                             visited.add(next_state)
