@@ -209,10 +209,7 @@ studioDrawer.addEventListener("run-cypher", async (e) => {
 
 // Gameplay Action Dispatching
 commsPanel.addEventListener("execute-action", async (e) => {
-  const { cypher, animRoute } = e.detail;
-  if (animRoute && selectedNode?.props?.name) {
-    zooMap.queueRouteAnimation(selectedNode.props.name, animRoute);
-  }
+  const { cypher } = e.detail;
   heistSession.recordMove();
   const res = await executeStatements(cypher);
   studioDrawer.repl.showResult(res);

@@ -2,6 +2,20 @@ import { TILE_SIZE, COLS, ROWS, buildProceduralMap, computePositions, createBase
 import { buildOrthogonalTilePath } from "./viewport/zoo-map-pathfinder.js";
 import { drawChunkyPipe, drawGround, drawZoneChambers, drawBarriers, drawBarrierTooltip, drawEntities } from "./viewport/zoo-map-renderer.js";
 
+function connectTilePath(c1, r1, c2, r2) {
+  const steps = [];
+  let c = c1, r = r1;
+  while (c !== c2) {
+    c += c < c2 ? 1 : -1;
+    steps.push([c, r]);
+  }
+  while (r !== r2) {
+    r += r < r2 ? 1 : -1;
+    steps.push([c, r]);
+  }
+  return steps;
+}
+
 export class ZooViewport extends HTMLElement {
   constructor() {
     super();
@@ -63,6 +77,7 @@ export class ZooViewport extends HTMLElement {
 
   setGraph({ nodes = [], edges = [] }) {
     const prevZones = new Map(this.lastAnimalZones);
+    const prevGates = new Map(this.lastAnimalGates);
     this.nodes = nodes;
     this.edges = edges;
 
@@ -118,7 +133,20 @@ export class ZooViewport extends HTMLElement {
     const lockIdx = fullPath.findIndex(([c, r]) => c === lockTile[0] && r === lockTile[1]);
     const pathToLock = lockIdx !== -1 ? fullPath.slice(0, lockIdx + 1) : fullPath;
 
-    const wps = pathToLock.map(([c, r]) => ({
+    let tileCoords = pathToLock;
+    const curr = this.visualPositions.get(aid);
+    if (curr && pathToLock.length > 0) {
+      const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
+      const firstTile = pathToLock[0];
+      if (currTile[0] !== firstTile[0] || currTile[1] !== firstTile[1]) {
+        const bridge = connectTilePath(currTile[0], currTile[1], firstTile[0], firstTile[1]);
+        if (bridge.length > 0) {
+          tileCoords = [...bridge.slice(0, -1), ...pathToLock];
+        }
+      }
+    }
+
+    const wps = tileCoords.map(([c, r]) => ({
       x: (c + 0.5) * TILE_SIZE,
       y: (r + 0.5) * TILE_SIZE,
       mode: trait
@@ -129,16 +157,26 @@ export class ZooViewport extends HTMLElement {
   _queueCellByCellPath(aid, fromZoneId, toZoneId) {
     const curr = this.visualPositions.get(aid);
 
-    const filterWaypointsFromCurrent = (tileCoords, mode) => {
+    const bridgeAndFilterWaypoints = (tileCoords, mode) => {
+      if (!tileCoords || tileCoords.length === 0) return [];
       let coords = tileCoords;
-      if (curr && coords.length > 1) {
+      if (curr) {
         let closestIdx = -1, minDist = Infinity;
         coords.forEach(([c, r], idx) => {
           const d = Math.hypot((c + 0.5) * TILE_SIZE - curr.x, (r + 0.5) * TILE_SIZE - curr.y);
           if (d < minDist) { minDist = d; closestIdx = idx; }
         });
-        if (closestIdx > 0 && minDist < TILE_SIZE * 0.85) {
+        if (closestIdx >= 0 && minDist < TILE_SIZE * 0.9) {
           coords = coords.slice(closestIdx + 1);
+        } else {
+          const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
+          const firstTile = coords[0];
+          if (currTile[0] !== firstTile[0] || currTile[1] !== firstTile[1]) {
+            const bridge = connectTilePath(currTile[0], currTile[1], firstTile[0], firstTile[1]);
+            if (bridge.length > 0) {
+              coords = [...bridge.slice(0, -1), ...coords];
+            }
+          }
         }
       }
       return coords.map(([c, r]) => ({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode }));
@@ -155,7 +193,7 @@ export class ZooViewport extends HTMLElement {
       if (!zA || !zB) return;
       const trait = directConn.props?.trait || null;
       const tileCoords = buildOrthogonalTilePath(zA, zB, trait);
-      const wps = filterWaypointsFromCurrent(tileCoords, trait);
+      const wps = bridgeAndFilterWaypoints(tileCoords, trait);
       if (wps.length > 0) this.waypointQueues.set(aid, wps);
       return;
     }
@@ -185,11 +223,33 @@ export class ZooViewport extends HTMLElement {
 
     if (foundPath && foundPath.length > 0) {
       const allCoords = [];
-      for (const hop of foundPath) {
+      for (let i = 0; i < foundPath.length; i++) {
+        const hop = foundPath[i];
         const zA = this.zoneRects.get(hop.from), zB = this.zoneRects.get(hop.to);
         if (!zA || !zB) continue;
         const hopTrait = hop.edge?.props?.trait || null;
         const hopTiles = buildOrthogonalTilePath(zA, zB, hopTrait);
+
+        if (allCoords.length > 0 && hopTiles.length > 0) {
+          const prevEnd = allCoords[allCoords.length - 1];
+          const nextStart = hopTiles[0];
+          let c = Math.floor(prevEnd.x / TILE_SIZE);
+          let r = Math.floor(prevEnd.y / TILE_SIZE);
+          const targetC = nextStart[0], targetR = nextStart[1];
+          while (c !== targetC) {
+            c += c < targetC ? 1 : -1;
+            if (c !== targetC || r !== targetR) {
+              allCoords.push({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode: hopTrait });
+            }
+          }
+          while (r !== targetR) {
+            r += r < targetR ? 1 : -1;
+            if (c !== targetC || r !== targetR) {
+              allCoords.push({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode: hopTrait });
+            }
+          }
+        }
+
         allCoords.push(...hopTiles.map(([c, r]) => ({
           x: (c + 0.5) * TILE_SIZE,
           y: (r + 0.5) * TILE_SIZE,
@@ -197,7 +257,6 @@ export class ZooViewport extends HTMLElement {
         })));
       }
       if (allCoords.length > 0) {
-        // If current position is along the multi-hop path, slice forward
         let wps = allCoords;
         if (curr && wps.length > 1) {
           let closestIdx = -1, minDist = Infinity;
@@ -205,7 +264,7 @@ export class ZooViewport extends HTMLElement {
             const d = Math.hypot(p.x - curr.x, p.y - curr.y);
             if (d < minDist) { minDist = d; closestIdx = idx; }
           });
-          if (closestIdx > 0 && minDist < TILE_SIZE * 0.85) {
+          if (closestIdx >= 0 && minDist < TILE_SIZE * 0.9) {
             wps = wps.slice(closestIdx + 1);
           }
         }
@@ -218,7 +277,7 @@ export class ZooViewport extends HTMLElement {
     const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
     if (!zA || !zB) return;
     const tileCoords = buildOrthogonalTilePath(zA, zB, null);
-    const wps = filterWaypointsFromCurrent(tileCoords, null);
+    const wps = bridgeAndFilterWaypoints(tileCoords, null);
     if (wps.length > 0) this.waypointQueues.set(aid, wps);
   }
 
@@ -245,12 +304,7 @@ export class ZooViewport extends HTMLElement {
   }
 
   queueRouteAnimation(name) {
-    const animal = this.nodes.find(n => n.props?.name === name);
-    if (!animal) return;
-    const curr = this.visualPositions.get(animal.id);
-    if (curr && !this.waypointQueues.get(animal.id)?.length) {
-      this.waypointQueues.set(animal.id, [{ x: curr.x, y: curr.y - 10, mode: "hop" }]);
-    }
+    // Movement paths are dynamically scheduled cell-by-cell in setGraph
   }
 
   _getEmojiStamp(emoji, size = 30) {

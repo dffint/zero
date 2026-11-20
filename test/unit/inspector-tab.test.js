@@ -1,11 +1,15 @@
 import { describe, it, expect } from "bun:test";
 
+const dummyCtx = new Proxy({}, { get: () => () => {} });
 const createMockEl = () => {
   const el = {
     innerHTML: "",
     addEventListener: () => {},
     querySelector: () => createMockEl(),
-    querySelectorAll: () => []
+    querySelectorAll: () => [],
+    getContext: () => dummyCtx,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 880, height: 600 }),
+    style: {}
   };
   return el;
 };
