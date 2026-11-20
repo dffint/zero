@@ -1,3 +1,14 @@
+import {
+  segmentsIntersect,
+  pointToSegmentPush,
+  inferRelationship
+} from "./graph/edge-geometry.js";
+import {
+  drawGraphEdges,
+  findEdgeAtPosition,
+  buildEdgeTooltip
+} from "./graph/edge-renderer.js";
+
 const LABEL_COLORS = {
   Animal: "#f59e0b",
   Zone: "#10b981",
@@ -24,6 +35,7 @@ export class GraphVisualizer extends HTMLElement {
     this.nodeMap = new Map();
     this.draggedNode = null;
     this.hoveredNode = null;
+    this.hoveredEdge = null;
     this.selectedNode = null;
     this.selectedEdge = null;
     this.animFrameId = null;
@@ -52,6 +64,9 @@ export class GraphVisualizer extends HTMLElement {
         canvas:active {
           cursor: grabbing;
         }
+        canvas.pointer {
+          cursor: pointer !important;
+        }
         .badge {
           position: absolute;
           bottom: 12px;
@@ -60,19 +75,136 @@ export class GraphVisualizer extends HTMLElement {
           border: 1px solid #334155;
           color: #94a3b8;
           font-family: ui-monospace, monospace;
-          font-size: 12px;
+          font-size: 11.5px;
           padding: 4px 10px;
           border-radius: 999px;
           pointer-events: none;
         }
+        .mini-legend {
+          position: absolute;
+          bottom: 12px;
+          right: 12px;
+          background: rgba(15, 23, 42, 0.88);
+          border: 1px solid #334155;
+          backdrop-filter: blur(4px);
+          border-radius: 8px;
+          padding: 5px 10px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          font-family: system-ui, -apple-system, sans-serif;
+          font-size: 10.5px;
+          font-weight: 600;
+          color: #94a3b8;
+          pointer-events: none;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .legend-item {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+        }
+        .legend-swatch {
+          display: inline-block;
+          width: 14px;
+          height: 3px;
+          border-radius: 1px;
+        }
+        .legend-swatch.dashed {
+          border-top: 2px dashed #f43f5e;
+          height: 0;
+        }
+        .edge-tooltip {
+          position: absolute;
+          pointer-events: none;
+          background: rgba(15, 23, 42, 0.95);
+          border: 1px solid #38bdf8;
+          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+          color: #f8fafc;
+          padding: 5px 10px;
+          border-radius: 6px;
+          font-family: ui-monospace, monospace;
+          font-size: 11px;
+          transform: translate(-50%, -130%);
+          white-space: nowrap;
+          z-index: 10;
+          display: none;
+        }
+        .drag-popover {
+          position: absolute;
+          z-index: 20;
+          background: #0f172a;
+          border: 1px solid #38bdf8;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+          border-radius: 10px;
+          padding: 8px;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          transform: translate(-50%, -100%);
+          margin-top: -10px;
+          animation: popin 0.12s ease-out;
+        }
+        @keyframes popin {
+          from { opacity: 0; transform: translate(-50%, -90%) scale(0.95); }
+          to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+        }
+        .popover-title {
+          font-family: system-ui, sans-serif;
+          font-size: 10.5px;
+          font-weight: 700;
+          color: #94a3b8;
+          text-align: center;
+          margin-bottom: 2px;
+        }
+        .popover-btn {
+          background: #1e293b;
+          border: 1px solid #334155;
+          color: #f8fafc;
+          border-radius: 6px;
+          padding: 5px 10px;
+          font-family: system-ui, sans-serif;
+          font-size: 11.5px;
+          font-weight: 600;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          transition: background 0.1s ease, border-color 0.1s ease;
+        }
+        .popover-btn:hover {
+          background: #334155;
+          border-color: #38bdf8;
+        }
+        .popover-btn.carries:hover {
+          background: rgba(16, 185, 129, 0.2);
+          border-color: #10b981;
+          color: #a7f3d0;
+        }
+        .popover-btn.wants:hover {
+          background: rgba(244, 63, 94, 0.2);
+          border-color: #f43f5e;
+          color: #fecdd3;
+        }
       </style>
       <canvas></canvas>
       <div class="badge" id="stats">0 nodes · 0 edges</div>
+      <div class="edge-tooltip" id="edgeTooltip"></div>
+      <div class="mini-legend">
+        <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> IN_ZONE</div>
+        <div class="legend-item"><span class="legend-swatch" style="background:#10b981;"></span> CARRIES</div>
+        <div class="legend-item"><span class="legend-swatch dashed"></span> WANTS</div>
+        <div class="legend-item"><span class="legend-swatch" style="background:#64748b;"></span> PATH</div>
+        <div class="legend-item"><span class="legend-swatch" style="background:#eab308;"></span> 🔒 LOCKED</div>
+      </div>
+      <div id="popoverHost"></div>
     `;
 
     this.canvas = this.shadowRoot.querySelector("canvas");
     this.ctx = this.canvas.getContext("2d");
     this.statsEl = this.shadowRoot.querySelector("#stats");
+    this.tooltipEl = this.shadowRoot.querySelector("#edgeTooltip");
+    this.popoverHostEl = this.shadowRoot.querySelector("#popoverHost");
   }
 
   connectedCallback() {
@@ -91,8 +223,7 @@ export class GraphVisualizer extends HTMLElement {
   }
 
   /**
-   * Updates graph data while preserving existing node coordinates
-   * so the layout settles smoothly instead of jarring resets.
+   * Updates graph data while preserving existing node coordinates.
    */
   setGraph(payload = {}) {
     this.alpha = 0.85;
@@ -136,7 +267,6 @@ export class GraphVisualizer extends HTMLElement {
 
     this.statsEl.textContent = `${this.nodes.length} nodes · ${this.edges.length} edges`;
 
-    // Keep active selection pointer aligned
     if (this.selectedNode) {
       this.selectedNode = this.nodeMap.get(this.selectedNode.id) || null;
     }
@@ -150,7 +280,7 @@ export class GraphVisualizer extends HTMLElement {
     const dpr = window.devicePixelRatio || 1;
     this.canvas.width = rect.width * dpr;
     this.canvas.height = rect.height * dpr;
-    this.ctx.setTransform(dpr, 0, 0, 0, 0, 0);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   _bindEvents() {
@@ -170,32 +300,12 @@ export class GraphVisualizer extends HTMLElement {
       return null;
     };
 
-    const _pointToSegmentPush = (pos, s, t, tolerance) => {
-      const px = pos.x, py = pos.y;
-      const sx = s.x, sy = s.y, tx = t.x, ty = t.y;
-      const vx = tx - sx, vy = ty - sy;
-      const wx = px - sx, wy = py - sy;
-      const c1 = vx * wx + vy * wy;
-      if (c1 <= 0) return Math.hypot(px - sx, py - sy) <= tolerance;
-      const c2 = vx * vx + vy * vy;
-      if (c2 <= c1) return Math.hypot(px - tx, py - ty) <= tolerance;
-      const b = c1 / c2;
-      const pbx = sx + b * vx;
-      const pby = sy + b * vy;
-      return Math.hypot(px - pbx, py - pby) <= tolerance;
-    };
-
-    const findEdgeAt = (pos) => {
-      for (const edge of this.edges) {
-        const s = this.nodeMap.get(edge.source);
-        const t = this.nodeMap.get(edge.target);
-        if (!s || !t) continue;
-        if (_pointToSegmentPush(pos, s, t, 14)) return edge;
-      }
-      return null;
+    const clearPopover = () => {
+      this.popoverHostEl.innerHTML = "";
     };
 
     this.canvas.addEventListener("mousedown", (e) => {
+      clearPopover();
       const pos = getMousePos(e);
       const hitNode = findNodeAt(pos);
 
@@ -218,7 +328,7 @@ export class GraphVisualizer extends HTMLElement {
         return;
       }
 
-      const hitEdge = findEdgeAt(pos);
+      const hitEdge = findEdgeAtPosition(pos, this.edges, this.nodeMap, 14);
       if (hitEdge) {
         this.selectedEdge = hitEdge;
         this.selectedNode = null;
@@ -246,33 +356,68 @@ export class GraphVisualizer extends HTMLElement {
         this.draggedNode.vy = 0;
       } else {
         this.hoveredNode = findNodeAt(pos);
+        const hoveredEdge = findEdgeAtPosition(pos, this.edges, this.nodeMap, 14);
+        this.hoveredEdge = hoveredEdge;
+
+        if (hoveredEdge) {
+          const s = this.nodeMap.get(hoveredEdge.source);
+          const t = this.nodeMap.get(hoveredEdge.target);
+          if (s && t) {
+            this.tooltipEl.textContent = buildEdgeTooltip(hoveredEdge, s, t);
+            this.tooltipEl.style.display = "block";
+            this.tooltipEl.style.left = `${pos.x}px`;
+            this.tooltipEl.style.top = `${pos.y}px`;
+          }
+        } else {
+          this.tooltipEl.style.display = "none";
+        }
       }
     });
 
     window.addEventListener("mouseup", (e) => {
       if (this.linkStartNode) {
-        const targetNode = findNodeAt(getMousePos(e));
-        if (targetNode && targetNode.id !== this.linkStartNode.id) {
-          const relType = this.selectedEdgeType;
+        const mousePos = getMousePos(e);
+        const targetNode = findNodeAt(mousePos);
+        const sourceNode = this.linkStartNode;
+        this.linkStartNode = null;
+
+        if (targetNode && targetNode.id !== sourceNode.id) {
+          const inferred = inferRelationship(sourceNode, targetNode);
+
+          if (inferred?.type === "AMBIGUOUS_ANIMAL_ITEM") {
+            // Present 2-button micro-popover
+            this._showAmbiguousPopover(sourceNode, targetNode, mousePos);
+            return;
+          }
+
+          let finalSource = sourceNode.id;
+          let finalTarget = targetNode.id;
+          let relType = inferred?.type || this.selectedEdgeType;
+
+          if (inferred?.reverse) {
+            finalSource = targetNode.id;
+            finalTarget = sourceNode.id;
+          }
+
           this.dispatchEvent(
             new CustomEvent("edge-create", {
               bubbles: true,
               composed: true,
               detail: {
-                sourceId: this.linkStartNode.id,
-                targetId: targetNode.id,
+                sourceId: finalSource,
+                targetId: finalTarget,
                 relType
               }
             })
           );
         }
-        this.linkStartNode = null;
       }
       this.draggedNode = null;
     });
 
     this.canvas.addEventListener("contextmenu", (e) => {
       e.preventDefault();
+      clearPopover();
       const pos = getMousePos(e);
       const hitNode = findNodeAt(pos);
       if (hitNode) {
@@ -286,7 +431,7 @@ export class GraphVisualizer extends HTMLElement {
         }));
         return;
       }
-      const hitEdge = findEdgeAt(pos);
+      const hitEdge = findEdgeAtPosition(pos, this.edges, this.nodeMap, 14);
       if (hitEdge) {
         if (this.selectedEdge?.id === hitEdge.id) {
           this.selectedEdge = null;
@@ -300,12 +445,44 @@ export class GraphVisualizer extends HTMLElement {
     });
   }
 
+  _showAmbiguousPopover(sourceNode, targetNode, pos) {
+    this.popoverHostEl.innerHTML = `
+      <div class="drag-popover" style="left: ${pos.x}px; top: ${pos.y}px;">
+        <div class="popover-title">Create Relationship</div>
+        <button class="popover-btn carries" data-type="CARRIES">
+          <span>🎒</span> CARRIES (Inventory)
+        </button>
+        <button class="popover-btn wants" data-type="WANTS">
+          <span>💭</span> WANTS (Craving)
+        </button>
+      </div>
+    `;
+
+    const popover = this.popoverHostEl.querySelector(".drag-popover");
+    popover.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const relType = btn.dataset.type;
+        this.dispatchEvent(
+          new CustomEvent("edge-create", {
+            bubbles: true,
+            composed: true,
+            detail: {
+              sourceId: sourceNode.id,
+              targetId: targetNode.id,
+              relType
+            }
+          })
+        );
+        this.popoverHostEl.innerHTML = "";
+      });
+    });
+  }
+
   _stepPhysics() {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     if (!w || !h) return;
 
-    // Cool down simulation over time; freeze when settled unless dragging
     if (!this.draggedNode) {
       this.alpha *= 0.985;
       if (this.alpha < 0.015) return;
@@ -378,7 +555,7 @@ export class GraphVisualizer extends HTMLElement {
         const d = this.nodeMap.get(e2.target);
         if (!c || !d) continue;
 
-        if (this._segmentsIntersect(a, b, c, d)) {
+        if (segmentsIntersect(a, b, c, d)) {
           const mid1X = (a.x + b.x) / 2;
           const mid1Y = (a.y + b.y) / 2;
           const mid2X = (c.x + d.x) / 2;
@@ -411,7 +588,7 @@ export class GraphVisualizer extends HTMLElement {
 
       for (const n of this.nodes) {
         if (n === a || n === b) continue;
-        const push = this._pointToSegmentPush(n, a, b, 75);
+        const push = pointToSegmentPush(n, a, b, 75, alpha);
         if (push) {
           n.vx += push.fx;
           n.vy += push.fy;
@@ -449,36 +626,6 @@ export class GraphVisualizer extends HTMLElement {
     }
   }
 
-  _segmentsIntersect(a, b, c, d) {
-    const ccw = (p1, p2, p3) =>
-      (p3.y - p1.y) * (p2.x - p1.x) > (p2.y - p1.y) * (p3.x - p1.x);
-    return (
-      ccw(a, c, d) !== ccw(b, c, d) &&
-      ccw(a, b, c) !== ccw(a, b, d)
-    );
-  }
-
-  _pointToSegmentPush(p, a, b, minClearance) {
-    const abx = b.x - a.x;
-    const aby = b.y - a.y;
-    const lenSq = abx * abx + aby * aby || 1;
-    const t = Math.max(0.1, Math.min(0.9, ((p.x - a.x) * abx + (p.y - a.y) * aby) / lenSq));
-
-    const closestX = a.x + t * abx;
-    const closestY = a.y + t * aby;
-    const dx = p.x - closestX;
-    const dy = p.y - closestY;
-    const dist = Math.hypot(dx, dy);
-
-    if (dist < minClearance) {
-      const strength = ((minClearance - dist) / minClearance) * 0.9 * (this.alpha ?? 1);
-      const nx = dist > 0.01 ? dx / dist : 0;
-      const ny = dist > 0.01 ? dy / dist : -1;
-      return { fx: nx * strength, fy: ny * strength };
-    }
-    return null;
-  }
-
   _draw() {
     const ctx = this.ctx;
     const w = this.canvas.clientWidth;
@@ -497,95 +644,8 @@ export class GraphVisualizer extends HTMLElement {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Draw edges with bidirectional detection
-    const drawnPairs = new Set();
-
-    for (const edge of this.edges) {
-      const s = this.nodeMap.get(edge.source);
-      const t = this.nodeMap.get(edge.target);
-      if (!s || !t) continue;
-
-      const pairKey = edge.source < edge.target 
-        ? `${edge.source}-${edge.target}-${edge.type}`
-        : `${edge.target}-${edge.source}-${edge.type}`;
-      
-      const reverseEdge = this.edges.find(
-        (other) => other !== edge && 
-                   other.source === edge.target && 
-                   other.target === edge.source && 
-                   other.type === edge.type
-      );
-      const isBidirectional = Boolean(reverseEdge || edge.props?.bidirectional);
-
-      if (isBidirectional) {
-        if (drawnPairs.has(pairKey)) continue;
-        drawnPairs.add(pairKey);
-      }
-
-      const rS = s.radius || 24;
-      const rT = t.radius || 24;
-      const angle = Math.atan2(t.y - s.y, t.x - s.x);
-
-      const isSelected = this.selectedEdge && (
-        this.selectedEdge.id === edge.id || 
-        (reverseEdge && this.selectedEdge.id === reverseEdge.id)
-      );
-
-      const startX = s.x + Math.cos(angle) * (rS + (isBidirectional ? 6 : 0));
-      const startY = s.y + Math.sin(angle) * (rS + (isBidirectional ? 6 : 0));
-      const endX = t.x - Math.cos(angle) * (rT + 6);
-      const endY = t.y - Math.sin(angle) * (rT + 6);
-
-      ctx.strokeStyle = isSelected ? "#38bdf8" : "#64748b";
-      ctx.lineWidth = isSelected ? 3.5 : 2;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(endX, endY);
-      ctx.stroke();
-
-      // Forward Arrowhead
-      ctx.fillStyle = isSelected ? "#38bdf8" : "#94a3b8";
-      ctx.beginPath();
-      ctx.moveTo(endX, endY);
-      ctx.lineTo(endX - 10 * Math.cos(angle - 0.35), endY - 10 * Math.sin(angle - 0.35));
-      ctx.lineTo(endX - 10 * Math.cos(angle + 0.35), endY - 10 * Math.sin(angle + 0.35));
-      ctx.closePath();
-      ctx.fill();
-
-      // Backward Arrowhead if bidirectional
-      if (isBidirectional) {
-        ctx.beginPath();
-        ctx.moveTo(startX, startY);
-        ctx.lineTo(startX + 10 * Math.cos(angle - 0.35), startY + 10 * Math.sin(angle - 0.35));
-        ctx.lineTo(startX + 10 * Math.cos(angle + 0.35), startY + 10 * Math.sin(angle + 0.35));
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      // Midpoint Label
-      const midX = (startX + endX) / 2;
-      const midY = (startY + endY) / 2;
-
-      const edgeIcon = edge.props?.icon || (reverseEdge?.props?.icon) || "";
-      const lockBadge = (edge.props?.locked || reverseEdge?.props?.locked) ? "🔒" : "";
-      const labelText = lockBadge || edgeIcon 
-        ? `${lockBadge} ${edgeIcon} :${edge.type}`.trim()
-        : `:${edge.type}`;
-
-      ctx.font = isSelected ? "bold 11px ui-monospace, monospace" : "11px ui-monospace, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      const textWidth = ctx.measureText(labelText).width;
-      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-      ctx.fillRect(midX - textWidth / 2 - 4, midY - 16, textWidth + 8, 16);
-      ctx.strokeStyle = isSelected ? "#38bdf8" : "rgba(100, 116, 139, 0.4)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(midX - textWidth / 2 - 4, midY - 16, textWidth + 8, 16);
-
-      ctx.fillStyle = isSelected ? "#ffffff" : "#cbd5e1";
-      ctx.fillText(labelText, midX, midY - 8);
-    }
+    // 1. Draw edges with visual encoding and portal badges
+    drawGraphEdges(ctx, this.edges, this.nodeMap, this.selectedEdge, this.hoveredEdge);
 
     // Active Shift+Drag line
     if (this.linkStartNode) {
