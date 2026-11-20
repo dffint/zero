@@ -442,10 +442,6 @@ CREATE
       await loadLevel(currentLevelIndex);
     });
 
-    hud.shadowRoot?.querySelector?.("#resetBtn").addEventListener?.("click", async () => {
-      await loadLevel(currentLevelIndex);
-    });
-
     window.addEventListener("keydown", (e) => {
       if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA") {
         e.preventDefault();
