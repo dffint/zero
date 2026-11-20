@@ -124,6 +124,10 @@ async function refreshAll(levelOverride) {
   // Check win condition
   if (winStatus.hasWon) {
     commsPanel.reset(level.title);
+    if (zooMap.waitForAnimations) {
+      await zooMap.waitForAnimations();
+      await new Promise((r) => setTimeout(r, 350));
+    }
     victoryModal.show({
       levelTitle: level.title,
       movesUsed: heistSession.movesUsed,

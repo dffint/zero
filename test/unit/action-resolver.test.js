@@ -70,9 +70,9 @@ describe("ActionResolver Pure Domain Tests", () => {
     expect(inkyActions.some((a) => a.verb === "TRAVERSE" && a.targetZoneId === 20)).toBe(false);
   });
 
-  it("requires approaching lock before unlocking with matching keycard", () => {
+  it("resolves UNLOCK directly when carrying matching keycard for locked connected corridor", () => {
     const keycard = { id: 50, label: "Item", props: { name: "Keycard", unlocks: "security_gate" } };
-    const animal = { id: 1, label: "Animal", props: { name: "Milo", escaped: false, atGate: null } };
+    const animal = { id: 1, label: "Animal", props: { name: "Milo", escaped: false } };
     const startZone = { id: 10, label: "Zone", props: { name: "Pen" } };
     const exitZone = { id: 20, label: "Zone", props: { name: "Exit", isExit: true } };
 
@@ -93,16 +93,10 @@ describe("ActionResolver Pure Domain Tests", () => {
       ]
     };
 
-    // Step 1: Not at gate yet -> Action is APPROACH_LOCK
-    const step1 = ActionResolver.resolve(animal, snapshot);
-    expect(step1.actions.some((a) => a.verb === "APPROACH_LOCK" && a.connId === 300)).toBe(true);
-    expect(step1.actions.some((a) => a.verb === "UNLOCK")).toBe(false);
-
-    // Step 2: Animal approaches gate (atGate = 300) -> Action is UNLOCK
-    animal.props.atGate = 300;
-    const step2 = ActionResolver.resolve(animal, snapshot);
-    expect(step2.actions.some((a) => a.verb === "APPROACH_LOCK")).toBe(false);
-    expect(step2.actions.some((a) => a.verb === "UNLOCK" && a.connId === 300)).toBe(true);
+    // Carrying matching keycard -> Direct UNLOCK action available, no filler approach
+    const res = ActionResolver.resolve(animal, snapshot);
+    expect(res.actions.some((a) => a.verb === "UNLOCK" && a.connId === 300)).toBe(true);
+    expect(res.actions.some((a) => a.verb === "APPROACH_LOCK")).toBe(false);
   });
 
   it("resolves TRADE action when carrying item wanted by partner animal in same room", () => {
@@ -164,5 +158,31 @@ describe("ActionResolver Pure Domain Tests", () => {
     expect(info.keyItem.props.name).toBe("Keycard");
     expect(info.carrierNode.props.name).toBe("Milo");
     expect(info.keyZoneNode).toBeNull();
+  });
+
+  it("pathfinds multi-room ESCAPE when all intermediate gates to Service Exit are unlocked", () => {
+    const milo = { id: 1, label: "Animal", props: { name: "Milo", escaped: false, trait: "climber" } };
+    const cage = { id: 10, label: "Zone", props: { name: "Primate Enclosure", isExit: false } };
+    const plaza = { id: 20, label: "Zone", props: { name: "Main Plaza", isExit: false } };
+    const exit = { id: 30, label: "Zone", props: { name: "Service Exit", isExit: true } };
+
+    const snapshot = {
+      nodes: [milo, cage, plaza, exit],
+      edges: [
+        { id: 1, source: 1, target: 10, type: "IN_ZONE" },
+        // Unlocked cage -> plaza
+        { id: 2, source: 10, target: 20, type: "CONNECTS_TO", props: { locked: false } },
+        // Unlocked plaza -> exit
+        { id: 3, source: 20, target: 30, type: "CONNECTS_TO", props: { locked: false } }
+      ]
+    };
+
+    const res = ActionResolver.resolve(milo, snapshot);
+    const escapeAction = res.actions.find((a) => a.verb === "ESCAPE");
+    expect(escapeAction).toBeDefined();
+    expect(escapeAction.label).toContain("Escape to Freedom!");
+    expect(escapeAction.label).toContain("Service Exit");
+    expect(escapeAction.cypher).toContain("id(dest)=30");
+    expect(escapeAction.cypher).toContain("a.escaped=true");
   });
 });

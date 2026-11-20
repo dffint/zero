@@ -59,15 +59,7 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     expect(stealKey).toBeDefined();
     await client.query(stealKey.cypher);
 
-    // Turn 3: Inky approaches lock to unlock cage
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const approachCageLock = inkyActions.find((a) => a.verb === "APPROACH_LOCK");
-    expect(approachCageLock).toBeDefined();
-    await client.query(approachCageLock.cypher);
-
-    // Turn 4: Inky unlocks north_gate
+    // Turn 3: Inky directly unlocks north_gate
     snapshot = await client.fetchFullGraph();
     inky = findAnimal("Inky");
     inkyActions = ActionResolver.resolve(inky, snapshot).actions;
@@ -75,7 +67,7 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     expect(unlockCage).toBeDefined();
     await client.query(unlockCage.cypher);
 
-    // Turn 5: Milo moves Primate Enclosure -> Main Plaza
+    // Turn 4: Milo moves Primate Enclosure -> Main Plaza
     snapshot = await client.fetchFullGraph();
     let milo = findAnimal("Milo");
     let miloActions = ActionResolver.resolve(milo, snapshot).actions;
@@ -83,15 +75,7 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     expect(miloToPlaza).toBeDefined();
     await client.query(miloToPlaza.cypher);
 
-    // Turn 6: Inky approaches exit_gate
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const approachExit = inkyActions.find((a) => a.verb === "APPROACH_LOCK");
-    expect(approachExit).toBeDefined();
-    await client.query(approachExit.cypher);
-
-    // Turn 7: Inky unlocks exit_gate
+    // Turn 5: Inky directly unlocks exit_gate
     snapshot = await client.fetchFullGraph();
     inky = findAnimal("Inky");
     inkyActions = ActionResolver.resolve(inky, snapshot).actions;
@@ -99,7 +83,7 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     expect(unlockExit).toBeDefined();
     await client.query(unlockExit.cypher);
 
-    // Turn 8 & 9: Inky and Milo traverse to Service Exit and escape
+    // Turn 6 & 7: Inky and Milo traverse to Service Exit and escape
     for (const name of ["Inky", "Milo"]) {
       snapshot = await client.fetchFullGraph();
       let animal = findAnimal(name);
@@ -233,14 +217,7 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     expect(inkyToPlaza).toBeDefined();
     await client.query(inkyToPlaza.cypher);
 
-    // Turn 11: Inky approaches and unlocks Service Exit
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const approachExit = inkyActions.find((a) => a.verb === "APPROACH_LOCK");
-    expect(approachExit).toBeDefined();
-    await client.query(approachExit.cypher);
-
+    // Turn 11: Inky directly unlocks Service Exit
     snapshot = await client.fetchFullGraph();
     inky = findAnimal("Inky");
     inkyActions = ActionResolver.resolve(inky, snapshot).actions;
@@ -354,16 +331,7 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     expect(tradeEllie).toBeDefined();
     await client.query(tradeEllie.cypher);
 
-    // Turn 8: Milo approaches and unlocks Water Reservoir using Wrench
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const approachValve = miloActions.find(
-      (a) => a.verb === "APPROACH_LOCK" && a.label.includes("Water Reservoir")
-    );
-    expect(approachValve).toBeDefined();
-    await client.query(approachValve.cypher);
-
+    // Turn 8: Milo directly unlocks Water Reservoir using Wrench
     snapshot = await client.fetchFullGraph();
     milo = findAnimal("Milo");
     miloActions = ActionResolver.resolve(milo, snapshot).actions;
@@ -395,14 +363,7 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     expect(inkyBackToPlaza).toBeDefined();
     await client.query(inkyBackToPlaza.cypher);
 
-    // Turn 12: Inky approaches and unlocks Service Exit using Keycard
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const approachExit = inkyActions.find((a) => a.verb === "APPROACH_LOCK");
-    expect(approachExit).toBeDefined();
-    await client.query(approachExit.cypher);
-
+    // Turn 12: Inky directly unlocks Service Exit using Keycard
     snapshot = await client.fetchFullGraph();
     inky = findAnimal("Inky");
     inkyActions = ActionResolver.resolve(inky, snapshot).actions;

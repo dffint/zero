@@ -31,7 +31,7 @@ describe("CypherActions Template Builder", () => {
   it("generates correct unlock statement", () => {
     const query = CypherActions.unlock({ connId: 88, animalId: 5 });
     expect(query).toContain("WHERE id(c)=88 AND id(a)=5");
-    expect(query).toContain("SET c.locked=false, z2.locked=false, a.atGate=null;");
+    expect(query).toContain("SET c.locked=false, z2.locked=false, a.atGate=88;");
   });
 
   it("generates correct take item statement", () => {

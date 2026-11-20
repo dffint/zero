@@ -31,7 +31,6 @@ export class ActionResolver {
     const props = selectedNode.props || {};
     const label = Array.isArray(selectedNode.labels) ? selectedNode.labels[0] : (selectedNode.label || selectedNode.labels);
     const trait = props.trait || null;
-    const atGateId = props.atGate ?? null;
     const isEscaped = Boolean(props.escaped);
 
     if (label !== "Animal") {
@@ -75,7 +74,7 @@ export class ActionResolver {
 
     const actions = [];
 
-    // 1. ESCAPE Action (if in an exit zone and no locked gates connected)
+    // 1. ESCAPE Action (direct if in exit zone, or pathfinding if an unobstructed route exists)
     const exitHasLockedGate = edges.some(
       (e) => e.type === "CONNECTS_TO" && e.props?.locked === true && (e.source === currentZone.id || e.target === currentZone.id)
     );
@@ -86,9 +85,51 @@ export class ActionResolver {
         label: "🚪 Escape to Freedom!",
         cypher: CypherActions.escape({ animalId })
       });
+    } else if (!currentZone.props?.isExit) {
+      // Pathfind to find if an unobstructed, trait-compatible route to any exit zone exists
+      const queue = [[currentZone.id, []]];
+      const visited = new Set([currentZone.id]);
+      let foundExitRoute = null;
+
+      while (queue.length > 0) {
+        const [zoneId, path] = queue.shift();
+        const zone = nodeById.get(zoneId);
+        if (zone?.props?.isExit && zone.props?.locked !== true) {
+          foundExitRoute = { exitZone: zone, path };
+          break;
+        }
+
+        const conns = edges.filter(
+          (e) => e.type === "CONNECTS_TO" && (e.source === zoneId || e.target === zoneId)
+        );
+
+        for (const conn of conns) {
+          if (conn.props?.locked === true) continue;
+          const isOut = conn.source === zoneId;
+          const nextId = isOut ? conn.target : conn.source;
+          const reqTrait = conn.props?.trait || null;
+          if (reqTrait && reqTrait !== trait) continue;
+          if (!isOut && reqTrait) continue;
+
+          if (!visited.has(nextId)) {
+            visited.add(nextId);
+            queue.push([nextId, [...path, nextId]]);
+          }
+        }
+      }
+
+      if (foundExitRoute) {
+        actions.push({
+          verb: "ESCAPE",
+          cssClass: "verb-escape",
+          destZoneId: foundExitRoute.exitZone.id,
+          label: `🚪 Escape to Freedom! (via ${foundExitRoute.exitZone.props?.name})`,
+          cypher: CypherActions.escape({ animalId, destZoneId: foundExitRoute.exitZone.id })
+        });
+      }
     }
 
-    // 2. CONNECTED ZONES: TRAVERSE, APPROACH_LOCK, UNLOCK
+    // 2. CONNECTED ZONES: TRAVERSE, UNLOCK
     const visitedZones = new Set();
     const connectedEdges = edges.filter(
       (e) => e.type === "CONNECTS_TO" && (e.source === currentZone.id || e.target === currentZone.id)
@@ -122,36 +163,29 @@ export class ActionResolver {
         }
       } else if (isLocked) {
         const matchingKey = carriedItems.find((it) => it.props?.unlocks === cProps.lockType);
-        const lockNoun =
-          cProps.lockType === "pipe_valve"
-            ? "Pipe Valve"
-            : cProps.lockType === "cage_lock"
-            ? "Cage Lock"
-            : cProps.lockType === "security_gate"
-            ? "Security Gate"
-            : "Lock";
-        const lockVerb =
-          cProps.lockType === "pipe_valve"
-            ? "Turn"
-            : cProps.lockType === "security_gate"
-            ? "Swipe"
-            : "Unlock with";
+        if (matchingKey) {
+          const lockNoun =
+            cProps.lockType === "pipe_valve"
+              ? "Pipe Valve"
+              : cProps.lockType === "cage_lock"
+              ? "Cage Lock"
+              : cProps.lockType === "security_gate"
+              ? "Security Gate"
+              : "Lock";
+          const lockVerb =
+            cProps.lockType === "pipe_valve"
+              ? "Turn"
+              : cProps.lockType === "security_gate"
+              ? "Swipe"
+              : "Unlock with";
 
-        if (atGateId !== conn.id) {
-          actions.push({
-            verb: "APPROACH_LOCK",
-            connId: conn.id,
-            targetZoneId: targetZone.id,
-            label: `🚶 Approach ${targetZone.props?.name} ${lockNoun}`,
-            cypher: CypherActions.approachLock({ animalId, connId: conn.id })
-          });
-        } else if (matchingKey) {
           actions.push({
             verb: "UNLOCK",
             connId: conn.id,
+            targetZoneId: targetZone.id,
             cssClass: "verb-unlock",
             keyName: matchingKey.props?.name,
-            label: `🔓 ${lockVerb} ${matchingKey.props?.name} (${matchingKey.props?.emoji || "🔑"})`,
+            label: `🔓 ${lockVerb} ${matchingKey.props?.name} on ${targetZone.props?.name} (${matchingKey.props?.emoji || "🔑"})`,
             cypher: CypherActions.unlock({ connId: conn.id, animalId })
           });
         }

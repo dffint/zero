@@ -71,27 +71,177 @@ export class ZooViewport extends HTMLElement {
     this.zoneRects = zoneRects;
 
     const currentAnimalZones = new Map();
+    const currentAnimalGates = new Map();
     for (const e of this.edges) {
       if (e.type === "IN_ZONE") currentAnimalZones.set(e.source, e.target);
     }
+    for (const n of this.nodes) {
+      const isAnimal = Array.isArray(n.labels) ? n.labels.includes("Animal") : (n.labels === "Animal" || n.label === "Animal");
+      if (isAnimal) {
+        currentAnimalGates.set(n.id, n.props?.atGate ?? null);
+      }
+    }
+
     for (const [aid, newZoneId] of currentAnimalZones.entries()) {
       const oldZoneId = prevZones.get(aid);
+      const oldGate = prevGates.get(aid);
+      const newGate = currentAnimalGates.get(aid);
+
       if (oldZoneId && oldZoneId !== newZoneId) {
         this._queueCellByCellPath(aid, oldZoneId, newZoneId);
+      } else if (newGate != null && newGate !== oldGate) {
+        this._queuePathToGate(aid, newZoneId, newGate);
       }
     }
     this.lastAnimalZones = currentAnimalZones;
+    this.lastAnimalGates = currentAnimalGates;
     this._render();
   }
 
+  _queuePathToGate(aid, currentZoneId, gateEdgeId) {
+    const gateEdge = this.edges.find(e => e.id === gateEdgeId);
+    if (!gateEdge) return;
+    const destZoneId = gateEdge.source === currentZoneId ? gateEdge.target : gateEdge.source;
+    const zA = this.zoneRects.get(currentZoneId);
+    const zB = this.zoneRects.get(destZoneId);
+    if (!zA || !zB) return;
+
+    const trait = gateEdge.props?.trait || null;
+    const fullPath = buildOrthogonalTilePath(zA, zB, trait);
+    const corridorTiles = fullPath.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
+    if (corridorTiles.length === 0) return;
+
+    const lockTile = zB.node.props?.isExit
+      ? corridorTiles[Math.max(0, corridorTiles.length - 2)]
+      : corridorTiles[Math.min(corridorTiles.length - 1, 1)];
+
+    const lockIdx = fullPath.findIndex(([c, r]) => c === lockTile[0] && r === lockTile[1]);
+    const pathToLock = lockIdx !== -1 ? fullPath.slice(0, lockIdx + 1) : fullPath;
+
+    const wps = pathToLock.map(([c, r]) => ({
+      x: (c + 0.5) * TILE_SIZE,
+      y: (r + 0.5) * TILE_SIZE,
+      mode: trait
+    }));
+    this.waypointQueues.set(aid, wps);
+  }
+
   _queueCellByCellPath(aid, fromZoneId, toZoneId) {
+    const curr = this.visualPositions.get(aid);
+
+    const filterWaypointsFromCurrent = (tileCoords, mode) => {
+      let coords = tileCoords;
+      if (curr && coords.length > 1) {
+        let closestIdx = -1, minDist = Infinity;
+        coords.forEach(([c, r], idx) => {
+          const d = Math.hypot((c + 0.5) * TILE_SIZE - curr.x, (r + 0.5) * TILE_SIZE - curr.y);
+          if (d < minDist) { minDist = d; closestIdx = idx; }
+        });
+        if (closestIdx > 0 && minDist < TILE_SIZE * 0.85) {
+          coords = coords.slice(closestIdx + 1);
+        }
+      }
+      return coords.map(([c, r]) => ({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode }));
+    };
+
+    // Check direct 1-hop first
+    const directConn = this.edges.find(
+      e => e.type === "CONNECTS_TO" &&
+      ((e.source === fromZoneId && e.target === toZoneId) || (e.source === toZoneId && e.target === fromZoneId))
+    );
+
+    if (directConn) {
+      const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
+      if (!zA || !zB) return;
+      const trait = directConn.props?.trait || null;
+      const tileCoords = buildOrthogonalTilePath(zA, zB, trait);
+      const wps = filterWaypointsFromCurrent(tileCoords, trait);
+      if (wps.length > 0) this.waypointQueues.set(aid, wps);
+      return;
+    }
+
+    // Multi-hop BFS to find intermediate zones
+    const queue = [[fromZoneId, []]];
+    const visited = new Set([fromZoneId]);
+    let foundPath = null;
+
+    while (queue.length > 0) {
+      const [currId, hops] = queue.shift();
+      if (currId === toZoneId) {
+        foundPath = hops;
+        break;
+      }
+      const outgoing = this.edges.filter(
+        e => e.type === "CONNECTS_TO" && (e.source === currId || e.target === currId)
+      );
+      for (const e of outgoing) {
+        const nextId = e.source === currId ? e.target : e.source;
+        if (!visited.has(nextId)) {
+          visited.add(nextId);
+          queue.push([nextId, [...hops, { from: currId, to: nextId, edge: e }]]);
+        }
+      }
+    }
+
+    if (foundPath && foundPath.length > 0) {
+      const allCoords = [];
+      for (const hop of foundPath) {
+        const zA = this.zoneRects.get(hop.from), zB = this.zoneRects.get(hop.to);
+        if (!zA || !zB) continue;
+        const hopTrait = hop.edge?.props?.trait || null;
+        const hopTiles = buildOrthogonalTilePath(zA, zB, hopTrait);
+        allCoords.push(...hopTiles.map(([c, r]) => ({
+          x: (c + 0.5) * TILE_SIZE,
+          y: (r + 0.5) * TILE_SIZE,
+          mode: hopTrait
+        })));
+      }
+      if (allCoords.length > 0) {
+        // If current position is along the multi-hop path, slice forward
+        let wps = allCoords;
+        if (curr && wps.length > 1) {
+          let closestIdx = -1, minDist = Infinity;
+          wps.forEach((p, idx) => {
+            const d = Math.hypot(p.x - curr.x, p.y - curr.y);
+            if (d < minDist) { minDist = d; closestIdx = idx; }
+          });
+          if (closestIdx > 0 && minDist < TILE_SIZE * 0.85) {
+            wps = wps.slice(closestIdx + 1);
+          }
+        }
+        if (wps.length > 0) this.waypointQueues.set(aid, wps);
+        return;
+      }
+    }
+
+    // Fallback direct
     const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
     if (!zA || !zB) return;
-    const conn = this.edges.find(e => e.type === "CONNECTS_TO" && e.source === fromZoneId && e.target === toZoneId);
-    const trait = conn?.props?.trait || null;
-    const tileCoords = buildOrthogonalTilePath(zA, zB, trait);
-    const wps = tileCoords.map(([c, r]) => ({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode: trait }));
-    this.waypointQueues.set(aid, wps);
+    const tileCoords = buildOrthogonalTilePath(zA, zB, null);
+    const wps = filterWaypointsFromCurrent(tileCoords, null);
+    if (wps.length > 0) this.waypointQueues.set(aid, wps);
+  }
+
+  hasActiveAnimations() {
+    for (const queue of this.waypointQueues.values()) {
+      if (queue && queue.length > 0) return true;
+    }
+    return false;
+  }
+
+  waitForAnimations(timeoutMs = 4000) {
+    if (!this.hasActiveAnimations()) return Promise.resolve();
+    return new Promise((resolve) => {
+      const startTime = Date.now();
+      const check = () => {
+        if (!this.hasActiveAnimations() || (Date.now() - startTime >= timeoutMs)) {
+          resolve();
+        } else {
+          requestAnimationFrame(check);
+        }
+      };
+      requestAnimationFrame(check);
+    });
   }
 
   queueRouteAnimation(name) {

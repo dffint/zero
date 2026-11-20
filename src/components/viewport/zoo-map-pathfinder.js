@@ -44,7 +44,8 @@ export function buildOrthogonalTilePath(zA, zB, trait = null, rows = 15, cols = 
   const goRight = zA.cx <= zB.cx;
   const start = [goRight ? zA.c0 + zA.w - 1 : zA.c0, zA.cy];
   const [endCol, endRow] = [goRight ? zB.c0 : zB.c0 + zB.w - 1, zB.cy];
-  const midCol = goRight ? Math.min(cols - 2, start[0] + 2) : Math.max(1, start[0] - 2);
+  const leftZone = zA.cx <= zB.cx ? zA : zB;
+  const midCol = Math.min(cols - 2, Math.max(1, (leftZone.c0 + leftZone.w - 1) + 2));
   const tiles = [start];
   let [c, r] = start;
   while (c !== midCol) {

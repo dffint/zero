@@ -16,9 +16,13 @@ export const CypherActions = {
 
   /**
    * Sets the animal as successfully escaped to freedom.
+   * If destZoneId is provided (e.g. multi-room pathfinding escape), updates IN_ZONE to the exit zone.
    */
-  escape: ({ animalId }) => {
+  escape: ({ animalId, destZoneId = null }) => {
     if (animalId == null) throw new Error("escape requires animalId");
+    if (destZoneId != null) {
+      return `MATCH (a:Animal)-[r:IN_ZONE]->(z), (dest:Zone) WHERE id(a)=${animalId} AND id(dest)=${destZoneId} DELETE r CREATE (a)-[:IN_ZONE]->(dest) SET a.escaped=true, a.atGate=null;`;
+    }
     return `MATCH (a:Animal) WHERE id(a)=${animalId} SET a.escaped=true, a.atGate=null;`;
   },
 
@@ -49,7 +53,7 @@ export const CypherActions = {
     if (connId == null || animalId == null) {
       throw new Error(`unlock requires connId and animalId. Received: ${JSON.stringify({ connId, animalId })}`);
     }
-    return `MATCH (z1)-[c:CONNECTS_TO]->(z2), (a:Animal) WHERE id(c)=${connId} AND id(a)=${animalId} SET c.locked=false, z2.locked=false, a.atGate=null;`;
+    return `MATCH (z1)-[c:CONNECTS_TO]->(z2), (a:Animal) WHERE id(c)=${connId} AND id(a)=${animalId} SET c.locked=false, z2.locked=false, a.atGate=${connId};`;
   },
 
   /**
