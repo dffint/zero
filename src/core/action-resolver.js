@@ -184,7 +184,9 @@ export class ActionResolver {
             actions.push({
               verb: "TAKE",
               itemId: item.id,
+              itemName: item.props?.name,
               guardId: ent.id,
+              guardName: ent.props?.name,
               carryEdgeId: carryEdge.id,
               label: `🥷 Steal ${item.props?.emoji || ""} ${item.props?.name} from ${ent.props?.name}`,
               cypher: CypherActions.steal({ animalId, carryEdgeId: carryEdge.id })

@@ -1,0 +1,323 @@
+// src/app.js
+import { RelateClient } from "./worker/relate-client.js";
+import "./components/zoo-viewport.js";
+import "./components/graph-visualizer.js";
+import "./components/studio-drawer.js";
+import "./components/zoo-hud-bar.js";
+import "./components/zoo-comms-panel.js";
+import "./components/zoo-victory-modal.js";
+import { serializeGraphToLevel } from "./levels/level-io.js";
+import { CypherMutations } from "./cypher/mutations.js";
+import { HeistSession } from "./core/heist-session.js";
+
+// DOM Elements
+const zooMap = document.getElementById("zooMap");
+const visualizer = document.getElementById("visualizer");
+const studioDrawer = document.getElementById("studioDrawer");
+const hud = document.getElementById("hud");
+const commsPanel = document.getElementById("commsPanel");
+const victoryModal = document.getElementById("victoryModal");
+const btnMap = document.getElementById("btnMap");
+const btnGraph = document.getElementById("btnGraph");
+
+// Application State
+const relate = new RelateClient();
+const heistSession = new HeistSession();
+let currentLevelIndex = 0;
+let selectedNode = null;
+let latestSnapshot = { nodes: [], edges: [] };
+let activeLevels = [];
+
+async function executeStatements(rawCypher) {
+  const statements = (rawCypher || "")
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  let lastResult = { data: [], durationMs: 0 };
+  for (const stmt of statements) {
+    const res = await relate.query(stmt);
+    lastResult = {
+      data: res.data,
+      durationMs: +(lastResult.durationMs + (res.durationMs || 0)).toFixed(2)
+    };
+  }
+  return lastResult;
+}
+
+async function fetchLevels() {
+  const res = await fetch("/api/levels");
+  activeLevels = await res.json();
+  if (activeLevels.length === 0) {
+    activeLevels = [{ id: 1, title: "Loading…", parMoves: 0, cypherSeed: "" }];
+  }
+}
+
+async function saveCurrentLevelToServer(overrides = {}) {
+  const current = activeLevels[currentLevelIndex];
+  if (!current) return;
+  const levelObj = serializeGraphToLevel(latestSnapshot, {
+    id: current.id,
+    title: overrides.title ?? current.title,
+    parMoves: overrides.parMoves ?? current.parMoves
+  });
+  await fetch(`/api/levels/${current.id}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(levelObj)
+  });
+  await fetchLevels();
+  hud.setLevels(activeLevels, levelObj.id);
+}
+
+async function loadLevel(index) {
+  const level = activeLevels[index];
+  if (!level) return;
+  currentLevelIndex = index;
+  heistSession.reset(level);
+  selectedNode = null;
+  zooMap.selectedAnimalId = null;
+  commsPanel.reset(level.title);
+  await executeStatements(level.cypherSeed);
+  await refreshAll(level);
+  studioDrawer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
+}
+
+async function refreshAll(levelOverride) {
+  const level = levelOverride || activeLevels[currentLevelIndex];
+  latestSnapshot = await relate.fetchFullGraph();
+  zooMap.setGraph(latestSnapshot);
+  visualizer.setGraph(latestSnapshot);
+
+  const winStatus = heistSession.checkWin(latestSnapshot);
+
+  hud.updateState({
+    escaped: winStatus.escapedCount,
+    total: winStatus.totalAnimals,
+    moves: heistSession.movesUsed,
+    alert: false,
+    levelTitle: level?.title,
+    parMoves: level?.parMoves || 0
+  });
+
+  if (selectedNode) {
+    const freshNode = latestSnapshot.nodes.find((n) => n.id === selectedNode.id);
+    if (freshNode) {
+      selectedNode = {
+        id: freshNode.id,
+        label: Array.isArray(freshNode.labels) ? freshNode.labels[0] : (freshNode.label || freshNode.labels),
+        props: freshNode.props || {}
+      };
+      commsPanel.setSelection(selectedNode, latestSnapshot);
+      studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
+    }
+  }
+
+  // Check win condition
+  if (winStatus.hasWon) {
+    commsPanel.reset(level.title);
+    victoryModal.show({
+      levelTitle: level.title,
+      movesUsed: heistSession.movesUsed,
+      parMoves: level.parMoves,
+      stars: winStatus.stars,
+      hasNextLevel: currentLevelIndex < activeLevels.length - 1
+    });
+  }
+}
+
+// Mode Switching (Zoo Map vs Graph X-Ray)
+btnMap.addEventListener("click", () => {
+  btnMap.classList.add("active");
+  btnGraph.classList.remove("active");
+  zooMap.classList.remove("hidden");
+  visualizer.classList.add("hidden");
+  commsPanel.classList.remove("hidden");
+  studioDrawer.classList.add("hidden");
+});
+
+btnGraph.addEventListener("click", () => {
+  btnGraph.classList.add("active");
+  btnMap.classList.remove("active");
+  visualizer.classList.remove("hidden");
+  zooMap.classList.add("hidden");
+  commsPanel.classList.add("hidden");
+  studioDrawer.classList.remove("hidden");
+});
+
+// Selection & Inspection Wiring
+zooMap.addEventListener("node-select", (e) => {
+  selectedNode = e.detail;
+  studioDrawer.repl.inspectNode(selectedNode);
+  commsPanel.setSelection(selectedNode, latestSnapshot);
+  studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
+});
+
+visualizer.addEventListener("node-select", (e) => {
+  selectedNode = e.detail.node;
+  studioDrawer.repl.inspectNode(selectedNode);
+  commsPanel.setSelection(selectedNode, latestSnapshot);
+  studioDrawer.setSelection(e.detail);
+});
+
+visualizer.addEventListener("edge-select", (e) => {
+  studioDrawer.setSelection(e.detail);
+});
+
+studioDrawer.addEventListener("edge-type-change", (e) => {
+  visualizer.setEdgeType(e.detail.relType);
+});
+
+studioDrawer.addEventListener("run-cypher", async (e) => {
+  try {
+    const res = await executeStatements(e.detail.cypher);
+    studioDrawer.repl.showResult(res);
+    await refreshAll();
+  } catch (err) {
+    studioDrawer.repl.showError(err.message);
+  }
+});
+
+// Gameplay Action Dispatching
+commsPanel.addEventListener("execute-action", async (e) => {
+  const { cypher, animRoute } = e.detail;
+  if (animRoute && selectedNode?.props?.name) {
+    zooMap.queueRouteAnimation(selectedNode.props.name, animRoute);
+  }
+  heistSession.recordMove();
+  const res = await executeStatements(cypher);
+  studioDrawer.repl.showResult(res);
+  await refreshAll();
+});
+
+// Victory Dialog Events
+victoryModal.addEventListener("replay-level", async () => {
+  await loadLevel(currentLevelIndex);
+});
+
+victoryModal.addEventListener("next-level", async () => {
+  const nextIndex = currentLevelIndex + 1;
+  if (nextIndex < activeLevels.length) {
+    await loadLevel(nextIndex);
+  }
+});
+
+// Graph Mutations (Studio Palette & Inspector)
+document.addEventListener("node-create", async (e) => {
+  const cypher = CypherMutations.createNode(e.detail);
+  const res = await executeStatements(cypher);
+  studioDrawer.repl.showResult(res);
+  await refreshAll();
+});
+
+document.addEventListener("edge-create", async (e) => {
+  const cypher = CypherMutations.createEdge(e.detail);
+  const res = await executeStatements(cypher);
+  studioDrawer.repl.showResult(res);
+  await refreshAll();
+});
+
+document.addEventListener("node-delete", async (e) => {
+  const cypher = CypherMutations.deleteNode(e.detail.id);
+  await executeStatements(cypher);
+  await refreshAll();
+});
+
+document.addEventListener("edge-delete", async (e) => {
+  const cypher = CypherMutations.deleteEdge(e.detail.id);
+  await executeStatements(cypher);
+  await refreshAll();
+});
+
+document.addEventListener("edge-update", async (e) => {
+  const cypher = CypherMutations.updateEdge({
+    edgeId: e.detail.id,
+    preset: e.detail.preset,
+    props: e.detail.props
+  });
+  await executeStatements(cypher);
+  await refreshAll();
+});
+
+document.addEventListener("node-update", async (e) => {
+  const cypher = CypherMutations.updateNodeProps({
+    nodeId: e.detail.id,
+    props: e.detail.props
+  });
+  if (cypher) {
+    await executeStatements(cypher);
+    await refreshAll();
+  }
+});
+
+// Level Persistence & Creation
+document.addEventListener("level-save-server", async (e) => {
+  await saveCurrentLevelToServer(e.detail);
+  studioDrawer.repl.showResult({
+    data: { status: "Saved to disk", levelId: activeLevels[currentLevelIndex]?.id },
+    durationMs: 0
+  });
+});
+
+document.addEventListener("level-create-new", async () => {
+  const nextId = activeLevels.reduce((max, l) => Math.max(max, l.id), 0) + 1;
+  const starterSeed = `MATCH (n) DETACH DELETE n;
+CREATE
+  (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', trait: 'climber', escaped: false}),
+  (cage:Zone {name: 'Primate Pen', emoji: '🌿', biome: 'grass', isExit: false}),
+  (exit:Zone {name: 'Service Exit', emoji: '🚪', biome: 'exit', isExit: true}),
+  (milo)-[:IN_ZONE]->(cage),
+  (cage)-[:CONNECTS_TO {icon: '🚪', locked: false}]->(exit);`;
+  const newLevel = {
+    id: nextId,
+    title: `Level ${nextId}: New Heist`,
+    subtitle: "Custom editor level",
+    parMoves: 3,
+    unlockedVerbs: ["TRAVERSE", "TAKE", "TRADE", "UNLOCK", "ESCAPE"],
+    cypherSeed: starterSeed
+  };
+  await fetch(`/api/levels/${nextId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(newLevel)
+  });
+  await fetchLevels();
+  await loadLevel(activeLevels.findIndex((l) => l.id === nextId));
+  hud.setLevels(activeLevels, nextId);
+});
+
+hud.addEventListener("level-change", async (e) => {
+  const idx = activeLevels.findIndex((lvl) => lvl.id === e.detail.levelId);
+  if (idx !== -1) {
+    await loadLevel(idx);
+  }
+});
+
+hud.addEventListener("reset-game", async () => {
+  await loadLevel(currentLevelIndex);
+});
+
+// Keyboard Hotkeys (` tilde to toggle Studio drawer)
+window.addEventListener("keydown", (e) => {
+  if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA") {
+    e.preventDefault();
+    if (studioDrawer.classList.contains("hidden")) {
+      btnGraph.click();
+    }
+    studioDrawer.switchTab("cypher");
+    studioDrawer.expand();
+  }
+});
+
+// Bootstrap Application
+(async () => {
+  try {
+    await fetchLevels();
+    hud.setLevels(activeLevels, activeLevels[currentLevelIndex]?.id || 1);
+    await relate.init();
+    studioDrawer.repl.setReady(true);
+    await loadLevel(0);
+  } catch (err) {
+    studioDrawer.repl.showError(`Failed to boot Relate WASM: ${err.message}`);
+  }
+})();

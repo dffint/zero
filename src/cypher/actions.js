@@ -49,7 +49,7 @@ export const CypherActions = {
     if (connId == null || animalId == null) {
       throw new Error(`unlock requires connId and animalId. Received: ${JSON.stringify({ connId, animalId })}`);
     }
-    return `MATCH (z1)-[c:CONNECTS_TO]->(z2) WHERE id(c)=${connId} SET c.locked=false,z2.locked=false; MATCH (a:Animal) WHERE id(a)=${animalId} SET a.atGate=null;`;
+    return `MATCH (z1)-[c:CONNECTS_TO]->(z2), (a:Animal) WHERE id(c)=${connId} AND id(a)=${animalId} SET c.locked=false, z2.locked=false, a.atGate=null;`;
   },
 
   /**
