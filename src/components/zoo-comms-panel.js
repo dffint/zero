@@ -351,22 +351,42 @@ export class ZooCommsPanel extends HTMLElement {
     this.invEl.style.display = "none";
     this.streamEl.innerHTML = "";
 
-    const icon = barrierInfo.icon || (intel.isLocked ? "🔒" : "🚪");
+    const icon = barrierInfo.icon || (intel.isLocked ? "🔒" : intel.trait === "aquatic" ? "🌊" : intel.trait === "climber" ? "🪜" : "🚪");
     this.avatarEl.textContent = icon;
 
-    let barrierTitle = "Passageway Gate";
+    let barrierTitle = "Corridor Passageway";
     if (intel.isLocked) {
       if (intel.lockType === "security_gate") barrierTitle = "Security Gate";
       else if (intel.lockType === "pipe_valve") barrierTitle = "Pipe Valve";
       else if (intel.lockType === "cage_lock") barrierTitle = "Cage Lock";
       else barrierTitle = "Locked Gate";
+    } else if (intel.trait === "aquatic") {
+      barrierTitle = "Water Pipe Passage";
+    } else if (intel.trait === "climber") {
+      barrierTitle = "Climbing Vent Route";
+    } else if (barrierInfo.isGate) {
+      barrierTitle = "Passageway Gate";
     }
     this.nameEl.textContent = barrierTitle;
 
     const sName = intel.sourceZone?.props?.name || intel.sourceZone?.name || "Zone";
     const tName = intel.targetZone?.props?.name || intel.targetZone?.name || "Zone";
-    this.subEl.textContent = `Between ${sName} and ${tName}`;
+    const isBidi = barrierInfo.isBidirectional !== false && !intel.trait && barrierInfo.edge?.props?.oneWay !== true;
 
+    if (isBidi) {
+      this.subEl.textContent = `⇄ Two-Way Transit · ${sName} ⇄ ${tName}`;
+    } else {
+      this.subEl.textContent = `➔ One-Way Route · ${sName} ➔ ${tName}`;
+    }
+
+    // 1. Directionality & Route Overview
+    if (isBidi) {
+      this.appendDialogue(`⇄ Bidirectional Route\nSquad members can freely navigate between ${sName} and ${tName} in both directions.`);
+    } else {
+      this.appendDialogue(`➔ One-Way Traversal\nTransit through this route flows strictly from ${sName} to ${tName}.`);
+    }
+
+    // 2. Status / Requirements
     if (intel.isLocked) {
       const lockName = intel.lockType || "security_gate";
       this.appendDialogue(`🔒 Security Barrier: Locked (${lockName})\nThis passageway is currently sealed shut.`, true);
@@ -385,12 +405,29 @@ export class ZooCommsPanel extends HTMLElement {
       } else {
         this.appendDialogue(`⚠️ Intel: No matching key found on zoo grounds.`);
       }
+    } else if (intel.trait) {
+      const traitName = intel.trait;
+      const specialist = traitName === "aquatic" ? "Inky 🐙" : traitName === "climber" ? "Milo 🐒" : "specialist";
+      this.appendDialogue(`🪜 Trait Required: '${traitName}'\nOnly animals with the ${traitName} trait (e.g. ${specialist}) can traverse this route.`);
     } else {
       this.appendDialogue(`🔓 Passageway Unlocked: Free transit between ${sName} and ${tName}.`);
     }
 
-    if (intel.trait) {
-      this.appendDialogue(`🪜 Trait Required: '${intel.trait}'. Only animals with this trait can traverse.`);
+    // 3. Squad at Route Terminals
+    const nodeById = new Map(nodes.map(n => [n.id, n]));
+    const sourceAnimals = edges
+      .filter(e => e.type === "IN_ZONE" && e.target === intel.sourceZone?.id)
+      .map(e => nodeById.get(e.source))
+      .filter(n => (Array.isArray(n?.labels) ? n.labels.includes("Animal") : n?.label === "Animal"));
+    const targetAnimals = edges
+      .filter(e => e.type === "IN_ZONE" && e.target === intel.targetZone?.id)
+      .map(e => nodeById.get(e.source))
+      .filter(n => (Array.isArray(n?.labels) ? n.labels.includes("Animal") : n?.label === "Animal"));
+
+    if (sourceAnimals.length > 0 || targetAnimals.length > 0) {
+      const sStr = sourceAnimals.length > 0 ? sourceAnimals.map(a => `${a.props?.emoji || "🐾"} ${a.props?.name}`).join(", ") : "(none)";
+      const tStr = targetAnimals.length > 0 ? targetAnimals.map(a => `${a.props?.emoji || "🐾"} ${a.props?.name}`).join(", ") : "(none)";
+      this.appendDialogue(`🐾 Squad at Terminals:\n• ${sName}: ${sStr}\n• ${tName}: ${tStr}`);
     }
   }
 }

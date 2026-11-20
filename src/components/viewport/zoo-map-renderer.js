@@ -1,6 +1,6 @@
 import { TILE_SIZE, COLS, ROWS } from "./zoo-map-grid.js";
 
-export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDashed = false, tileSize = TILE_SIZE) {
+export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDashed = false, tileSize = TILE_SIZE, isHovered = false, isSelected = false) {
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -9,10 +9,25 @@ export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDas
     y: (r + 0.5) * tileSize
   }));
 
+  // Glow halo on selection / hover
+  if (isSelected) {
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.4)";
+    ctx.lineWidth = isDashed ? 18 : 24;
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+  } else if (isHovered) {
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    ctx.lineWidth = isDashed ? 16 : 22;
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.stroke();
+  }
+
   if (isDashed) ctx.setLineDash([8, 6]);
 
   // Outer casing
-  ctx.strokeStyle = "#090d16";
+  ctx.strokeStyle = isSelected ? "#eab308" : isHovered ? "#0284c7" : "#090d16";
   ctx.lineWidth = isDashed ? 12 : 18;
   ctx.beginPath();
   pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
@@ -26,7 +41,7 @@ export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDas
   ctx.stroke();
 
   // Highlight line
-  ctx.strokeStyle = highlightColor;
+  ctx.strokeStyle = isSelected ? "#fef08a" : isHovered ? "#e0f2fe" : highlightColor;
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
@@ -36,13 +51,71 @@ export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDas
 
   // Joint bolts
   for (const p of pts) {
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "#94a3b8";
+    ctx.fillStyle = isSelected ? "#422006" : isHovered ? "#0c4a6e" : "#1e293b";
+    ctx.strokeStyle = isSelected ? "#facc15" : isHovered ? "#38bdf8" : "#94a3b8";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(p.x, p.y, isDashed ? 6 : 8.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawPassageDirection(ctx, path, isBidirectional, isHovered, isSelected, terrainGrid, tileSize = TILE_SIZE) {
+  if (!path || path.length < 2) return;
+  const corridorTiles = [];
+  for (let i = 0; i < path.length; i++) {
+    const [c, r] = path[i];
+    if (terrainGrid && terrainGrid[r]?.[c]?.biome === "ground") {
+      corridorTiles.push({ c, r, idx: i });
+    }
+  }
+
+  const targetTiles = corridorTiles.length > 0 ? corridorTiles : path.slice(1, -1).map((pt, i) => ({ c: pt[0], r: pt[1], idx: i + 1 }));
+  if (targetTiles.length === 0) return;
+
+  ctx.save();
+  for (const { c, r, idx } of targetTiles) {
+    const prev = path[Math.max(0, idx - 1)];
+    const next = path[Math.min(path.length - 1, idx + 1)];
+    const dx = next[0] - prev[0];
+    const dy = next[1] - prev[1];
+    if (dx === 0 && dy === 0) continue;
+
+    const angle = Math.atan2(dy, dx);
+    const cx = (c + 0.5) * tileSize;
+    const cy = (r + 0.5) * tileSize;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    ctx.strokeStyle = isSelected ? "#facc15" : isHovered ? "#38bdf8" : "rgba(255, 255, 255, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (isBidirectional) {
+      ctx.beginPath();
+      // Forward chevron
+      ctx.moveTo(1, -3.5);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(1, 3.5);
+      // Backward chevron
+      ctx.moveTo(-1, -3.5);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-1, 3.5);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(-4, -4);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(-4, 4);
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
   ctx.restore();
 }

@@ -215,4 +215,52 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     expect(vp.intelIcon.textContent).toBe("💡");
     expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Hover over squad, passages, or sectors");
   });
+
+  it("detects corridor tile hover, displays directionality in intel bar, and dispatches barrier-select on click", () => {
+    const vp = new ZooViewport();
+    let emittedEvent = null;
+    vp.dispatchEvent = (ev) => { emittedEvent = ev; };
+
+    const graph = {
+      nodes: [
+        { id: 5, labels: ["Zone"], props: { name: "Touch Tank", emoji: "🐙" } },
+        { id: 6, labels: ["Zone"], props: { name: "Main Plaza", emoji: "🏛️" } }
+      ],
+      edges: [
+        { id: 10, type: "CONNECTS_TO", source: 5, target: 6 }
+      ]
+    };
+
+    vp.setGraph(graph);
+
+    expect(vp.passages.length).toBeGreaterThan(0);
+    const passage = vp.passages[0];
+    expect(passage.isBidirectional).toBe(true);
+
+    // Pick a tile along the corridor
+    const targetTile = passage.corridorTiles?.[0] || passage.path[1];
+    expect(targetTile).toBeDefined();
+
+    const rect = vp.canvas.getBoundingClientRect();
+    const scaleX = (22 * 46) / rect.width;
+    const scaleY = (15 * 46) / rect.height;
+    const tilePxX = (targetTile[0] + 0.5) * 46;
+    const tilePxY = (targetTile[1] + 0.5) * 46;
+
+    // Hover over corridor tile
+    vp._handleMouseMove({ clientX: tilePxX / scaleX, clientY: tilePxY / scaleY });
+    expect(vp.hoveredPassage).toBeDefined();
+    expect(vp.canvas.style.cursor).toBe("pointer");
+    expect(vp.intelIcon.textContent).toBe("🚪");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Passageway (Open)");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("(Two-Way)");
+
+    // Click corridor tile
+    vp._handleClick({ clientX: tilePxX / scaleX, clientY: tilePxY / scaleY });
+    expect(vp.selectedPassage).toBeDefined();
+    expect(emittedEvent).toBeDefined();
+    expect(emittedEvent.type).toBe("barrier-select");
+    expect(emittedEvent.detail.edge.id).toBe(10);
+    expect(emittedEvent.detail.isBidirectional).toBe(true);
+  });
 });

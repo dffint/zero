@@ -1,6 +1,6 @@
 import { TILE_SIZE, COLS, ROWS, buildProceduralMap, computePositions, createBaseGroundGrid } from "./viewport/zoo-map-grid.js";
 import { buildOrthogonalTilePath, buildAllCorridorPaths } from "./viewport/zoo-map-pathfinder.js";
-import { drawChunkyPipe, drawGround, drawZoneChambers, drawBarriers, drawBarrierTooltip, drawEntities } from "./viewport/zoo-map-renderer.js";
+import { drawChunkyPipe, drawPassageDirection, drawGround, drawZoneChambers, drawBarriers, drawBarrierTooltip, drawEntities } from "./viewport/zoo-map-renderer.js";
 
 function connectTilePath(c1, r1, c2, r2) {
   const steps = [];
@@ -30,6 +30,9 @@ export class ZooViewport extends HTMLElement {
     this.barriers = [];
     this.hoveredBarrier = null;
     this.selectedBarrier = null;
+    this.passages = [];
+    this.hoveredPassage = null;
+    this.selectedPassage = null;
     this.emojiCache = new Map();
     this.zoneRects = new Map();
     this.corridorPaths = new Map();
@@ -394,9 +397,13 @@ export class ZooViewport extends HTMLElement {
       const emoji = z?.node?.props?.emoji || "🏛️";
       const name = z?.node?.props?.name || "Sector";
       this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name}</span> • Hover objects to inspect`);
-    } else if (this.selectedBarrier) {
-      const b = this.selectedBarrier;
-      this._updateIntel(b.icon || "🔒", `Selected Barrier: <span style="color:#fde047;font-weight:600">${b.lockType || b.trait || "Passage"}</span>`);
+    } else if (this.selectedBarrier || this.selectedPassage) {
+      const b = this.selectedPassage || this.selectedBarrier;
+      const srcName = b.sourceZone?.props?.name || "Sector";
+      const tgtName = b.targetZone?.props?.name || "Sector";
+      const isBidi = b.isBidirectional !== false && !b.trait && b.edge?.props?.oneWay !== true;
+      const dirText = isBidi ? `${srcName} ⇄ ${tgtName} (Two-Way)` : `${srcName} ➔ ${tgtName} (One-Way)`;
+      this._updateIntel(b.icon || "🚪", `Selected Route: <span style="color:#fde047;font-weight:600">${b.lockType || b.trait || "Passageway"} (${dirText})</span> • Hover objects to inspect`);
     } else {
       this._updateIntel("💡", "Hover over squad, passages, or sectors to inspect • Click to select");
     }
@@ -439,9 +446,28 @@ export class ZooViewport extends HTMLElement {
       }
     }
 
-    // 3. Chamber / Title bar hover check
+    // 3. Corridor / Passage hover check (entire corridor outside chambers)
+    let foundPassage = null;
+    if (foundBarrier) {
+      foundPassage = foundBarrier.passage || this.passages?.find(p => p.edge?.id === foundBarrier.edge?.id) || foundBarrier;
+    } else if (!foundEntity && this.passages) {
+      for (const p of this.passages) {
+        const tilesToCheck = p.corridorTiles && p.corridorTiles.length > 0 ? p.corridorTiles : p.path;
+        for (const [c, r] of tilesToCheck) {
+          const tx = (c + 0.5) * TILE_SIZE, ty = (r + 0.5) * TILE_SIZE;
+          if (Math.abs(mouseX - tx) <= TILE_SIZE * 0.48 && Math.abs(mouseY - ty) <= TILE_SIZE * 0.48) {
+            foundPassage = p;
+            foundBarrier = p;
+            break;
+          }
+        }
+        if (foundPassage) break;
+      }
+    }
+
+    // 4. Chamber / Title bar hover check
     let foundZoneId = null;
-    if (!foundBarrier && !foundEntity && this.zoneRects) {
+    if (!foundBarrier && !foundEntity && !foundPassage && this.zoneRects) {
       for (const z of this.zoneRects.values()) {
         const rx = z.c0 * TILE_SIZE, ry = z.r0 * TILE_SIZE;
         const rw = z.w * TILE_SIZE, rh = z.h * TILE_SIZE;
@@ -457,6 +483,10 @@ export class ZooViewport extends HTMLElement {
       this.hoveredBarrier = foundBarrier;
       needsRender = true;
     }
+    if (foundPassage !== this.hoveredPassage) {
+      this.hoveredPassage = foundPassage;
+      needsRender = true;
+    }
     if (foundEntity !== this.hoveredEntity) {
       this.hoveredEntity = foundEntity;
       needsRender = true;
@@ -466,26 +496,29 @@ export class ZooViewport extends HTMLElement {
       needsRender = true;
     }
 
-    const isInteractive = Boolean(foundBarrier || foundEntity || foundZoneId);
+    const isInteractive = Boolean(foundBarrier || foundPassage || foundEntity || foundZoneId);
     this.canvas.style.cursor = isInteractive ? "pointer" : "default";
 
     // Update Tactical Intel Bar
-    if (foundBarrier) {
-      const b = foundBarrier;
+    if (foundBarrier || foundPassage) {
+      const b = foundPassage || foundBarrier;
       const srcName = b.sourceZone?.props?.name || "Sector";
       const tgtName = b.targetZone?.props?.name || "Sector";
+      const isBidi = b.isBidirectional !== false && !b.trait && b.edge?.props?.oneWay !== true;
+      const dirText = isBidi ? `${srcName} ⇄ ${tgtName} (Two-Way)` : `${srcName} ➔ ${tgtName} (One-Way)`;
+
       if (b.isGate) {
         if (b.isLocked) {
-          this._updateIntel("🔒", `<span style="color:#ef4444;font-weight:600">${b.lockType || "Security Gate"} (Locked)</span> • Route: ${srcName} ➔ ${tgtName}`);
+          this._updateIntel("🔒", `<span style="color:#ef4444;font-weight:600">${b.lockType || "Security Gate"} (Locked)</span> • Route: ${dirText} • Key required • Click to inspect`);
         } else {
-          this._updateIntel("🔓", `<span style="color:#22c55e;font-weight:600">${b.lockType || "Security Gate"} (Unlocked)</span> • Route: ${srcName} ➔ ${tgtName}`);
+          this._updateIntel("🔓", `<span style="color:#22c55e;font-weight:600">${b.lockType || "Security Gate"} (Unlocked)</span> • Route: ${dirText} • Click to inspect`);
         }
       } else if (b.trait === "aquatic") {
-        this._updateIntel("🌊", `<span style="color:#38bdf8;font-weight:600">Water Pipe</span> • Swimmer trait required • Route: ${srcName} ➔ ${tgtName}`);
+        this._updateIntel("🌊", `<span style="color:#38bdf8;font-weight:600">Water Pipe</span> • Route: ${dirText} • Swimmer trait required • Click to inspect`);
       } else if (b.trait === "climber") {
-        this._updateIntel("🪜", `<span style="color:#c084fc;font-weight:600">Climbing Vent</span> • Climber trait required • Route: ${srcName} ➔ ${tgtName}`);
+        this._updateIntel("🪜", `<span style="color:#c084fc;font-weight:600">Climbing Vent</span> • Route: ${dirText} • Climber trait required • Click to inspect`);
       } else {
-        this._updateIntel("🚪", `<span style="color:#cbd5e1;font-weight:600">Passageway</span> • Route: ${srcName} ➔ ${tgtName}`);
+        this._updateIntel("🚪", `<span style="color:#cbd5e1;font-weight:600">Passageway (Open)</span> • Route: ${dirText} • Click to inspect`);
       }
     } else if (foundEntity) {
       const e = foundEntity;
@@ -536,6 +569,10 @@ export class ZooViewport extends HTMLElement {
       this.hoveredBarrier = null;
       needsRender = true;
     }
+    if (this.hoveredPassage) {
+      this.hoveredPassage = null;
+      needsRender = true;
+    }
     if (this.hoveredEntity) {
       this.hoveredEntity = null;
       needsRender = true;
@@ -556,25 +593,48 @@ export class ZooViewport extends HTMLElement {
     const scaleX = (COLS * TILE_SIZE) / rect.width, scaleY = (ROWS * TILE_SIZE) / rect.height;
     const clickX = (e.clientX - rect.left) * scaleX, clickY = (e.clientY - rect.top) * scaleY;
 
-    // 1. Barrier click priority
+    // 1. Barrier / Passage click priority
+    let clickedPassage = null;
     for (const b of this.barriers) {
       if (Math.hypot(clickX - b.x, clickY - b.y) <= b.radius) {
-        this.selectedBarrier = b;
-        this.selectedAnimalId = null;
-        this.selectedZoneId = null;
-        const status = b.isGate ? (b.isLocked ? "Locked" : "Unlocked") : "Passage";
-        this._updateIntel(b.icon || "🔒", `Selected Barrier: <span style="color:#fde047;font-weight:600">${status} (${b.lockType || b.trait || "Standard"})</span> • Lock intel active in Comms Panel`);
-        this.dispatchEvent(new CustomEvent("barrier-select", {
-          bubbles: true,
-          composed: true,
-          detail: b
-        }));
-        this._render();
-        return;
+        clickedPassage = b.passage || b;
+        break;
+      }
+    }
+    if (!clickedPassage && this.passages) {
+      for (const p of this.passages) {
+        const tilesToCheck = p.corridorTiles && p.corridorTiles.length > 0 ? p.corridorTiles : p.path;
+        for (const [c, r] of tilesToCheck) {
+          const tx = (c + 0.5) * TILE_SIZE, ty = (r + 0.5) * TILE_SIZE;
+          if (Math.abs(clickX - tx) <= TILE_SIZE * 0.48 && Math.abs(clickY - ty) <= TILE_SIZE * 0.48) {
+            clickedPassage = p;
+            break;
+          }
+        }
+        if (clickedPassage) break;
       }
     }
 
+    if (clickedPassage) {
+      this.selectedBarrier = clickedPassage;
+      this.selectedPassage = clickedPassage;
+      this.selectedAnimalId = null;
+      this.selectedZoneId = null;
+      const status = clickedPassage.isGate ? (clickedPassage.isLocked ? "Locked" : "Unlocked") : (clickedPassage.trait || "Passage");
+      const isBidi = clickedPassage.isBidirectional !== false && !clickedPassage.trait && clickedPassage.edge?.props?.oneWay !== true;
+      const dirText = isBidi ? "⇄ Two-Way" : "➔ One-Way";
+      this._updateIntel(clickedPassage.icon || "🚪", `Selected Route: <span style="color:#fde047;font-weight:600">${status} (${dirText})</span> • Route dossier active in Comms Panel`);
+      this.dispatchEvent(new CustomEvent("barrier-select", {
+        bubbles: true,
+        composed: true,
+        detail: clickedPassage
+      }));
+      this._render();
+      return;
+    }
+
     this.selectedBarrier = null;
+    this.selectedPassage = null;
     const posMap = this._computePositions();
     const candidates = Array.from(posMap.values()).sort((a, b) => {
       const la = Array.isArray(a.node.labels) ? a.node.labels[0] : a.node.labels;
@@ -596,6 +656,8 @@ export class ZooViewport extends HTMLElement {
     if (clicked) {
       this.selectedAnimalId = clicked.id;
       this.selectedZoneId = null;
+      this.selectedBarrier = null;
+      this.selectedPassage = null;
       const label = Array.isArray(clicked.labels) ? clicked.labels[0] : "Node";
       const name = clicked.props?.name || clicked.id;
       const emoji = clicked.props?.emoji || "🐾";
@@ -621,6 +683,7 @@ export class ZooViewport extends HTMLElement {
           this.selectedZoneId = z.node.id;
           this.selectedAnimalId = null;
           this.selectedBarrier = null;
+          this.selectedPassage = null;
           const name = z.node.props?.name || z.node.id;
           const emoji = z.node.props?.emoji || "🏛️";
           this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name} (Zone)</span> • Sector Dossier active in Comms Panel`);
@@ -642,6 +705,7 @@ export class ZooViewport extends HTMLElement {
     this.selectedAnimalId = null;
     this.selectedZoneId = null;
     this.selectedBarrier = null;
+    this.selectedPassage = null;
     this._resetIntelToDefault();
     this._render();
   }
@@ -693,6 +757,7 @@ export class ZooViewport extends HTMLElement {
 
     const drawnPipes = new Set();
     const collectedBarriers = [];
+    const collectedPassages = [];
 
     // 2. Passageways and barriers
     for (const e of this.edges) {
@@ -702,43 +767,101 @@ export class ZooViewport extends HTMLElement {
       const pairKey = [e.source, e.target].sort().join("_");
       const trait = e.props?.trait || null, locked = e.props?.locked === true;
 
+      const hasReverse = this.edges.some(other => other.type === "CONNECTS_TO" && other.source === e.target && other.target === e.source);
+      const isBidirectional = hasReverse || e.props?.bidirectional === true || (!trait && e.props?.oneWay !== true);
+
+      const isPassageSelected = Boolean(
+        (this.selectedPassage && (this.selectedPassage.edge?.id === e.id || (this.selectedPassage.edge?.source === e.source && this.selectedPassage.edge?.target === e.target) || (isBidirectional && this.selectedPassage.edge?.source === e.target && this.selectedPassage.edge?.target === e.source))) ||
+        (this.selectedBarrier && (this.selectedBarrier.edge?.id === e.id || (this.selectedBarrier.edge?.source === e.source && this.selectedBarrier.edge?.target === e.target) || (isBidirectional && this.selectedBarrier.edge?.source === e.target && this.selectedBarrier.edge?.target === e.source)))
+      );
+      const isPassageHovered = Boolean(
+        (this.hoveredPassage && (this.hoveredPassage.edge?.id === e.id || (this.hoveredPassage.edge?.source === e.source && this.hoveredPassage.edge?.target === e.target) || (isBidirectional && this.hoveredPassage.edge?.source === e.target && this.hoveredPassage.edge?.target === e.source))) ||
+        (this.hoveredBarrier && (this.hoveredBarrier.edge?.id === e.id || (this.hoveredBarrier.edge?.source === e.source && this.hoveredBarrier.edge?.target === e.target) || (isBidirectional && this.hoveredBarrier.edge?.source === e.target && this.hoveredBarrier.edge?.target === e.source)))
+      );
+
       if (trait === "aquatic") {
         const path = this._getCorridorPath(zA, zB, "aquatic", e.id);
-        drawChunkyPipe(ctx, path, "#0ea5e9", "#bae6fd", false);
+        drawChunkyPipe(ctx, path, "#0ea5e9", "#bae6fd", false, TILE_SIZE, isPassageHovered, isPassageSelected);
+        drawPassageDirection(ctx, path, false, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE);
+        const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
         const entryTile = path[0], exitTile = path[path.length - 1];
+        const passage = {
+          edge: e,
+          sourceZone: zA.node,
+          targetZone: zB.node,
+          trait: "aquatic",
+          isGate: false,
+          isBidirectional: false,
+          icon: "🌊",
+          path,
+          corridorTiles
+        };
+        collectedPassages.push(passage);
         collectedBarriers.push(
           {
             gx: entryTile[0], gy: entryTile[1],
             x: (entryTile[0] + 0.5) * TILE_SIZE, y: (entryTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "🕳️", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false
+            icon: "🕳️", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false,
+            passage
           },
           {
             gx: exitTile[0], gy: exitTile[1],
             x: (exitTile[0] + 0.5) * TILE_SIZE, y: (exitTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "⛲", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false
+            icon: "⛲", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false,
+            passage
           }
         );
       } else if (trait === "climber") {
         const path = this._getCorridorPath(zA, zB, "climber", e.id);
-        drawChunkyPipe(ctx, path, "#9333ea", "#e9d5ff", true);
+        drawChunkyPipe(ctx, path, "#9333ea", "#e9d5ff", true, TILE_SIZE, isPassageHovered, isPassageSelected);
+        drawPassageDirection(ctx, path, false, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE);
+        const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
         const entryTile = path[0], exitTile = path[path.length - 1];
+        const passage = {
+          edge: e,
+          sourceZone: zA.node,
+          targetZone: zB.node,
+          trait: "climber",
+          isGate: false,
+          isBidirectional: false,
+          icon: "🪜",
+          path,
+          corridorTiles
+        };
+        collectedPassages.push(passage);
         collectedBarriers.push(
           {
             gx: entryTile[0], gy: entryTile[1],
             x: (entryTile[0] + 0.5) * TILE_SIZE, y: (entryTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false
+            icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false,
+            passage
           },
           {
             gx: exitTile[0], gy: exitTile[1],
             x: (exitTile[0] + 0.5) * TILE_SIZE, y: (exitTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false
+            icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false,
+            passage
           }
         );
       } else if (!drawnPipes.has(pairKey)) {
         drawnPipes.add(pairKey);
         const path = this._getCorridorPath(zA, zB, null, e.id);
-        drawChunkyPipe(ctx, path, locked ? "#991b1b" : "#15803d", locked ? "#fca5a5" : "#86efac", false);
+        drawChunkyPipe(ctx, path, locked ? "#991b1b" : "#15803d", locked ? "#fca5a5" : "#86efac", false, TILE_SIZE, isPassageHovered, isPassageSelected);
+        drawPassageDirection(ctx, path, isBidirectional, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE);
         const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
+        const passage = {
+          edge: e,
+          sourceZone: zA.node,
+          targetZone: zB.node,
+          isGate: Boolean(locked || e.props?.lockType),
+          isLocked: locked,
+          lockType: e.props?.lockType,
+          isBidirectional,
+          icon: locked ? "🔒" : (e.props?.lockType ? "🔓" : "🚪"),
+          path,
+          corridorTiles
+        };
+        collectedPassages.push(passage);
         if (locked || e.props?.lockType) {
           const doorTile = zB.node.props?.isExit
             ? (corridorTiles[corridorTiles.length - 1] || path[path.length - 2] || path[1])
@@ -753,7 +876,9 @@ export class ZooViewport extends HTMLElement {
               lockType: e.props?.lockType,
               edge: e,
               sourceZone: zA.node,
-              targetZone: zB.node
+              targetZone: zB.node,
+              isBidirectional,
+              passage
             });
           }
         }
@@ -761,6 +886,7 @@ export class ZooViewport extends HTMLElement {
     }
 
     this.barriers = collectedBarriers;
+    this.passages = collectedPassages;
 
     // 3. Zone chambers (room walls and floor biomes on top of pipe ends)
     drawZoneChambers(ctx, this.terrainGrid, this.zoneRects, TILE_SIZE, this.selectedZoneId, this.hoveredZoneId);

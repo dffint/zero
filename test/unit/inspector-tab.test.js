@@ -4,6 +4,7 @@ const dummyCtx = new Proxy({}, { get: () => () => {} });
 const createMockEl = () => {
   const el = {
     innerHTML: "",
+    textContent: "",
     addEventListener: () => {},
     querySelector: () => createMockEl(),
     querySelectorAll: () => [],
@@ -11,7 +12,12 @@ const createMockEl = () => {
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 880, height: 600 }),
     style: { setProperty: () => {} },
     classList: { add: () => {}, remove: () => {} },
-    appendChild: () => {}
+    appendChild: (child) => {
+      el.children = el.children || [];
+      el.children.push(child);
+      el.textContent = (el.textContent || "") + " " + (child?.textContent || child?.innerHTML || "");
+      el.innerHTML = (el.innerHTML || "") + "<div>" + (child?.textContent || child?.innerHTML || "") + "</div>";
+    }
   };
   return el;
 };

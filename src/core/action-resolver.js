@@ -338,7 +338,7 @@ export class ActionResolver {
     const edge = barrier.edge || {};
     const props = edge.props || {};
     const lockType = barrier.lockType || props.lockType || null;
-    const isLocked = barrier.locked ?? props.locked ?? false;
+    const isLocked = barrier.isLocked ?? barrier.locked ?? props.locked ?? false;
     const trait = barrier.trait || props.trait || null;
 
     const sourceZone = barrier.sourceZone || nodeById.get(edge.source);
