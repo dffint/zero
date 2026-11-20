@@ -87,18 +87,32 @@ export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SI
 
     const rx = rect.c0 * tileSize, ry = rect.r0 * tileSize;
     const rw = rect.w * tileSize, rh = rect.h * tileSize;
+
+    // Chamber perimeter wall
     ctx.strokeStyle = rect.biome === "exit" ? "#fb923c" : "rgba(255,255,255,0.25)";
     ctx.lineWidth = 2.5;
     ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
 
-    ctx.fillStyle = "rgba(15,23,42,0.85)";
-    ctx.fillRect(rx + 3, ry + 3, rw - 6, 16);
-    ctx.font = "700 9.5px system-ui,sans-serif";
-    ctx.fillStyle = "#f8fafc";
+    // Dedicated Title Bar row inside row r0 (full tileSize height)
+    const titleH = tileSize;
+    ctx.fillStyle = rect.biome === "exit" ? "rgba(124, 45, 18, 0.9)" : "rgba(15, 23, 42, 0.88)";
+    ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+
+    // Subtle divider between title row and interior grid floor
+    ctx.strokeStyle = rect.biome === "exit" ? "rgba(251, 146, 60, 0.4)" : "rgba(255, 255, 255, 0.15)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rx + 2, ry + titleH);
+    ctx.lineTo(rx + rw - 2, ry + titleH);
+    ctx.stroke();
+
+    // Centered title & emoji in header row
+    const title = `${rect.node.props?.emoji || ""} ${rect.node.props?.name || "Zone"}`.trim();
+    ctx.font = "700 11px system-ui,sans-serif";
+    ctx.fillStyle = rect.biome === "exit" ? "#fed7aa" : "#f8fafc";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const title = `${rect.node.props?.emoji || ""} ${rect.node.props?.name || "Zone"}`;
-    ctx.fillText(title, rx + rw / 2, ry + 11);
+    ctx.fillText(title, rx + rw / 2, ry + titleH / 2);
   }
 }
 

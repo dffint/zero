@@ -45,7 +45,7 @@ export class ZooViewport extends HTMLElement {
         }
         canvas {
           border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,0.75);
-          border: 2px solid #1e293b; cursor: pointer; max-width: 97%; max-height: 92%;
+          border: 2px solid #1e293b; cursor: pointer; max-width: 98%; max-height: 95%; aspect-ratio: 22 / 15;
         }
         .hint-pill {
           position: absolute; bottom: 12px; left: 14px;

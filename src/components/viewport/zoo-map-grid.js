@@ -14,14 +14,14 @@ export const BIOME_PALETTES = {
 };
 
 export const SECTOR_SLOTS = [
-  { c0: 1,  r0: 1,  w: 3, h: 3 },
-  { c0: 1,  r0: 10, w: 3, h: 3 },
-  { c0: 7,  r0: 1,  w: 3, h: 3 },
-  { c0: 7,  r0: 10, w: 3, h: 3 },
-  { c0: 13, r0: 1,  w: 3, h: 3 },
-  { c0: 13, r0: 10, w: 3, h: 3 },
-  { c0: 18, r0: 1,  w: 3, h: 3 },
-  { c0: 18, r0: 5,  w: 3, h: 4 }
+  { c0: 1,  r0: 1,  w: 3, h: 4 },
+  { c0: 1,  r0: 10, w: 3, h: 4 },
+  { c0: 7,  r0: 1,  w: 3, h: 4 },
+  { c0: 7,  r0: 10, w: 3, h: 4 },
+  { c0: 13, r0: 1,  w: 3, h: 4 },
+  { c0: 13, r0: 10, w: 3, h: 4 },
+  { c0: 18, r0: 1,  w: 3, h: 4 },
+  { c0: 18, r0: 6,  w: 3, h: 4 }
 ];
 
 export function createBaseGroundGrid(rows = ROWS, cols = COLS) {
@@ -83,7 +83,7 @@ export function buildProceduralMap(nodes = []) {
     zoneRects.set(zone.id, {
       ...slot,
       cx: slot.c0 + Math.floor(slot.w / 2),
-      cy: slot.r0 + Math.floor(slot.h / 2),
+      cy: slot.r0 + 1 + Math.floor((slot.h - 1) / 2),
       biome,
       node: zone
     });
@@ -160,17 +160,18 @@ export function computePositions(nodes = [], edges = [], zoneRects = new Map(), 
       }
     }
 
-    const rect = zoneRects.get(zoneId) || { c0: 1, r0: 1, w: 3, h: 3, cx: 2, cy: 2 };
+    const rect = zoneRects.get(zoneId) || { c0: 1, r0: 1, w: 3, h: 4, cx: 2, cy: 3 };
     const count = zoneOccupants.get(zoneId) || 0;
     zoneOccupants.set(zoneId, count + 1);
 
     const localOffsets = [
-      [-1, 0], [1, 0], [0, 1], [-1, 1],
-      [1, 1], [0, 0], [-1, -1], [1, -1]
+      [0, 0],   [-1, 0],  [1, 0],
+      [0, 1],   [-1, 1],  [1, 1],
+      [0, -1],  [-1, -1], [1, -1]
     ];
     const [ox, oy] = localOffsets[count % localOffsets.length];
     const gx = Math.max(rect.c0, Math.min(rect.c0 + rect.w - 1, rect.cx + ox));
-    const gy = Math.max(rect.r0, Math.min(rect.r0 + rect.h - 1, rect.cy + oy));
+    const gy = Math.max(rect.r0 + 1, Math.min(rect.r0 + rect.h - 1, rect.cy + oy));
 
     posMap.set(n.id, {
       gx,

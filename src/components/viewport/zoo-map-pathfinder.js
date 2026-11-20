@@ -166,10 +166,12 @@ export function buildAllCorridorPaths(edges = [], zoneRects = new Map(), rows = 
   }
 
   const chamberTiles = new Map();
+  const titleTiles = new Set();
   for (const [zid, z] of zoneRects) {
     for (let r = z.r0; r < z.r0 + z.h; r++) {
       for (let c = z.c0; c < z.c0 + z.w; c++) {
         chamberTiles.set(`${c},${r}`, zid);
+        if (r === z.r0) titleTiles.add(`${c},${r}`);
       }
     }
   }
@@ -182,53 +184,36 @@ export function buildAllCorridorPaths(edges = [], zoneRects = new Map(), rows = 
     const dx = tx - z.cx, dy = ty - z.cy;
     const doors = [];
 
-    // Pure vertical
-    if (dx === 0) {
-      doors.push([z.cx, dy > 0 ? z.r0 + z.h - 1 : z.r0]);
-    }
-    // Pure horizontal
-    else if (dy === 0) {
+    if (dy < 0) {
+      if (dx > 0) doors.push([z.c0 + z.w - 1, z.r0 + 1], [z.c0 + z.w - 1, z.r0 + 2]);
+      else if (dx < 0) doors.push([z.c0, z.r0 + 1], [z.c0, z.r0 + 2]);
+      else doors.push([z.c0 + z.w - 1, z.r0 + 1], [z.c0, z.r0 + 1]);
+    } else if (dy > 0) {
+      doors.push([z.cx, z.r0 + z.h - 1]);
+      if (dx > 0) doors.push([z.c0 + z.w - 1, z.r0 + z.h - 1]);
+      if (dx < 0) doors.push([z.c0, z.r0 + z.h - 1]);
+    } else {
       doors.push([dx > 0 ? z.c0 + z.w - 1 : z.c0, z.cy]);
     }
-    // Specialized climber
-    else if (trait === "climber") {
-      if (dy > 0 && dx === 0) {
-        doors.push([z.cx, z.r0 + z.h - 1]);
-      } else {
-        doors.push([z.cx, z.r0]);
-        if (dx > 0) doors.push([z.c0 + z.w - 1, z.r0]);
-        if (dx < 0) doors.push([z.c0, z.r0]);
-      }
-    }
-    // Specialized aquatic
-    else if (trait === "aquatic") {
-      if (dy < 0 && dx === 0) {
-        doors.push([z.cx, z.r0]);
-      } else {
-        doors.push([z.cx, z.r0 + z.h - 1]);
-        if (dx > 0) doors.push([z.c0 + z.w - 1, z.r0 + z.h - 1]);
-        if (dx < 0) doors.push([z.c0, z.r0 + z.h - 1]);
-      }
-    }
-    // Diagonal standard
-    else {
-      if (dx > 0) {
-        doors.push([z.c0 + z.w - 1, z.cy]);
-        if (dy > 0) doors.push([z.c0 + z.w - 1, z.r0 + z.h - 1], [z.cx, z.r0 + z.h - 1]);
-        if (dy < 0) doors.push([z.c0 + z.w - 1, z.r0], [z.cx, z.r0]);
-      } else {
-        doors.push([z.c0, z.cy]);
-        if (dy > 0) doors.push([z.c0, z.r0 + z.h - 1], [z.cx, z.r0 + z.h - 1]);
-        if (dy < 0) doors.push([z.c0, z.r0], [z.cx, z.r0]);
-      }
+
+    if (trait === "climber") {
+      if (dx > 0) doors.unshift([z.c0 + z.w - 1, z.r0 + 1]);
+      if (dx < 0) doors.unshift([z.c0, z.r0 + 1]);
+    } else if (trait === "aquatic") {
+      doors.unshift([z.cx, z.r0 + z.h - 1]);
     }
 
-    // Fallbacks from perimeter
-    for (let c = z.c0; c < z.c0 + z.w; c++) doors.push([c, z.r0], [c, z.r0 + z.h - 1]);
-    for (let r = z.r0; r < z.r0 + z.h; r++) doors.push([z.c0, r], [z.c0 + z.w - 1, r]);
+    if (dy <= 0) {
+      for (let r = z.r0 + 1; r < z.r0 + z.h; r++) doors.push([z.c0 + z.w - 1, r], [z.c0, r]);
+      for (let c = z.c0; c < z.c0 + z.w; c++) doors.push([c, z.r0 + z.h - 1]);
+    } else {
+      for (let c = z.c0; c < z.c0 + z.w; c++) doors.push([c, z.r0 + z.h - 1]);
+      for (let r = z.r0 + z.h - 1; r > z.r0; r--) doors.push([z.c0 + z.w - 1, r], [z.c0, r]);
+    }
 
     const seen = new Set();
     return doors.filter(([c, r]) => {
+      if (r <= z.r0) return false;
       const k = `${c},${r}`;
       if (seen.has(k)) return false;
       seen.add(k);
@@ -262,6 +247,7 @@ export function buildAllCorridorPaths(edges = [], zoneRects = new Map(), rows = 
         const nc = curr.c + d.dc, nr = curr.r + d.dr;
         if (nc < 0 || nc >= cols || nr < 0 || nr >= rows) continue;
         const nk = `${nc},${nr}`;
+        if (titleTiles.has(nk)) continue;
         const ch = chamberTiles.get(nk);
         if (ch !== undefined && ch !== srcZid && ch !== tgtZid) continue;
         if (ch === srcZid && (nc !== start[0] || nr !== start[1])) continue;

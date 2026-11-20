@@ -222,6 +222,40 @@ describe("Zoo Map Orthogonal Pathfinder", () => {
       expect(gatehouseSet.has(`${c},${r}`)).toBe(false);
     }
   });
+
+  it("guarantees 3x4 chambers keep title row r0 pristine with 0 corridor touches and 0 entity occlusions across all levels", () => {
+    for (let lvl = 1; lvl <= 7; lvl++) {
+      const levelData = JSON.parse(fs.readFileSync(`levels/level-0${lvl}.json`));
+      const { zoneRects, terrainGrid } = buildProceduralMap(levelData.nodes);
+      const corridorPaths = buildAllCorridorPaths(levelData.edges, zoneRects);
+      const posMap = computePositions(levelData.nodes, levelData.edges, zoneRects, terrainGrid);
+
+      // Verify every chamber is height 4 and has its title row on r0
+      for (const [zid, z] of zoneRects) {
+        expect(z.h).toBe(4);
+        expect(z.w).toBe(3);
+
+        // Verify no corridor path touches row r0 of this chamber
+        for (const [key, path] of corridorPaths) {
+          for (const [c, r] of path) {
+            const inTitleRow = (r === z.r0 && c >= z.c0 && c < z.c0 + z.w);
+            expect(inTitleRow).toBe(false);
+          }
+        }
+      }
+
+      // Verify no entity in any zone occupies row r0
+      for (const [nodeId, pos] of posMap) {
+        if (pos.node.labels.includes("Animal") || pos.node.labels.includes("Item") || pos.node.labels.includes("Container")) {
+          for (const [zid, z] of zoneRects) {
+            if (pos.gx >= z.c0 && pos.gx < z.c0 + z.w) {
+              expect(pos.gy).not.toBe(z.r0);
+            }
+          }
+        }
+      }
+    }
+  });
 });
 
 describe("Zoo Map Rendering Pipelines", () => {

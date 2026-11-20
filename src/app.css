@@ -33,6 +33,36 @@ html, body {
   height: 100%;
   position: relative;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.view-header {
+  height: 48px;
+  background: #0b1120;
+  border-bottom: 1px solid #1e293b;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.view-body {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+}
+
+.view-body > zoo-viewport,
+.view-body > graph-visualizer {
+  width: 100%;
+  height: 100%;
 }
 
 .right-dock {
@@ -48,12 +78,8 @@ zoo-comms-panel {
 }
 
 .mode-switch {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  z-index: 10;
   display: flex;
-  background: rgba(15, 23, 42, 0.9);
+  background: #1e293b;
   border: 1px solid #334155;
   border-radius: 999px;
   padding: 3px;
@@ -64,11 +90,16 @@ zoo-comms-panel {
   background: transparent;
   border: none;
   color: #94a3b8;
-  padding: 6px 14px;
+  padding: 5px 13px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mode-switch button:hover {
+  color: #f8fafc;
 }
 
 .mode-switch button.active {

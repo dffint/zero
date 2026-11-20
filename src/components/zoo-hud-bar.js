@@ -5,22 +5,17 @@ export class ZooHudBar extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          position: absolute;
-          top: 14px;
-          left: 50%;
-          transform: translateX(-50%);
-          z-index: 11;
           display: flex;
           align-items: center;
           gap: 10px;
           background: rgba(15, 23, 42, 0.92);
           border: 1px solid #334155;
           border-radius: 999px;
-          padding: 5px 14px;
+          padding: 4px 12px;
           color: #f8fafc;
           font-family: system-ui, sans-serif;
           font-size: 12px;
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
           white-space: nowrap;
         }
         select {
