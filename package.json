@@ -1,6 +1,13 @@
 {
+  "name": "zoo-escape",
+  "version": "1.0.0",
+  "type": "module",
+  "bin": {
+    "zoo-cli": "./bin/zoo-cli.js"
+  },
   "scripts": {
-    "dev": "vite"
+    "dev": "vite",
+    "cli": "bun ./bin/zoo-cli.js"
   },
   "dependencies": {
     "@relate/relate-wasm": "^1.0.1"
