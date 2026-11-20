@@ -296,7 +296,7 @@ export function drawDreamBubble(ctx, bx, by, wantedEmoji, getEmojiStamp) {
   ctx.restore();
 }
 
-export function drawEntities(ctx, posMap, visualPositions, selectedAnimalId, getEmojiStamp, tileSize = TILE_SIZE) {
+export function drawEntities(ctx, posMap, visualPositions, selectedAnimalId, getEmojiStamp, tileSize = TILE_SIZE, hoveredEntityId = null) {
   for (const [id, entry] of posMap.entries()) {
     const { gx, gy, node, wantedItems = [] } = entry;
     const label = Array.isArray(node.labels) ? node.labels[0] : node.labels;
@@ -321,6 +321,12 @@ export function drawEntities(ctx, posMap, visualPositions, selectedAnimalId, get
       ctx.arc(cx, cy, 21, 0, Math.PI * 2);
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (id === hoveredEntityId) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
 

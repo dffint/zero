@@ -26,6 +26,7 @@ export class ZooViewport extends HTMLElement {
     this.selectedAnimalId = null;
     this.selectedZoneId = null;
     this.hoveredZoneId = null;
+    this.hoveredEntity = null;
     this.barriers = [];
     this.hoveredBarrier = null;
     this.selectedBarrier = null;
@@ -41,28 +42,45 @@ export class ZooViewport extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          display: flex; align-items: center; justify-content: center;
+          display: flex; flex-direction: column;
           width: 100%; height: 100%; background: #020617;
           position: relative; overflow: hidden; user-select: none;
         }
-        canvas {
-          border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,0.75);
-          border: 2px solid #1e293b; cursor: pointer; max-width: 98%; max-height: 95%; aspect-ratio: 22 / 15;
+        .canvas-area {
+          flex: 1; min-height: 0; width: 100%;
+          display: flex; align-items: center; justify-content: center;
+          position: relative; overflow: hidden;
         }
-        .hint-pill {
-          position: absolute; bottom: 12px; left: 14px;
-          background: rgba(15,23,42,0.92); border: 1px solid #334155; color: #cbd5e1;
-          font-family: system-ui, sans-serif; font-size: 12px; padding: 5px 12px;
-          border-radius: 999px; pointer-events: none;
+        canvas {
+          border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+          border: 2px solid #1e293b; cursor: default;
+          max-width: 98%; max-height: 98%; aspect-ratio: 22 / 15;
+        }
+        .intel-bar {
+          height: 32px; flex-shrink: 0; width: 100%;
+          background: #0b1120; border-top: 1px solid #1e293b;
+          display: flex; align-items: center; padding: 0 16px; gap: 8px;
+          color: #94a3b8; font-family: system-ui, -apple-system, sans-serif;
+          font-size: 12px; z-index: 5;
+        }
+        .intel-icon { font-size: 14px; flex-shrink: 0; }
+        .intel-text {
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;
         }
       </style>
-      <canvas></canvas>
-      <div class="hint-pill" id="hint">Click an animal or lock to inspect actions</div>
+      <div class="canvas-area">
+        <canvas></canvas>
+      </div>
+      <footer class="intel-bar">
+        <span class="intel-icon" id="intelIcon">💡</span>
+        <span class="intel-text" id="hint">Hover over squad, passages, or sectors to inspect • Click to select</span>
+      </footer>
     `;
 
     this.canvas = this.shadowRoot.querySelector("canvas");
     this.ctx = this.canvas.getContext("2d");
     this.hintEl = this.shadowRoot.querySelector("#hint");
+    this.intelIcon = this.shadowRoot.querySelector("#intelIcon");
   }
 
   connectedCallback() {
@@ -354,11 +372,42 @@ export class ZooViewport extends HTMLElement {
     );
   }
 
+  _updateIntel(icon, htmlText) {
+    if (this.intelIcon) this.intelIcon.textContent = icon;
+    if (this.hintEl) {
+      if (typeof this.hintEl.innerHTML !== "undefined") {
+        this.hintEl.innerHTML = htmlText;
+      } else {
+        this.hintEl.textContent = htmlText;
+      }
+    }
+  }
+
+  _resetIntelToDefault() {
+    if (this.selectedAnimalId) {
+      const node = this.nodes.find(n => n.id === this.selectedAnimalId);
+      const emoji = node?.props?.emoji || "🐾";
+      const name = node?.props?.name || this.selectedAnimalId;
+      this._updateIntel(emoji, `Selected: <span style="color:#38bdf8;font-weight:600">${name}</span> • Hover objects to inspect`);
+    } else if (this.selectedZoneId) {
+      const z = this.zoneRects?.get(this.selectedZoneId);
+      const emoji = z?.node?.props?.emoji || "🏛️";
+      const name = z?.node?.props?.name || "Sector";
+      this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name}</span> • Hover objects to inspect`);
+    } else if (this.selectedBarrier) {
+      const b = this.selectedBarrier;
+      this._updateIntel(b.icon || "🔒", `Selected Barrier: <span style="color:#fde047;font-weight:600">${b.lockType || b.trait || "Passage"}</span>`);
+    } else {
+      this._updateIntel("💡", "Hover over squad, passages, or sectors to inspect • Click to select");
+    }
+  }
+
   _handleMouseMove(e) {
     const rect = this.canvas.getBoundingClientRect();
     const scaleX = (COLS * TILE_SIZE) / rect.width, scaleY = (ROWS * TILE_SIZE) / rect.height;
     const mouseX = (e.clientX - rect.left) * scaleX, mouseY = (e.clientY - rect.top) * scaleY;
 
+    // 1. Barrier hover check
     let foundBarrier = null;
     for (const b of this.barriers) {
       if (Math.hypot(mouseX - b.x, mouseY - b.y) <= b.radius) {
@@ -367,8 +416,32 @@ export class ZooViewport extends HTMLElement {
       }
     }
 
+    // 2. Entity hover check (animals, items, containers, guards)
+    let foundEntity = null;
+    if (!foundBarrier) {
+      const posMap = this._computePositions();
+      const candidates = Array.from(posMap.values()).sort((a, b) => {
+        const la = Array.isArray(a.node.labels) ? a.node.labels[0] : a.node.labels;
+        const lb = Array.isArray(b.node.labels) ? b.node.labels[0] : b.node.labels;
+        if (la === "Zone" && lb !== "Zone") return 1;
+        if (la !== "Zone" && lb === "Zone") return -1;
+        return 0;
+      });
+
+      for (const entry of candidates) {
+        const isZone = Array.isArray(entry.node.labels) ? entry.node.labels.includes("Zone") : entry.node.label === "Zone";
+        if (isZone) continue;
+        const vPos = this.visualPositions.get(entry.node.id) || { x: (entry.gx + 0.5) * TILE_SIZE, y: (entry.gy + 0.5) * TILE_SIZE };
+        if (Math.hypot(mouseX - vPos.x, mouseY - vPos.y) <= TILE_SIZE * 0.58) {
+          foundEntity = entry.node;
+          break;
+        }
+      }
+    }
+
+    // 3. Chamber / Title bar hover check
     let foundZoneId = null;
-    if (!foundBarrier && this.zoneRects) {
+    if (!foundBarrier && !foundEntity && this.zoneRects) {
       for (const z of this.zoneRects.values()) {
         const rx = z.c0 * TILE_SIZE, ry = z.r0 * TILE_SIZE;
         const rw = z.w * TILE_SIZE, rh = z.h * TILE_SIZE;
@@ -384,12 +457,74 @@ export class ZooViewport extends HTMLElement {
       this.hoveredBarrier = foundBarrier;
       needsRender = true;
     }
+    if (foundEntity !== this.hoveredEntity) {
+      this.hoveredEntity = foundEntity;
+      needsRender = true;
+    }
     if (foundZoneId !== this.hoveredZoneId) {
       this.hoveredZoneId = foundZoneId;
       needsRender = true;
     }
 
-    this.canvas.style.cursor = (foundBarrier || foundZoneId) ? "pointer" : "default";
+    const isInteractive = Boolean(foundBarrier || foundEntity || foundZoneId);
+    this.canvas.style.cursor = isInteractive ? "pointer" : "default";
+
+    // Update Tactical Intel Bar
+    if (foundBarrier) {
+      const b = foundBarrier;
+      const srcName = b.sourceZone?.props?.name || "Sector";
+      const tgtName = b.targetZone?.props?.name || "Sector";
+      if (b.isGate) {
+        if (b.isLocked) {
+          this._updateIntel("🔒", `<span style="color:#ef4444;font-weight:600">${b.lockType || "Security Gate"} (Locked)</span> • Route: ${srcName} ➔ ${tgtName}`);
+        } else {
+          this._updateIntel("🔓", `<span style="color:#22c55e;font-weight:600">${b.lockType || "Security Gate"} (Unlocked)</span> • Route: ${srcName} ➔ ${tgtName}`);
+        }
+      } else if (b.trait === "aquatic") {
+        this._updateIntel("🌊", `<span style="color:#38bdf8;font-weight:600">Water Pipe</span> • Swimmer trait required • Route: ${srcName} ➔ ${tgtName}`);
+      } else if (b.trait === "climber") {
+        this._updateIntel("🪜", `<span style="color:#c084fc;font-weight:600">Climbing Vent</span> • Climber trait required • Route: ${srcName} ➔ ${tgtName}`);
+      } else {
+        this._updateIntel("🚪", `<span style="color:#cbd5e1;font-weight:600">Passageway</span> • Route: ${srcName} ➔ ${tgtName}`);
+      }
+    } else if (foundEntity) {
+      const e = foundEntity;
+      const isAnimal = Array.isArray(e.labels) ? e.labels.includes("Animal") : (e.labels === "Animal" || e.label === "Animal");
+      const isItem = Array.isArray(e.labels) ? e.labels.includes("Item") : (e.labels === "Item" || e.label === "Item");
+      const isContainer = Array.isArray(e.labels) ? e.labels.includes("Container") : (e.labels === "Container" || e.label === "Container");
+      const isGuard = Array.isArray(e.labels) ? e.labels.includes("Guard") : (e.labels === "Guard" || e.label === "Guard");
+
+      const emoji = e.props?.emoji || (isAnimal ? "🐾" : isItem ? "📦" : isContainer ? "🧰" : "👮");
+      const name = e.props?.name || e.id;
+
+      if (isAnimal) {
+        const species = e.props?.species || "Animal";
+        const trait = e.props?.trait ? `Trait: ${e.props.trait}` : "Standard";
+        this._updateIntel(emoji, `<span style="color:#38bdf8;font-weight:600">${name} (${species})</span> • ${trait} • Click to select and view actions`);
+      } else if (isItem) {
+        this._updateIntel(emoji, `<span style="color:#fde047;font-weight:600">${name}</span> (Item) • Floor inventory`);
+      } else if (isContainer) {
+        const lock = e.props?.lockType ? `Lock: ${e.props.lockType}` : (e.props?.locked === false ? "Unlocked" : "Locked");
+        this._updateIntel(emoji, `<span style="color:#fb923c;font-weight:600">${name}</span> (Container) • ${lock}`);
+      } else if (isGuard) {
+        this._updateIntel(emoji, `<span style="color:#f87171;font-weight:600">${name}</span> (Guard) • Security Patrol`);
+      } else {
+        this._updateIntel(emoji, `<span style="color:#cbd5e1;font-weight:600">${name}</span> (${e.labels?.[0] || "Entity"})`);
+      }
+    } else if (foundZoneId) {
+      const z = this.zoneRects.get(foundZoneId);
+      const isExit = z?.node?.props?.isExit;
+      const emoji = z?.node?.props?.emoji || (isExit ? "🚪" : "🏛️");
+      const name = z?.node?.props?.name || "Sector";
+      if (isExit) {
+        this._updateIntel(emoji, `<span style="color:#fb923c;font-weight:600">${name} (Extraction Point)</span> • Click to open Sector Dossier`);
+      } else {
+        this._updateIntel(emoji, `<span style="color:#38bdf8;font-weight:600">${name}</span> (Sector) • Click to open Sector Dossier`);
+      }
+    } else {
+      this._resetIntelToDefault();
+    }
+
     if (needsRender) {
       this._render();
     }
@@ -401,11 +536,16 @@ export class ZooViewport extends HTMLElement {
       this.hoveredBarrier = null;
       needsRender = true;
     }
+    if (this.hoveredEntity) {
+      this.hoveredEntity = null;
+      needsRender = true;
+    }
     if (this.hoveredZoneId) {
       this.hoveredZoneId = null;
       needsRender = true;
     }
     this.canvas.style.cursor = "default";
+    this._resetIntelToDefault();
     if (needsRender) {
       this._render();
     }
@@ -423,7 +563,7 @@ export class ZooViewport extends HTMLElement {
         this.selectedAnimalId = null;
         this.selectedZoneId = null;
         const status = b.isGate ? (b.isLocked ? "Locked" : "Unlocked") : "Passage";
-        this.hintEl.textContent = `Selected Barrier: ${b.icon} ${status} (${b.lockType || b.trait || "Standard"})`;
+        this._updateIntel(b.icon || "🔒", `Selected Barrier: <span style="color:#fde047;font-weight:600">${status} (${b.lockType || b.trait || "Standard"})</span> • Lock intel active in Comms Panel`);
         this.dispatchEvent(new CustomEvent("barrier-select", {
           bubbles: true,
           composed: true,
@@ -459,7 +599,7 @@ export class ZooViewport extends HTMLElement {
       const label = Array.isArray(clicked.labels) ? clicked.labels[0] : "Node";
       const name = clicked.props?.name || clicked.id;
       const emoji = clicked.props?.emoji || "🐾";
-      this.hintEl.textContent = `Selected: ${emoji} ${name} (${label})`;
+      this._updateIntel(emoji, `Selected: <span style="color:#38bdf8;font-weight:600">${name} (${label})</span> • Actions active in Comms Panel`);
       this.dispatchEvent(new CustomEvent("node-select", {
         detail: {
           id: clicked.id,
@@ -483,7 +623,7 @@ export class ZooViewport extends HTMLElement {
           this.selectedBarrier = null;
           const name = z.node.props?.name || z.node.id;
           const emoji = z.node.props?.emoji || "🏛️";
-          this.hintEl.textContent = `Selected Sector: ${emoji} ${name} (Zone)`;
+          this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name} (Zone)</span> • Sector Dossier active in Comms Panel`);
           this.dispatchEvent(new CustomEvent("node-select", {
             detail: {
               id: z.node.id,
@@ -502,7 +642,7 @@ export class ZooViewport extends HTMLElement {
     this.selectedAnimalId = null;
     this.selectedZoneId = null;
     this.selectedBarrier = null;
-    this.hintEl.textContent = "Click an animal, sector title, or lock to inspect actions";
+    this._resetIntelToDefault();
     this._render();
   }
 
@@ -634,19 +774,16 @@ export class ZooViewport extends HTMLElement {
       (emoji, sz) => this._getEmojiStamp(emoji, sz)
     );
 
-    // Barrier hover tooltip
-    if (this.hoveredBarrier) {
-      drawBarrierTooltip(ctx, this.hoveredBarrier);
-    }
-
-    // Entities
+    // Entities (with hover highlight)
     const posMap = this._computePositions();
     drawEntities(
       ctx,
       posMap,
       this.visualPositions,
       this.selectedAnimalId,
-      (emoji, sz) => this._getEmojiStamp(emoji, sz)
+      (emoji, sz) => this._getEmojiStamp(emoji, sz),
+      TILE_SIZE,
+      this.hoveredEntity?.id || null
     );
   }
 }

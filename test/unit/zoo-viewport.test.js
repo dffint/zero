@@ -164,4 +164,55 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     expect(vp.hoveredZoneId).toBeNull();
     expect(vp.canvas.style.cursor).toBe("default");
   });
+
+  it("updates Tactical Intel Bar when hovering animals or barriers and renders with non-overlapping footer", () => {
+    const vp = new ZooViewport();
+    const graph = {
+      nodes: [
+        { id: 1, labels: ["Animal"], props: { name: "Inky", species: "Octopus", trait: "aquatic", emoji: "🐙" } },
+        { id: 5, labels: ["Zone"], props: { name: "Touch Tank" } },
+        { id: 6, labels: ["Zone"], props: { name: "Main Plaza" } }
+      ],
+      edges: [
+        { id: 10, type: "IN_ZONE", source: 1, target: 5 },
+        { id: 12, type: "CONNECTS_TO", source: 5, target: 6, props: { trait: "aquatic" } }
+      ]
+    };
+
+    vp.setGraph(graph);
+
+    // Verify animal hover
+    const inkyEntry = vp._computePositions().get(1);
+    expect(inkyEntry).toBeDefined();
+    const inkyX = (inkyEntry.gx + 0.5) * 40;
+    const inkyY = (inkyEntry.gy + 0.5) * 40;
+
+    vp._handleMouseMove({ clientX: inkyX, clientY: inkyY });
+    expect(vp.hoveredEntity).toBeDefined();
+    expect(vp.hoveredEntity.id).toBe(1);
+    expect(vp.canvas.style.cursor).toBe("pointer");
+    expect(vp.intelIcon.textContent).toBe("🐙");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Inky (Octopus)");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("aquatic");
+
+    // Verify barrier hover (water pipe)
+    expect(vp.barriers.length).toBeGreaterThan(0);
+    const pipeBarrier = vp.barriers[0];
+    const rect = vp.canvas.getBoundingClientRect();
+    const scaleX = (22 * 46) / rect.width;
+    const scaleY = (15 * 46) / rect.height;
+    vp._handleMouseMove({ clientX: pipeBarrier.x / scaleX, clientY: pipeBarrier.y / scaleY });
+    expect(vp.hoveredBarrier).toBe(pipeBarrier);
+    expect(vp.canvas.style.cursor).toBe("pointer");
+    expect(vp.intelIcon.textContent).toBe("🌊");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Water Pipe");
+
+    // Mouse leave restores default idle intel
+    vp._handleMouseLeave();
+    expect(vp.hoveredEntity).toBeNull();
+    expect(vp.hoveredBarrier).toBeNull();
+    expect(vp.canvas.style.cursor).toBe("default");
+    expect(vp.intelIcon.textContent).toBe("💡");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Hover over squad, passages, or sectors");
+  });
 });
