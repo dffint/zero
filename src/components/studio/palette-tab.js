@@ -1,17 +1,13 @@
 const PALETTE_TABS = {
   Animals: [
-    { label: "Animal", emoji: "🐒", name: "Milo", trait: "climber" },
-    { label: "Animal", emoji: "🐙", name: "Inky", trait: "aquatic" },
-    { label: "Animal", emoji: "🐘", name: "Ellie", trait: "heavy" },
-    { label: "Animal", emoji: "🦜", name: "Pip", trait: "flyer" },
-    { label: "Animal", emoji: "🦝", name: "Bandit", trait: "lockpick" },
-    { label: "Animal", emoji: "🐧", name: "Waddles", trait: "aquatic" },
-    { label: "Animal", emoji: "🦒", name: "Stretch", trait: "tall" },
-    { label: "Animal", emoji: "🐻", name: "Brutus", trait: "tall" },
-    { label: "Animal", emoji: "🦍", name: "Gary", trait: "tall" },
-    { label: "Animal", emoji: "🐍", name: "Sally", trait: "climber" },
-    { label: "Guard", emoji: "👮", name: "Guard" },
-    { label: "Guard", emoji: "🤖", name: "Robbie"}
+    { label: "Animal", emoji: "🐒", name: "Milo", species: "Monkey", trait: "climber" },
+    { label: "Animal", emoji: "🐍", name: "Sally", species: "Snake", trait: "climber" },
+    { label: "Animal", emoji: "🐙", name: "Inky", species: "Octopus", trait: "aquatic" },
+    { label: "Animal", emoji: "🐧", name: "Waddles", species: "Penguin", trait: "aquatic" },
+    { label: "Animal", emoji: "🐘", name: "Ellie", species: "Elephant", trait: "heavy" },
+    { label: "Animal", emoji: "🐻", name: "Brutus", species: "Bear", trait: "heavy" },
+    { label: "Animal", emoji: "🦝", name: "Bandit", species: "Raccoon", trait: "lockpick" },
+    { label: "Animal", emoji: "🦊", name: "Sly", species: "Fox", trait: "lockpick" }
   ],
   Items: [
     { label: "Item", emoji: "🥜", name: "Peanuts" },
@@ -20,8 +16,14 @@ const PALETTE_TABS = {
     { label: "Item", emoji: "🍎", name: "Apple" },
     { label: "Item", emoji: "🪪", name: "Keycard", unlocks: "security_gate" },
     { label: "Item", emoji: "🔧", name: "Wrench", unlocks: "pipe_valve" },
-    { label: "Item", emoji: "🗝️", name: "Brass Key", unlocks: "cage_lock" },
-    { label: "Item", emoji: "📻", name: "Radio", unlocks: "distraction" }
+    { label: "Item", emoji: "🗝️", name: "Brass Key", unlocks: "padlock" },
+    { label: "Item", emoji: "🪙", name: "Token", unlocks: "coin_slot" }
+  ],
+  Containers: [
+    { label: "Container", emoji: "🗄️", name: "Wall Safe", lockType: "safe_dial", locked: true },
+    { label: "Container", emoji: "🧊", name: "Padlocked Fridge", lockType: "padlock", locked: true },
+    { label: "Container", emoji: "📦", name: "Storage Crate", lockType: "heavy_grate", locked: true },
+    { label: "Container", emoji: "🎰", name: "Vending Machine", lockType: "coin_slot", locked: true }
   ],
   Enclosures: [
     { label: "Zone", emoji: "🌿", name: "Primate Pen", biome: "grass" },

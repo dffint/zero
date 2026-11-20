@@ -7,6 +7,7 @@ const LABEL_COLORS = {
   Animal: "#f59e0b",
   Zone: "#10b981",
   Item: "#3b82f6",
+  Container: "#64748b",
   Guard: "#ef4444",
   Default: "#8b5cf6"
 };
@@ -15,6 +16,7 @@ const DEFAULT_EMOJIS = {
   Animal: "🐾",
   Zone: "🗺️",
   Item: "🔑",
+  Container: "🗄️",
   Guard: "👮",
   Default: "⚪"
 };

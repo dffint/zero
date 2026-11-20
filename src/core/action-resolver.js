@@ -163,7 +163,11 @@ export class ActionResolver {
         }
       } else if (isLocked) {
         const matchingKey = carriedItems.find((it) => it.props?.unlocks === cProps.lockType);
-        if (matchingKey) {
+        const canBypass =
+          (trait === "heavy" && (cProps.lockType === "pipe_valve" || cProps.lockType === "heavy_grate")) ||
+          (trait === "lockpick" && (cProps.lockType === "cage_lock" || cProps.lockType === "padlock"));
+
+        if (matchingKey || canBypass) {
           const lockNoun =
             cProps.lockType === "pipe_valve"
               ? "Pipe Valve"
@@ -172,20 +176,35 @@ export class ActionResolver {
               : cProps.lockType === "security_gate"
               ? "Security Gate"
               : "Lock";
-          const lockVerb =
+
+          let lockVerb =
             cProps.lockType === "pipe_valve"
               ? "Turn"
               : cProps.lockType === "security_gate"
               ? "Swipe"
               : "Unlock with";
 
+          let label;
+          if (canBypass && !matchingKey) {
+            if (cProps.lockType === "pipe_valve" && trait === "heavy") {
+              label = `🔓 Force ${lockNoun} to ${targetZone.props?.name} (💪 Heavy)`;
+            } else if (trait === "lockpick") {
+              label = `🔓 Pick ${lockNoun} to ${targetZone.props?.name} (🔓 Lockpick)`;
+            } else {
+              label = `🔓 Bypass ${lockNoun} to ${targetZone.props?.name}`;
+            }
+          } else {
+            label = `🔓 ${lockVerb} ${matchingKey.props?.name} on ${targetZone.props?.name} (${matchingKey.props?.emoji || "🔑"})`;
+          }
+
           actions.push({
             verb: "UNLOCK",
             connId: conn.id,
             targetZoneId: targetZone.id,
+            targetZoneName: targetZone.props?.name,
             cssClass: "verb-unlock",
-            keyName: matchingKey.props?.name,
-            label: `🔓 ${lockVerb} ${matchingKey.props?.name} on ${targetZone.props?.name} (${matchingKey.props?.emoji || "🔑"})`,
+            keyName: matchingKey?.props?.name || (trait === "heavy" ? "Heavy" : "Lockpick"),
+            label,
             cypher: CypherActions.unlock({ connId: conn.id, animalId })
           });
         }
@@ -209,6 +228,40 @@ export class ActionResolver {
           label: `✋ Pick up ${ent.props?.emoji || ""} ${ent.props?.name}`,
           cypher: CypherActions.take({ animalId, itemId: ent.id })
         });
+      } else if (entLabel === "Container") {
+        const cProps = ent.props || {};
+        if (cProps.locked) {
+          const matchingKey = carriedItems.find((it) => it.props?.unlocks === cProps.lockType);
+          const canPick =
+            trait === "lockpick" &&
+            (cProps.lockType === "safe_dial" || cProps.lockType === "cage_lock" || cProps.lockType === "padlock");
+          const canSmash =
+            trait === "heavy" &&
+            (cProps.lockType === "heavy_grate" || cProps.lockType === "pipe_valve");
+
+          if (matchingKey || canPick || canSmash) {
+            let label = `🔓 Open ${cProps.name || "Container"}`;
+            if (cProps.lockType === "coin_slot" && matchingKey) {
+              label = `🪙 Insert ${matchingKey.props?.name || "Token"} into ${cProps.name || "Vending Machine"}`;
+            } else if (cProps.lockType === "safe_dial") {
+              label = `🔓 ${canPick ? "Crack" : "Open"} ${cProps.name || "Wall Safe"}`;
+            } else if (cProps.lockType === "heavy_grate") {
+              label = `${canSmash ? "💥 Smash" : "🪓 Pry Open"} ${cProps.name || "Crate"}`;
+            } else if (cProps.lockType === "cage_lock" || cProps.lockType === "padlock") {
+              label = `🔓 ${canPick ? "Pick" : "Unlock"} ${cProps.name || "Container"}`;
+            }
+
+            actions.push({
+              verb: "UNLOCK",
+              containerId: ent.id,
+              containerName: cProps.name,
+              zoneId: currentZone.id,
+              cssClass: "verb-unlock",
+              label,
+              cypher: CypherActions.unlockContainer({ containerId: ent.id, zoneId: currentZone.id })
+            });
+          }
+        }
       } else if (entLabel === "Guard") {
         edges
           .filter((e) => e.source === ent.id && e.type === "CARRIES")

@@ -57,6 +57,16 @@ export const CypherActions = {
   },
 
   /**
+   * Unlocks a container in a zone, dropping any item it carries onto the room floor.
+   */
+  unlockContainer: ({ containerId, zoneId }) => {
+    if (containerId == null || zoneId == null) {
+      throw new Error(`unlockContainer requires containerId and zoneId. Received: ${JSON.stringify({ containerId, zoneId })}`);
+    }
+    return `MATCH (c:Container)-[r:CARRIES]->(i:Item),(z:Zone) WHERE id(c)=${containerId} AND id(z)=${zoneId} DELETE r CREATE (i)-[:IN_ZONE]->(z) SET c.locked=false;`;
+  },
+
+  /**
    * Picks up a loose item from the current zone.
    */
   take: ({ animalId, itemId }) => {

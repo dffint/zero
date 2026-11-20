@@ -1,5 +1,1 @@
 relatedb
-langmem
-langchain
-langchain-openai
-pydantic>=2.0.0

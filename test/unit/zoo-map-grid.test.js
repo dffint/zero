@@ -87,6 +87,34 @@ describe("Zoo Map Orthogonal Pathfinder", () => {
     expect(path[path.length - 1]).toEqual([7, 2]); // reaches left boundary of zB
   });
 
+  it("builds straight vertical corridor path between vertically stacked zones (e.g. Machine Yard <-> East Hub)", () => {
+    const machineYard = { c0: 13, r0: 1, w: 3, h: 3, cx: 14, cy: 2 };
+    const eastHub = { c0: 13, r0: 10, w: 3, h: 3, cx: 14, cy: 11 };
+    const path = buildOrthogonalTilePath(machineYard, eastHub, null);
+
+    expect(path.length).toBeGreaterThan(1);
+    expect(path[0]).toEqual([14, 3]); // bottom edge of Machine Yard
+    expect(path[path.length - 1]).toEqual([14, 10]); // top edge of East Hub
+    // All tiles should be in column 14 (straight vertical)
+    for (const [c, _] of path) {
+      expect(c).toBe(14);
+    }
+  });
+
+  it("ensures vertical corridor (Machine Yard <-> East Hub) does not overlap diagonal corridor (East Hub <-> Grand Nexus)", () => {
+    const machineYard = { c0: 13, r0: 1, w: 3, h: 3, cx: 14, cy: 2 };
+    const eastHub = { c0: 13, r0: 10, w: 3, h: 3, cx: 14, cy: 11 };
+    const grandNexus = { c0: 18, r0: 1, w: 3, h: 3, cx: 19, cy: 2 };
+
+    const verticalPath = buildOrthogonalTilePath(machineYard, eastHub, null);
+    const diagonalPath = buildOrthogonalTilePath(eastHub, grandNexus, null);
+
+    const verticalSet = new Set(verticalPath.map(([c, r]) => `${c},${r}`));
+    const overlapping = diagonalPath.filter(([c, r]) => verticalSet.has(`${c},${r}`));
+
+    expect(overlapping.length).toBe(0);
+  });
+
   it("routes aquatic channels via lower channel corridor", () => {
     const path = buildOrthogonalTilePath(zA, zB, "aquatic");
     expect(path.length).toBeGreaterThan(1);

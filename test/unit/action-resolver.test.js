@@ -185,4 +185,109 @@ describe("ActionResolver Pure Domain Tests", () => {
     expect(escapeAction.cypher).toContain("id(dest)=30");
     expect(escapeAction.cypher).toContain("a.escaped=true");
   });
+
+  it("resolves UNLOCK for Bandit (lockpick) on safe_dial container without requiring a key", () => {
+    const bandit = { id: 1, label: "Animal", props: { name: "Bandit", trait: "lockpick", escaped: false } };
+    const safe = { id: 2, label: "Container", props: { name: "Wall Safe", locked: true, lockType: "safe_dial" } };
+    const keycard = { id: 3, label: "Item", props: { name: "Keycard", unlocks: "security_gate" } };
+    const office = { id: 10, label: "Zone", props: { name: "Security Office" } };
+
+    const snapshot = {
+      nodes: [bandit, safe, keycard, office],
+      edges: [
+        { id: 101, source: 1, target: 10, type: "IN_ZONE" },
+        { id: 102, source: 2, target: 10, type: "IN_ZONE" },
+        { id: 103, source: 2, target: 3, type: "CARRIES" } // Safe carries keycard
+      ]
+    };
+
+    const res = ActionResolver.resolve(bandit, snapshot);
+    const unlockSafe = res.actions.find((a) => a.verb === "UNLOCK" && a.containerId === 2);
+    expect(unlockSafe).toBeDefined();
+    expect(unlockSafe.label).toContain("Crack Wall Safe");
+    expect(unlockSafe.cypher).toContain("MATCH (c:Container)-[r:CARRIES]->(i:Item),(z:Zone)");
+    expect(unlockSafe.cypher).toContain("WHERE id(c)=2 AND id(z)=10");
+  });
+
+  it("requires key for animal without lockpick trait to unlock container", () => {
+    const milo = { id: 1, label: "Animal", props: { name: "Milo", trait: "climber", escaped: false } };
+    const safe = { id: 2, label: "Container", props: { name: "Wall Safe", locked: true, lockType: "safe_dial" } };
+    const office = { id: 10, label: "Zone", props: { name: "Security Office" } };
+
+    const snapshotNoKey = {
+      nodes: [milo, safe, office],
+      edges: [
+        { id: 101, source: 1, target: 10, type: "IN_ZONE" },
+        { id: 102, source: 2, target: 10, type: "IN_ZONE" }
+      ]
+    };
+
+    const resNoKey = ActionResolver.resolve(milo, snapshotNoKey);
+    expect(resNoKey.actions.some((a) => a.verb === "UNLOCK" && a.containerId === 2)).toBe(false);
+
+    // Now give Milo safe_dial key (safe combo)
+    const combo = { id: 5, label: "Item", props: { name: "Safe Combo", unlocks: "safe_dial" } };
+    const snapshotWithKey = {
+      nodes: [milo, safe, office, combo],
+      edges: [
+        { id: 101, source: 1, target: 10, type: "IN_ZONE" },
+        { id: 102, source: 2, target: 10, type: "IN_ZONE" },
+        { id: 103, source: 1, target: 5, type: "CARRIES" }
+      ]
+    };
+
+    const resWithKey = ActionResolver.resolve(milo, snapshotWithKey);
+    const unlockAction = resWithKey.actions.find((a) => a.verb === "UNLOCK" && a.containerId === 2);
+    expect(unlockAction).toBeDefined();
+    expect(unlockAction.label).toContain("Open Wall Safe");
+  });
+
+  it("resolves UNLOCK for Ellie (heavy) on pipe_valve door without requiring wrench", () => {
+    const ellie = { id: 1, label: "Animal", props: { name: "Ellie", trait: "heavy", escaped: false } };
+    const pumpRoom = { id: 10, label: "Zone", props: { name: "Pump Room" } };
+    const plaza = { id: 20, label: "Zone", props: { name: "Main Plaza" } };
+    const valveEdge = {
+      id: 300,
+      source: 10,
+      target: 20,
+      type: "CONNECTS_TO",
+      props: { locked: true, lockType: "pipe_valve", icon: "🚰" }
+    };
+
+    const snapshot = {
+      nodes: [ellie, pumpRoom, plaza],
+      edges: [
+        { id: 101, source: 1, target: 10, type: "IN_ZONE" },
+        valveEdge
+      ]
+    };
+
+    const res = ActionResolver.resolve(ellie, snapshot);
+    const unlockAction = res.actions.find((a) => a.verb === "UNLOCK" && a.connId === 300);
+    expect(unlockAction).toBeDefined();
+    expect(unlockAction.label).toContain("Force");
+    expect(unlockAction.label).toContain("Pipe Valve");
+  });
+
+  it("resolves UNLOCK with Token on Vending Machine container", () => {
+    const milo = { id: 1, label: "Animal", props: { name: "Milo", trait: "climber", escaped: false } };
+    const token = { id: 5, label: "Item", props: { name: "Token", unlocks: "coin_slot" } };
+    const vending = { id: 6, label: "Container", props: { name: "Vending Machine", locked: true, lockType: "coin_slot" } };
+    const foodCourt = { id: 10, label: "Zone", props: { name: "Food Court" } };
+
+    const snapshot = {
+      nodes: [milo, token, vending, foodCourt],
+      edges: [
+        { id: 101, source: 1, target: 10, type: "IN_ZONE" },
+        { id: 102, source: 6, target: 10, type: "IN_ZONE" },
+        { id: 103, source: 1, target: 5, type: "CARRIES" }
+      ]
+    };
+
+    const res = ActionResolver.resolve(milo, snapshot);
+    const insertToken = res.actions.find((a) => a.verb === "UNLOCK" && a.containerId === 6);
+    expect(insertToken).toBeDefined();
+    expect(insertToken.label).toContain("Insert Token");
+    expect(insertToken.label).toContain("Vending Machine");
+  });
 });

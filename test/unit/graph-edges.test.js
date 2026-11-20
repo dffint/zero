@@ -47,12 +47,17 @@ describe("Graph X-Ray Edge Geometry & Inference", () => {
     const brutus = { id: 4, label: "Animal", name: "Brutus" };
     const banana = { id: 5, label: "Item", name: "Banana" };
     const guard = { id: 6, label: "Guard", name: "Officer Karl" };
+    const safe = { id: 7, label: "Container", name: "Wall Safe" };
 
     expect(inferRelationship(zone1, zone2)).toEqual({ type: "CONNECTS_TO" });
     expect(inferRelationship(milo, zone1)).toEqual({ type: "IN_ZONE" });
     expect(inferRelationship(guard, zone1)).toEqual({ type: "IN_ZONE" });
+    expect(inferRelationship(safe, zone1)).toEqual({ type: "IN_ZONE" });
+    expect(inferRelationship(zone1, safe)).toEqual({ type: "IN_ZONE", reverse: true });
     expect(inferRelationship(banana, zone1)).toEqual({ type: "IN_ZONE" });
     expect(inferRelationship(banana, milo)).toEqual({ type: "CARRIES", reverse: true });
+    expect(inferRelationship(safe, banana)).toEqual({ type: "CARRIES" });
+    expect(inferRelationship(banana, safe)).toEqual({ type: "CARRIES", reverse: true });
     expect(inferRelationship(milo, brutus)).toEqual({ type: "ALLIED_WITH" });
 
     // Animal to Item returns micro-popover options

@@ -4,15 +4,20 @@
  * Cypher builders for graph editor mutations (Studio Palette & Inspector).
  */
 export const CypherMutations = {
-  createNode: ({ label, emoji, name, trait, unlocks, isExit }) => {
+  createNode: ({ label, emoji, name, trait, unlocks, isExit, lockType, locked, species, biome }) => {
     const props = [];
     if (name) props.push(`name: '${name.replace(/'/g, "\\'")}'`);
     if (emoji) props.push(`emoji: '${emoji}'`);
+    if (species) props.push(`species: '${species}'`);
     if (trait) props.push(`trait: '${trait}'`);
     if (unlocks) props.push(`unlocks: '${unlocks}'`);
+    if (lockType) props.push(`lockType: '${lockType}'`);
+    if (typeof locked === "boolean") props.push(`locked: ${locked}`);
     if (typeof isExit === "boolean") props.push(`isExit: ${isExit}`);
-    if (label === "Animal" && !trait) props.push(`escaped: false`);
+    if (biome) props.push(`biome: '${biome}'`);
+    if (label === "Animal") props.push(`escaped: false`);
     if (label === "Zone" && isExit === undefined) props.push(`gx: 9, gy: 5, isExit: false`);
+    if (label === "Container" && typeof locked !== "boolean") props.push(`locked: true`);
 
     return `CREATE (n:${label} {${props.join(", ")}}) RETURN n;`;
   },

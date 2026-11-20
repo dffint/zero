@@ -6,6 +6,8 @@ import level02 from "../../levels/level-02.json";
 import level03 from "../../levels/level-03.json";
 import level04 from "../../levels/level-04.json";
 import level05 from "../../levels/level-05.json";
+import level06 from "../../levels/level-06.json";
+import level07 from "../../levels/level-07.json";
 
 describe("BDD Campaign Level Solvability & State Invariants", () => {
   let client;
@@ -15,8 +17,30 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
     await client.init();
   });
 
-  it("Campaign Levels 1 through 5 seeds load and pass invariant checks", async () => {
-    const levels = [level01, level02, level03, level04, level05];
+  async function step(animalName, predicate) {
+    const snapshot = await client.fetchFullGraph();
+    const animal = snapshot.nodes.find(n => n.props?.name === animalName);
+    if (!animal) throw new Error(`Animal ${animalName} not found`);
+    const { actions } = ActionResolver.resolve(animal, snapshot);
+    const action = actions.find(predicate);
+    if (!action) {
+      throw new Error(`No matching action for ${animalName}. Available: ${JSON.stringify(actions.map(a => a.label || a.verb))}`);
+    }
+    await client.query(action.cypher);
+    return action;
+  }
+
+  async function assertAllEscaped(expectedCount) {
+    const snapshot = await client.fetchFullGraph();
+    const animals = snapshot.nodes.filter(n =>
+      Array.isArray(n.labels) ? n.labels.includes("Animal") : n.labels === "Animal"
+    );
+    expect(animals.length).toBe(expectedCount);
+    expect(animals.every(a => a.props?.escaped === true)).toBe(true);
+  }
+
+  it("Campaign Levels 1 through 7 seeds load and pass invariant checks", async () => {
+    const levels = [level01, level02, level03, level04, level05, level06, level07];
     for (const lvl of levels) {
       await client.executeBatch(lvl.cypherSeed);
       const snapshot = await client.fetchFullGraph();
@@ -38,364 +62,252 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
 
   it("Level 1: The Touch Tank Heist executes end-to-end to full squad freedom", async () => {
     await client.executeBatch(level01.cypherSeed);
-    let snapshot = await client.fetchFullGraph();
-    const findAnimal = (name) => snapshot.nodes.find((n) => n.props?.name === name);
 
-    expect(findAnimal("Milo")).toBeDefined();
-    expect(findAnimal("Inky")).toBeDefined();
+    // 1. Inky moves Touch Tank -> Main Plaza
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
+    // 2. Inky takes Keycard in Main Plaza
+    await step("Inky", a => a.verb === "TAKE" && a.itemName === "Keycard");
+    // 3. Inky unlocks Primate Enclosure
+    await step("Inky", a => a.verb === "UNLOCK" && (a.targetZoneName === "Primate Enclosure" || a.edgeProps?.gateId === "north_gate"));
+    // 4. Milo moves Primate Enclosure -> Main Plaza
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
+    // 5. Inky unlocks Service Exit
+    await step("Inky", a => a.verb === "UNLOCK" && (a.targetZoneName === "Service Exit" || a.edgeProps?.gateId === "exit_gate"));
+    // 6. Milo moves Main Plaza -> Service Exit
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 7. Milo escapes
+    await step("Milo", a => a.verb === "ESCAPE");
+    // 8. Inky moves Main Plaza -> Service Exit
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 9. Inky escapes
+    await step("Inky", a => a.verb === "ESCAPE");
 
-    // Turn 1: Inky swims Touch Tank -> Main Plaza
-    let inky = findAnimal("Inky");
-    let inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const swimToPlaza = inkyActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
-    expect(swimToPlaza).toBeDefined();
-    await client.query(swimToPlaza.cypher);
-
-    // Turn 2: Inky steals Keycard from Bob
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const stealKey = inkyActions.find((a) => a.verb === "TAKE" && a.itemName === "Keycard");
-    expect(stealKey).toBeDefined();
-    await client.query(stealKey.cypher);
-
-    // Turn 3: Inky directly unlocks north_gate
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const unlockCage = inkyActions.find((a) => a.verb === "UNLOCK");
-    expect(unlockCage).toBeDefined();
-    await client.query(unlockCage.cypher);
-
-    // Turn 4: Milo moves Primate Enclosure -> Main Plaza
-    snapshot = await client.fetchFullGraph();
-    let milo = findAnimal("Milo");
-    let miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const miloToPlaza = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
-    expect(miloToPlaza).toBeDefined();
-    await client.query(miloToPlaza.cypher);
-
-    // Turn 5: Inky directly unlocks exit_gate
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const unlockExit = inkyActions.find((a) => a.verb === "UNLOCK");
-    expect(unlockExit).toBeDefined();
-    await client.query(unlockExit.cypher);
-
-    // Turn 6 & 7: Inky and Milo traverse to Service Exit and escape
-    for (const name of ["Inky", "Milo"]) {
-      snapshot = await client.fetchFullGraph();
-      let animal = findAnimal(name);
-      let actions = ActionResolver.resolve(animal, snapshot).actions;
-
-      const moveToExit = actions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
-      expect(moveToExit).toBeDefined();
-      await client.query(moveToExit.cypher);
-
-      snapshot = await client.fetchFullGraph();
-      animal = findAnimal(name);
-      actions = ActionResolver.resolve(animal, snapshot).actions;
-
-      const escapeAct = actions.find((a) => a.verb === "ESCAPE");
-      expect(escapeAct).toBeDefined();
-      await client.query(escapeAct.cypher);
-    }
-
-    // Verify all animals escaped
-    snapshot = await client.fetchFullGraph();
-    const finalAnimals = snapshot.nodes.filter((n) =>
-      Array.isArray(n.labels) ? n.labels.includes("Animal") : n.labels === "Animal"
-    );
-    expect(finalAnimals.length).toBe(2);
-    expect(finalAnimals.every((a) => a.props?.escaped === true)).toBe(true);
+    await assertAllEscaped(2);
   });
 
-  it("Level 4: Four-Way Barter Heist executes end-to-end to full squad freedom", async () => {
-    // 1. Seed level 4 graph into in-memory Relate
+  it("Level 2: The Lockbox Infiltration executes end-to-end to full squad freedom", async () => {
+    await client.executeBatch(level02.cypherSeed);
+
+    // 1. Bandit cracks Wall Safe using lockpick trait
+    await step("Bandit", a => a.verb === "UNLOCK" && a.containerName === "Wall Safe");
+    // 2. Bandit takes Keycard in Security Office
+    await step("Bandit", a => a.verb === "TAKE" && a.itemName === "Keycard");
+    // 3. Bandit moves Security Office -> Central Hall
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Central Hall");
+    // 4. Bandit unlocks Service Exit
+    await step("Bandit", a => a.verb === "UNLOCK" && a.targetZoneName === "Service Exit");
+    // 5. Bandit moves Central Hall -> Service Exit
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 6. Bandit escapes
+    await step("Bandit", a => a.verb === "ESCAPE");
+    // 7. Milo moves Primate Enclosure -> Central Hall
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Central Hall");
+    // 8. Milo moves Central Hall -> Service Exit
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 9. Milo escapes
+    await step("Milo", a => a.verb === "ESCAPE");
+
+    await assertAllEscaped(2);
+  });
+
+  it("Level 3: Food Court Barter executes end-to-end to full squad freedom", async () => {
+    await client.executeBatch(level03.cypherSeed);
+
+    // 1. Bandit cracks Padlocked Fridge in Kitchen
+    await step("Bandit", a => a.verb === "UNLOCK" && a.containerName === "Padlocked Fridge");
+    // 2. Bandit takes Fish in Kitchen
+    await step("Bandit", a => a.verb === "TAKE" && a.itemName === "Fish");
+    // 3. Bandit moves Kitchen -> Food Court
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Food Court");
+    // 4. Bandit trades Fish to Waddles for Keycard
+    await step("Bandit", a => a.verb === "TRADE" && a.partnerName === "Waddles");
+    // 5. Bandit unlocks Service Exit
+    await step("Bandit", a => a.verb === "UNLOCK" && a.targetZoneName === "Service Exit");
+    // 6. Bandit moves Food Court -> Service Exit
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 7. Bandit escapes
+    await step("Bandit", a => a.verb === "ESCAPE");
+    // 8. Inky moves Touch Tank -> Food Court
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Food Court");
+    // 9. Inky moves Food Court -> Service Exit
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 10. Inky escapes
+    await step("Inky", a => a.verb === "ESCAPE");
+    // 11. Waddles moves Food Court -> Service Exit
+    await step("Waddles", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 12. Waddles escapes
+    await step("Waddles", a => a.verb === "ESCAPE");
+
+    await assertAllEscaped(3);
+  });
+
+  it("Level 4: The Token Vending Machine executes end-to-end to full squad freedom", async () => {
     await client.executeBatch(level04.cypherSeed);
 
-    let snapshot = await client.fetchFullGraph();
-    const findAnimal = (name) => snapshot.nodes.find((n) => n.props?.name === name);
+    // 1. Bandit cracks Wall Safe in Security Office
+    await step("Bandit", a => a.verb === "UNLOCK" && a.containerName === "Wall Safe");
+    // 2. Bandit takes Token in Security Office
+    await step("Bandit", a => a.verb === "TAKE" && a.itemName === "Token");
+    // 3. Bandit moves Security Office -> Vending Plaza
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Vending Plaza");
+    // 4. Bandit unlocks Vending Machine using Token
+    await step("Bandit", a => a.verb === "UNLOCK" && a.containerName === "Vending Machine");
+    // 5. Bandit takes Peanuts in Vending Plaza
+    await step("Bandit", a => a.verb === "TAKE" && a.itemName === "Peanuts");
+    // 6. Bandit moves Vending Plaza -> Elephant Habitat
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Elephant Habitat");
+    // 7. Bandit trades Peanuts to Ellie for Keycard
+    await step("Bandit", a => a.verb === "TRADE" && a.partnerName === "Ellie");
+    // 8. Bandit moves Elephant Habitat -> Vending Plaza
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Vending Plaza");
+    // 9. Bandit unlocks Service Exit using Keycard
+    await step("Bandit", a => a.verb === "UNLOCK" && a.targetZoneName === "Service Exit");
+    // 10. Bandit moves Vending Plaza -> Service Exit
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 11. Bandit escapes
+    await step("Bandit", a => a.verb === "ESCAPE");
+    // 12. Milo moves Vending Plaza -> Service Exit
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 13. Milo escapes
+    await step("Milo", a => a.verb === "ESCAPE");
+    // 14. Ellie moves Elephant Habitat -> Vending Plaza
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "Vending Plaza");
+    // 15. Ellie moves Vending Plaza -> Service Exit
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 16. Ellie escapes
+    await step("Ellie", a => a.verb === "ESCAPE");
 
-    // Initial check: 4 animals loaded
-    expect(findAnimal("Milo")).toBeDefined();
-    expect(findAnimal("Inky")).toBeDefined();
-    expect(findAnimal("Brutus")).toBeDefined();
-    expect(findAnimal("Zazu")).toBeDefined();
-
-    // Inky, Brutus, Zazu start blocked by desires
-    expect(ActionResolver.resolve(findAnimal("Inky"), snapshot).isBlocked).toBe(true);
-    expect(ActionResolver.resolve(findAnimal("Brutus"), snapshot).isBlocked).toBe(true);
-    expect(ActionResolver.resolve(findAnimal("Zazu"), snapshot).isBlocked).toBe(true);
-
-    // Turn 1: Milo takes Banana in Jungle Canopy
-    let milo = findAnimal("Milo");
-    let miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const takeBanana = miloActions.find((a) => a.verb === "TAKE" && a.itemName === "Banana");
-    expect(takeBanana).toBeDefined();
-    await client.query(takeBanana.cypher);
-
-    // Turn 2: Milo moves to Main Plaza
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const toPlaza = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
-    expect(toPlaza).toBeDefined();
-    await client.query(toPlaza.cypher);
-
-    // Turn 3: Milo trades Banana to Brutus for Peanuts
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const tradeBrutus = miloActions.find((a) => a.verb === "TRADE" && a.partnerName === "Brutus");
-    expect(tradeBrutus).toBeDefined();
-    await client.query(tradeBrutus.cypher);
-
-    // Brutus should now be unblocked!
-    snapshot = await client.fetchFullGraph();
-    expect(ActionResolver.resolve(findAnimal("Brutus"), snapshot).isBlocked).toBe(false);
-
-    // Turn 4: Milo moves to Desert Oasis
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const toOasis = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Desert Oasis");
-    expect(toOasis).toBeDefined();
-    await client.query(toOasis.cypher);
-
-    // Turn 5: Milo trades Peanuts to Zazu for Fresh Fish
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const tradeZazu = miloActions.find((a) => a.verb === "TRADE" && a.partnerName === "Zazu");
-    expect(tradeZazu).toBeDefined();
-    await client.query(tradeZazu.cypher);
-
-    // Zazu should now be unblocked!
-    snapshot = await client.fetchFullGraph();
-    expect(ActionResolver.resolve(findAnimal("Zazu"), snapshot).isBlocked).toBe(false);
-
-    // Turn 6: Milo moves back to Main Plaza
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const backToPlaza = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
-    expect(backToPlaza).toBeDefined();
-    await client.query(backToPlaza.cypher);
-
-    // Turn 7: Milo gives Fresh Fish to Inky
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const tradeInky = miloActions.find((a) => a.verb === "TRADE" && a.partnerName === "Inky");
-    expect(tradeInky).toBeDefined();
-    await client.query(tradeInky.cypher);
-
-    // Inky should now be unblocked!
-    snapshot = await client.fetchFullGraph();
-    expect(ActionResolver.resolve(findAnimal("Inky"), snapshot).isBlocked).toBe(false);
-
-    // Turn 8: Inky moves to Arctic Ice
-    let inky = findAnimal("Inky");
-    let inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const inkyToArctic = inkyActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Arctic Ice");
-    expect(inkyToArctic).toBeDefined();
-    await client.query(inkyToArctic.cypher);
-
-    // Turn 9: Inky takes Keycard in Arctic Ice
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const inkyTakeKey = inkyActions.find((a) => a.verb === "TAKE" && a.itemName === "Keycard");
-    expect(inkyTakeKey).toBeDefined();
-    await client.query(inkyTakeKey.cypher);
-
-    // Turn 10: Inky moves back to Main Plaza
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const inkyToPlaza = inkyActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
-    expect(inkyToPlaza).toBeDefined();
-    await client.query(inkyToPlaza.cypher);
-
-    // Turn 11: Inky directly unlocks Service Exit
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const unlockExit = inkyActions.find((a) => a.verb === "UNLOCK");
-    expect(unlockExit).toBeDefined();
-    await client.query(unlockExit.cypher);
-
-    // All animals can now move to Service Exit and escape!
-    const animalNames = ["Milo", "Inky", "Zazu", "Brutus"];
-    for (const name of animalNames) {
-      snapshot = await client.fetchFullGraph();
-      let animal = findAnimal(name);
-
-      // If in Desert Oasis (Zazu), move to Main Plaza first
-      let actions = ActionResolver.resolve(animal, snapshot).actions;
-      const moveToPlaza = actions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
-      if (moveToPlaza) {
-        await client.query(moveToPlaza.cypher);
-        snapshot = await client.fetchFullGraph();
-        animal = findAnimal(name);
-        actions = ActionResolver.resolve(animal, snapshot).actions;
-      }
-
-      // Move to Service Exit
-      const moveToExit = actions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
-      expect(moveToExit).toBeDefined();
-      await client.query(moveToExit.cypher);
-
-      // Escape!
-      snapshot = await client.fetchFullGraph();
-      animal = findAnimal(name);
-      actions = ActionResolver.resolve(animal, snapshot).actions;
-      const escapeAct = actions.find((a) => a.verb === "ESCAPE");
-      expect(escapeAct).toBeDefined();
-      await client.query(escapeAct.cypher);
-    }
-
-    // FINAL ASSERTION: Every single animal has escaped === true in Relate!
-    snapshot = await client.fetchFullGraph();
-    const finalAnimals = snapshot.nodes.filter((n) =>
-      Array.isArray(n.labels) ? n.labels.includes("Animal") : n.labels === "Animal"
-    );
-    expect(finalAnimals.length).toBe(4);
-    expect(finalAnimals.every((a) => a.props?.escaped === true)).toBe(true);
+    await assertAllEscaped(3);
   });
 
   it("Level 5: Dual Valve Syndicate executes end-to-end to full squad freedom", async () => {
-    // 1. Seed level 5 graph into in-memory Relate
     await client.executeBatch(level05.cypherSeed);
 
-    let snapshot = await client.fetchFullGraph();
-    const findAnimal = (name) => snapshot.nodes.find((n) => n.props?.name === name);
+    // 1. Milo moves Jungle Canopy -> Maintenance Plaza
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Maintenance Plaza");
+    // 2. Ellie smashes Water Reservoir valve using heavy trait
+    await step("Ellie", a => a.verb === "UNLOCK" && a.targetZoneName === "Water Reservoir");
+    // 3. Inky swims Maintenance Plaza -> Water Reservoir
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Water Reservoir");
+    // 4. Inky takes Keycard in Water Reservoir
+    await step("Inky", a => a.verb === "TAKE" && a.itemName === "Keycard");
+    // 5. Inky swims Water Reservoir -> Maintenance Plaza
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Maintenance Plaza");
+    // 6. Inky unlocks Service Exit using Keycard
+    await step("Inky", a => a.verb === "UNLOCK" && a.targetZoneName === "Service Exit");
+    // 7. Inky moves Maintenance Plaza -> Service Exit
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 8. Inky escapes
+    await step("Inky", a => a.verb === "ESCAPE");
+    // 9. Milo moves Maintenance Plaza -> Service Exit
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 10. Milo escapes
+    await step("Milo", a => a.verb === "ESCAPE");
+    // 11. Ellie moves Maintenance Plaza -> Service Exit
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+    // 12. Ellie escapes
+    await step("Ellie", a => a.verb === "ESCAPE");
 
-    // Initial check: 3 animals (Milo, Inky, Ellie)
-    expect(findAnimal("Milo")).toBeDefined();
-    expect(findAnimal("Inky")).toBeDefined();
-    expect(findAnimal("Ellie")).toBeDefined();
+    await assertAllEscaped(3);
+  });
 
-    // Turn 1: Milo picks up Peanuts in Jungle Canopy
-    let milo = findAnimal("Milo");
-    let miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const takePeanuts = miloActions.find((a) => a.verb === "TAKE" && a.itemName === "Peanuts");
-    expect(takePeanuts).toBeDefined();
-    await client.query(takePeanuts.cypher);
+  it("Level 6: The Divided Enclosures executes end-to-end to full squad freedom", async () => {
+    await client.executeBatch(level06.cypherSeed);
 
-    // Turn 2: Milo moves Jungle Canopy -> Maintenance Plaza
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const toPlaza = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Maintenance Plaza");
-    expect(toPlaza).toBeDefined();
-    await client.query(toPlaza.cypher);
+    // 1. Bandit cracks Wall Safe in Security Sump
+    await step("Bandit", a => a.verb === "UNLOCK" && a.containerName === "Wall Safe");
+    // 2. Bandit takes East Key
+    await step("Bandit", a => a.verb === "TAKE" && a.itemName === "East Key");
+    // 3. Bandit moves Security Sump -> West Hub
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "West Hub");
+    // 4. Bandit moves West Hub -> Grand Nexus
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Grand Nexus");
+    // 5. Bandit unlocks East Hub using East Key
+    await step("Bandit", a => a.verb === "UNLOCK" && a.targetZoneName === "East Hub");
+    // 6. Inky moves Submerged Basin -> West Hub
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "West Hub");
+    // 7. Inky moves West Hub -> Grand Nexus
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Grand Nexus");
+    // 8. Ellie smashes Storage Crate using heavy trait
+    await step("Ellie", a => a.verb === "UNLOCK" && a.containerName === "Storage Crate");
+    // 9. Ellie takes Exit Keycard
+    await step("Ellie", a => a.verb === "TAKE" && a.itemName === "Exit Keycard");
+    // 10. Ellie moves Machine Yard -> East Hub
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "East Hub");
+    // 11. Ellie moves East Hub -> Grand Nexus
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "Grand Nexus");
+    // 12. Ellie unlocks Perimeter Exit using Exit Keycard
+    await step("Ellie", a => a.verb === "UNLOCK" && a.targetZoneName === "Perimeter Exit");
+    // 13. Bandit moves Grand Nexus -> Perimeter Exit
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Perimeter Exit");
+    // 14. Bandit escapes
+    await step("Bandit", a => a.verb === "ESCAPE");
+    // 15. Inky moves Grand Nexus -> Perimeter Exit
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Perimeter Exit");
+    // 16. Inky escapes
+    await step("Inky", a => a.verb === "ESCAPE");
+    // 17. Ellie moves Grand Nexus -> Perimeter Exit
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "Perimeter Exit");
+    // 18. Ellie escapes
+    await step("Ellie", a => a.verb === "ESCAPE");
+    // 19. Milo moves Canopy Treetops -> East Hub
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "East Hub");
+    // 20. Milo moves East Hub -> Grand Nexus
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Grand Nexus");
+    // 21. Milo moves Grand Nexus -> Perimeter Exit
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Perimeter Exit");
+    // 22. Milo escapes
+    await step("Milo", a => a.verb === "ESCAPE");
 
-    // Turn 3: Milo moves Maintenance Plaza -> Security Office
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const toOffice = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Security Office");
-    expect(toOffice).toBeDefined();
-    await client.query(toOffice.cypher);
+    await assertAllEscaped(4);
+  });
 
-    // Turn 4: Milo steals Fish from Guard Robbie in Security Office
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const stealFish = miloActions.find((a) => a.verb === "TAKE" && a.itemName === "Fish");
-    expect(stealFish).toBeDefined();
-    await client.query(stealFish.cypher);
+  it("Level 7: The Grand Zoo Breakout executes end-to-end to full squad freedom", async () => {
+    await client.executeBatch(level07.cypherSeed);
 
-    // Turn 5: Milo moves Security Office -> Maintenance Plaza
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const backToPlaza = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Maintenance Plaza");
-    expect(backToPlaza).toBeDefined();
-    await client.query(backToPlaza.cypher);
+    // 1. Inky moves Flooded Tunnel -> Central Plaza
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Central Plaza");
+    // 2. Inky moves Central Plaza -> Gatehouse
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Gatehouse");
+    // 3. Milo moves Primate Aviary -> Surveillance Booth
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Surveillance Booth");
+    // 4. Milo moves Surveillance Booth -> Central Plaza
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Central Plaza");
+    // 5. Milo moves Central Plaza -> Gatehouse
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Gatehouse");
+    // 6. Ellie smashes Heavy Vault lock using heavy trait
+    await step("Ellie", a => a.verb === "UNLOCK" && a.targetZoneName === "Heavy Vault");
+    // 7. Bandit moves Central Plaza -> Heavy Vault
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Heavy Vault");
+    // 8. Bandit cracks High-Security Safe using lockpick trait
+    await step("Bandit", a => a.verb === "UNLOCK" && a.containerName === "High-Security Safe");
+    // 9. Bandit takes Master Keycard
+    await step("Bandit", a => a.verb === "TAKE" && a.itemName === "Master Keycard");
+    // 10. Bandit moves Heavy Vault -> Central Plaza
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Central Plaza");
+    // 11. Bandit moves Central Plaza -> Gatehouse
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Gatehouse");
+    // 12. Bandit unlocks Main Gate using Master Keycard
+    await step("Bandit", a => a.verb === "UNLOCK" && a.targetZoneName === "Main Gate");
+    // 13. Inky moves Gatehouse -> Main Gate
+    await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Main Gate");
+    // 14. Inky escapes
+    await step("Inky", a => a.verb === "ESCAPE");
+    // 15. Milo moves Gatehouse -> Main Gate
+    await step("Milo", a => a.verb === "TRAVERSE" && a.targetZoneName === "Main Gate");
+    // 16. Milo escapes
+    await step("Milo", a => a.verb === "ESCAPE");
+    // 17. Bandit moves Gatehouse -> Main Gate
+    await step("Bandit", a => a.verb === "TRAVERSE" && a.targetZoneName === "Main Gate");
+    // 18. Bandit escapes
+    await step("Bandit", a => a.verb === "ESCAPE");
+    // 19. Ellie moves Central Plaza -> Gatehouse
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "Gatehouse");
+    // 20. Ellie moves Gatehouse -> Main Gate
+    await step("Ellie", a => a.verb === "TRAVERSE" && a.targetZoneName === "Main Gate");
+    // 21. Ellie escapes
+    await step("Ellie", a => a.verb === "ESCAPE");
 
-    // Turn 6: Milo gives Fish to Inky
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const tradeInky = miloActions.find((a) => a.verb === "TRADE" && a.partnerName === "Inky");
-    expect(tradeInky).toBeDefined();
-    await client.query(tradeInky.cypher);
-
-    // Turn 7: Milo trades Peanuts to Ellie for Wrench
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const tradeEllie = miloActions.find((a) => a.verb === "TRADE" && a.partnerName === "Ellie");
-    expect(tradeEllie).toBeDefined();
-    await client.query(tradeEllie.cypher);
-
-    // Turn 8: Milo directly unlocks Water Reservoir using Wrench
-    snapshot = await client.fetchFullGraph();
-    milo = findAnimal("Milo");
-    miloActions = ActionResolver.resolve(milo, snapshot).actions;
-    const unlockValve = miloActions.find((a) => a.verb === "UNLOCK");
-    expect(unlockValve).toBeDefined();
-    await client.query(unlockValve.cypher);
-
-    // Turn 9: Inky moves Maintenance Plaza -> Water Reservoir
-    snapshot = await client.fetchFullGraph();
-    let inky = findAnimal("Inky");
-    let inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const inkyToReservoir = inkyActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Water Reservoir");
-    expect(inkyToReservoir).toBeDefined();
-    await client.query(inkyToReservoir.cypher);
-
-    // Turn 10: Inky picks up Keycard in Water Reservoir
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const inkyTakeKey = inkyActions.find((a) => a.verb === "TAKE" && a.itemName === "Keycard");
-    expect(inkyTakeKey).toBeDefined();
-    await client.query(inkyTakeKey.cypher);
-
-    // Turn 11: Inky moves Water Reservoir -> Maintenance Plaza
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const inkyBackToPlaza = inkyActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Maintenance Plaza");
-    expect(inkyBackToPlaza).toBeDefined();
-    await client.query(inkyBackToPlaza.cypher);
-
-    // Turn 12: Inky directly unlocks Service Exit using Keycard
-    snapshot = await client.fetchFullGraph();
-    inky = findAnimal("Inky");
-    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
-    const unlockExit = inkyActions.find((a) => a.verb === "UNLOCK");
-    expect(unlockExit).toBeDefined();
-    await client.query(unlockExit.cypher);
-
-    // Turns 13-18: Milo, Inky, Ellie move to Service Exit and escape!
-    for (const name of ["Milo", "Inky", "Ellie"]) {
-      snapshot = await client.fetchFullGraph();
-      let animal = findAnimal(name);
-      let actions = ActionResolver.resolve(animal, snapshot).actions;
-
-      const moveToExit = actions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
-      expect(moveToExit).toBeDefined();
-      await client.query(moveToExit.cypher);
-
-      snapshot = await client.fetchFullGraph();
-      animal = findAnimal(name);
-      actions = ActionResolver.resolve(animal, snapshot).actions;
-
-      const escapeAct = actions.find((a) => a.verb === "ESCAPE");
-      expect(escapeAct).toBeDefined();
-      await client.query(escapeAct.cypher);
-    }
-
-    // FINAL ASSERTION: All 3 animals have escaped === true in Relate!
-    snapshot = await client.fetchFullGraph();
-    const finalAnimals = snapshot.nodes.filter((n) =>
-      Array.isArray(n.labels) ? n.labels.includes("Animal") : n.labels === "Animal"
-    );
-    expect(finalAnimals.length).toBe(3);
-    expect(finalAnimals.every((a) => a.props?.escaped === true)).toBe(true);
+    await assertAllEscaped(4);
   });
 });

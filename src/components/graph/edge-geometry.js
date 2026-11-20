@@ -106,17 +106,22 @@ export function inferRelationship(sNode, tNode) {
   }
 
   // Any Entity -> Zone
-  if ((sLabel === "Animal" || sLabel === "Guard" || sLabel === "Item") && tLabel === "Zone") {
+  if ((sLabel === "Animal" || sLabel === "Guard" || sLabel === "Container" || sLabel === "Item") && tLabel === "Zone") {
     return { type: "IN_ZONE" };
   }
 
   // Zone -> Entity (invert to Entity -> Zone)
-  if (sLabel === "Zone" && (tLabel === "Animal" || tLabel === "Guard" || tLabel === "Item")) {
+  if (sLabel === "Zone" && (tLabel === "Animal" || tLabel === "Guard" || tLabel === "Container" || tLabel === "Item")) {
     return { type: "IN_ZONE", reverse: true };
   }
 
-  // Item -> Animal / Guard (Carrier carries Item)
-  if (sLabel === "Item" && (tLabel === "Animal" || tLabel === "Guard")) {
+  // Container -> Item (Container carries Item)
+  if (sLabel === "Container" && tLabel === "Item") {
+    return { type: "CARRIES" };
+  }
+
+  // Item -> Animal / Guard / Container (Carrier carries Item)
+  if (sLabel === "Item" && (tLabel === "Animal" || tLabel === "Guard" || tLabel === "Container")) {
     return { type: "CARRIES", reverse: true };
   }
 

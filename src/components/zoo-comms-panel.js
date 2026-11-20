@@ -3,7 +3,9 @@ import { ActionResolver } from "../core/action-resolver.js";
 const CANNED_QUOTES = {
   Monkey: { ready: "I'm agile enough for any air vent. Where to next?", blocked: want=>`No climbing on an empty stomach! Bring me ${want} first.` },
   Octopus: { ready: "Eight arms ready. Point me at a pipe or a keycard!", blocked: want=>`Blub... I'm not budging until someone brings me ${want}.` },
-  Elephant: { ready: "Heavyweight reporting in. Need something traded or moved?", blocked: want=>`I could really go for ${want} right now...` },
+  Elephant: { ready: "Heavyweight reporting in. Need something smashed or moved?", blocked: want=>`I could really go for ${want} right now...` },
+  Raccoon: { ready: "No lock or safe can keep me out. What's the target?", blocked: want=>`Can't concentrate on safecracking without ${want}.` },
+  Penguin: { ready: "Waddling into position! Ready for the exchange.", blocked: want=>`I won't trade my pass without delicious ${want}!` },
   Guard: { patrol: "All quiet on my watch. Nothing gets past security!" },
   Default: { ready: "Standing by for orders.", blocked: want=>`I need ${want} before I can help!` }
 };
@@ -11,8 +13,12 @@ const CANNED_QUOTES = {
 const ITEM_INTEL = {
   Peanuts: { calories: "567 kcal", weight: "0.2 kg", note: "Roasted and salted. Irresistible to pachyderms." },
   "Fresh Fish": { calories: "206 kcal", weight: "0.8 kg", note: "Freshly caught. A favorite snack for clever cephalopods." },
+  Fish: { calories: "206 kcal", weight: "0.8 kg", note: "Chilled fish. Irresistible to aquatic species and hungry penguins." },
   Banana: { calories: "105 kcal", weight: "0.15 kg", note: "High-potassium fuel for agile vent climbers." },
+  Token: { calories: "0 kcal", weight: "0.01 kg", note: "Brass arcade/vending token. Fits standard coin slots." },
   Keycard: { calories: "0 kcal", weight: "0.02 kg", note: "RFID Level-2 pass. Swipes open magnetic security gates." },
+  "Master Keycard": { calories: "0 kcal", weight: "0.02 kg", note: "Highest clearance master card. Unlocks perimeter exits." },
+  "East Key": { calories: "0 kcal", weight: "0.05 kg", note: "Heavy brass key engraved with an 'E' symbol." },
   Wrench: { calories: "0 kcal", weight: "1.4 kg", note: "Heavy steel tool built for manual pipe valves." },
   Default: { calories: "—", weight: "0.5 kg", note: "Useful item found on the zoo grounds." }
 };
@@ -45,9 +51,9 @@ export class ZooCommsPanel extends HTMLElement {
         button.verb-unlock{background:#d97706;border-color:#fbbf24}
         button.verb-escape{background:#16a34a;border-color:#4ade80}
       </style>
-      <div class="header"><div class="avatar" id="avatar">📻</div><div class="header-info"><div class="char-name" id="charName">Heist Comms</div><div class="char-sub" id="charSub">Tap any animal, item, or guard on the map</div></div></div>
+      <div class="header"><div class="avatar" id="avatar">📻</div><div class="header-info"><div class="char-name" id="charName">Heist Comms</div><div class="char-sub" id="charSub">Tap any animal, item, or container on the map</div></div></div>
       <div class="inv-section" id="invSection" style="display:none"></div>
-      <div class="chat-stream" id="chatStream"><div class="bubble">👋 Welcome to the breakout! Click any animal (🐒, 🐙, 🐘), item (🥜, 🐟), or guard (👮) on the map to inspect them.</div></div>
+      <div class="chat-stream" id="chatStream"><div class="bubble">👋 Welcome to the breakout! Click any animal (🐒, 🐙, 🐘, 🦝), item (🥜, 🐟, 🪙), or container (🗄️, 🧊, 🎰) on the map to inspect them.</div></div>
     `;
     this.avatarEl = this.shadowRoot.querySelector("#avatar");
     this.nameEl = this.shadowRoot.querySelector("#charName");
@@ -67,10 +73,10 @@ export class ZooCommsPanel extends HTMLElement {
   reset(levelTitle = "Heist Comms") {
     this.avatarEl.textContent = "📻";
     this.nameEl.textContent = levelTitle;
-    this.subEl.textContent = "Tap any animal, item, or guard on the map";
+    this.subEl.textContent = "Tap any animal, item, or container on the map";
     this.invEl.style.display = "none";
     this.invEl.innerHTML = "";
-    this.streamEl.innerHTML = `<div class="bubble">👋 Channel ready! Click any animal, item, or guard on the map to inspect them or plan your next move.</div>`;
+    this.streamEl.innerHTML = `<div class="bubble">👋 Channel ready! Click any animal, item, or container on the map to inspect them or plan your next move.</div>`;
   }
 
   setSelection(selectedNode, { nodes = [], edges = [] }) {
@@ -103,6 +109,29 @@ export class ZooCommsPanel extends HTMLElement {
         this.appendDialogue(`💡 Hint: ${names} is craving this item!`, true);
       } else if (props.unlocks) {
         this.appendDialogue(`🔓 Security Clearance: Opens '${props.unlocks}' locks.`);
+      }
+      return;
+    }
+
+    if (selectedNode.label === "Container") {
+      this.invEl.style.display = carriedItems.length > 0 ? "flex" : "none";
+      this.invEl.innerHTML = `<span class="inv-label">Holds:</span>` + carriedItems.map(i => `<span class="inv-chip">${i.props?.emoji || "🔑"} ${i.props?.name}</span>`).join("");
+      this.streamEl.innerHTML = "";
+      const lockType = props.lockType || "padlock";
+      const locked = props.locked !== false;
+      this.appendDialogue(`🗄️ Container Scan: ${emoji} ${name}\n• Status: ${locked ? "🔒 Locked" : "🔓 Open"}\n• Mechanism: '${lockType}'`);
+      if (locked) {
+        if (lockType === "safe_dial") {
+          this.appendDialogue("💡 Safecracking dial: Bandit can pick this with his lockpick trait, or locate a dial combination.", true);
+        } else if (lockType === "coin_slot") {
+          this.appendDialogue("💡 Coin slot mechanism: Requires inserting a 🪙 Token.", true);
+        } else if (lockType === "padlock" || lockType === "cage_lock") {
+          this.appendDialogue("💡 Standard lock: Bandit can pick it, or unlock it with a matching key.", true);
+        } else if (lockType === "heavy_grate" || lockType === "pipe_valve") {
+          this.appendDialogue("💡 Heavy reinforced lock: Ellie can force it open with her heavy trait.", true);
+        }
+      } else {
+        this.appendDialogue("✅ Container is unlocked! Any items inside have dropped into the room.");
       }
       return;
     }

@@ -9,10 +9,16 @@ const createMockEl = () => {
     querySelectorAll: () => [],
     getContext: () => dummyCtx,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 880, height: 600 }),
-    style: {}
+    style: { setProperty: () => {} },
+    classList: { add: () => {}, remove: () => {} },
+    appendChild: () => {}
   };
   return el;
 };
+
+if (!globalThis.document) {
+  globalThis.document = { createElement: () => createMockEl() };
+}
 
 if (!globalThis.HTMLElement) {
   globalThis.HTMLElement = class {
@@ -127,5 +133,27 @@ describe("InspectorTab Unit Tests", () => {
       if (p.lockType) expect(cypher).toContain(`lockType: '${p.lockType}'`);
       if (p.trait) expect(cypher).toContain(`trait: '${p.trait}'`);
     }
+  });
+
+  it("verifies PaletteTab defines 4 tabs and creates Container nodes in CypherMutations", async () => {
+    const { PaletteTab } = await import("../../src/components/studio/palette-tab.js");
+    const { CypherMutations } = await import("../../src/cypher/mutations.js");
+
+    const palette = new PaletteTab();
+    const tabsHost = palette.shadowRoot.querySelector("#paletteTabs");
+    expect(tabsHost).toBeDefined();
+
+    const cypher = CypherMutations.createNode({
+      label: "Container",
+      name: "Wall Safe",
+      emoji: "🗄️",
+      lockType: "safe_dial",
+      locked: true
+    });
+    expect(cypher).toContain("CREATE (n:Container");
+    expect(cypher).toContain("name: 'Wall Safe'");
+    expect(cypher).toContain("emoji: '🗄️'");
+    expect(cypher).toContain("lockType: 'safe_dial'");
+    expect(cypher).toContain("locked: true");
   });
 });

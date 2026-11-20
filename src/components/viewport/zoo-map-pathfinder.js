@@ -41,11 +41,74 @@ export function buildOrthogonalTilePath(zA, zB, trait = null, rows = 15, cols = 
     return tiles;
   }
 
+  // Check if zones overlap horizontally (e.g. vertically stacked chambers)
+  const colOverlapStart = Math.max(zA.c0, zB.c0);
+  const colOverlapEnd = Math.min(zA.c0 + zA.w - 1, zB.c0 + zB.w - 1);
+  if (colOverlapStart <= colOverlapEnd) {
+    const sharedCol = Math.floor((colOverlapStart + colOverlapEnd) / 2);
+    if (zA.cy < zB.cy) {
+      const start = [sharedCol, zA.r0 + zA.h - 1];
+      const endRow = zB.r0;
+      const tiles = [start];
+      let r = start[1];
+      while (r < endRow) {
+        r++;
+        tiles.push([sharedCol, r]);
+      }
+      return tiles;
+    } else if (zA.cy > zB.cy) {
+      const start = [sharedCol, zA.r0];
+      const endRow = zB.r0 + zB.h - 1;
+      const tiles = [start];
+      let r = start[1];
+      while (r > endRow) {
+        r--;
+        tiles.push([sharedCol, r]);
+      }
+      return tiles;
+    }
+  }
+
+  // Check if zones overlap vertically (e.g. horizontally aligned chambers)
+  const rowOverlapStart = Math.max(zA.r0, zB.r0);
+  const rowOverlapEnd = Math.min(zA.r0 + zA.h - 1, zB.r0 + zB.h - 1);
+  if (rowOverlapStart <= rowOverlapEnd) {
+    const sharedRow = Math.floor((rowOverlapStart + rowOverlapEnd) / 2);
+    if (zA.cx < zB.cx) {
+      const start = [zA.c0 + zA.w - 1, sharedRow];
+      const endCol = zB.c0;
+      const tiles = [start];
+      let c = start[0];
+      while (c < endCol) {
+        c++;
+        tiles.push([c, sharedRow]);
+      }
+      return tiles;
+    } else if (zA.cx > zB.cx) {
+      const start = [zA.c0, sharedRow];
+      const endCol = zB.c0 + zB.w - 1;
+      const tiles = [start];
+      let c = start[0];
+      while (c > endCol) {
+        c--;
+        tiles.push([c, sharedRow]);
+      }
+      return tiles;
+    }
+  }
+
+  // Diagonal / non-overlapping: route via midCol
   const goRight = zA.cx <= zB.cx;
   const start = [goRight ? zA.c0 + zA.w - 1 : zA.c0, zA.cy];
   const [endCol, endRow] = [goRight ? zB.c0 : zB.c0 + zB.w - 1, zB.cy];
   const leftZone = zA.cx <= zB.cx ? zA : zB;
-  const midCol = Math.min(cols - 2, Math.max(1, (leftZone.c0 + leftZone.w - 1) + 2));
+  const rightZone = zA.cx <= zB.cx ? zB : zA;
+  const leftEdge = leftZone.c0 + leftZone.w - 1;
+  const rightEdge = rightZone.c0;
+  const midCol = (leftEdge < rightEdge)
+    ? Math.floor((leftEdge + rightEdge) / 2)
+    : Math.min(cols - 2, Math.max(1, leftEdge + 2));
+
   const tiles = [start];
   let [c, r] = start;
   while (c !== midCol) {

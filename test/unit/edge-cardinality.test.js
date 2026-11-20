@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from "bun:test";
 import init, { RelateDb } from "@relate/relate-wasm";
 import { CypherMutations } from "../../src/cypher/mutations.js";
 import { CypherQueries } from "../../src/cypher/queries.js";
+import { CypherActions } from "../../src/cypher/actions.js";
 
 describe("CypherMutations Cardinality Invariants & Transfer Semantics", () => {
   let db;
@@ -155,5 +156,38 @@ describe("CypherMutations Cardinality Invariants & Transfer Semantics", () => {
     expect(edgesRes2.rows.length).toBe(1);
     expect(edgesRes2.rows[0].from).toBe("Zone 1");
     expect(edgesRes2.rows[0].to).toBe("Zone 2");
+  });
+
+  it("executes container unlock transfer (Safe -> Zone 1) and clears CARRIES in RelateDb", () => {
+    db.execute(CypherQueries.clearAll);
+    const setup = `
+      CREATE
+        (safe:Container {name: 'Wall Safe', locked: true, lockType: 'safe_dial'}),
+        (key:Item {name: 'Keycard'}),
+        (z1:Zone {name: 'Security Office'}),
+        (safe)-[:IN_ZONE]->(z1),
+        (safe)-[:CARRIES]->(key);
+    `;
+    db.execute(setup);
+
+    const nodesRes = JSON.parse(db.execute("MATCH (n) RETURN id(n) AS id, n.name AS name;"));
+    const safeId = nodesRes.rows.find((r) => r.name === "Wall Safe").id;
+    const z1Id = nodesRes.rows.find((r) => r.name === "Security Office").id;
+
+    const unlockQuery = CypherActions.unlockContainer({ containerId: safeId, zoneId: z1Id });
+    const r = JSON.parse(db.execute(unlockQuery));
+    expect(r.error).toBeNull();
+
+    // Verify: Safe is unlocked, no longer carries Keycard, Keycard is IN_ZONE z1
+    const safeState = JSON.parse(db.execute(`MATCH (s:Container) WHERE id(s) = ${safeId} RETURN s.locked AS locked;`));
+    expect(safeState.rows[0].locked).toBe(false);
+
+    const carryRes = JSON.parse(db.execute("MATCH (s:Container)-[:CARRIES]->(i) RETURN i.name AS item;"));
+    expect(carryRes.rows.length).toBe(0);
+
+    const floorRes = JSON.parse(db.execute("MATCH (i:Item)-[:IN_ZONE]->(z:Zone) RETURN i.name AS item, z.name AS zone;"));
+    expect(floorRes.rows.length).toBe(1);
+    expect(floorRes.rows[0].item).toBe("Keycard");
+    expect(floorRes.rows[0].zone).toBe("Security Office");
   });
 });

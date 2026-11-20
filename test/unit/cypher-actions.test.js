@@ -34,6 +34,14 @@ describe("CypherActions Template Builder", () => {
     expect(query).toContain("SET c.locked=false, z2.locked=false, a.atGate=88;");
   });
 
+  it("generates correct unlockContainer statement and validates parameters", () => {
+    expect(() => CypherActions.unlockContainer({})).toThrow();
+    const query = CypherActions.unlockContainer({ containerId: 10, zoneId: 20 });
+    expect(query).toContain("MATCH (c:Container)-[r:CARRIES]->(i:Item),(z:Zone)");
+    expect(query).toContain("WHERE id(c)=10 AND id(z)=20");
+    expect(query).toContain("DELETE r CREATE (i)-[:IN_ZONE]->(z) SET c.locked=false;");
+  });
+
   it("generates correct take item statement", () => {
     const query = CypherActions.take({ animalId: 1, itemId: 7 });
     expect(query).toContain("MATCH (a:Animal),(i:Item)-[r:IN_ZONE]->(z)");

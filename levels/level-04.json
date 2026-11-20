@@ -1,8 +1,8 @@
 {
   "id": 4,
-  "title": "Level 4: Four-Way Barter Heist",
-  "subtitle": "Level 4 \u00b7 Verified Par 20 moves",
-  "parMoves": 20,
+  "title": "Level 4: The Token Vending Machine",
+  "subtitle": "Level 4 \u00b7 Verified Par 16 moves",
+  "parMoves": 16,
   "unlockedVerbs": [
     "TRAVERSE",
     "TAKE",
@@ -17,11 +17,11 @@
         "Animal"
       ],
       "props": {
-        "name": "Milo",
-        "species": "Monkey",
-        "emoji": "\ud83d\udc12",
-        "trait": "climber",
-        "escaped": false
+        "emoji": "\ud83e\udd9d",
+        "escaped": false,
+        "name": "Bandit",
+        "species": "Raccoon",
+        "trait": "lockpick"
       }
     },
     {
@@ -30,11 +30,11 @@
         "Animal"
       ],
       "props": {
-        "name": "Inky",
-        "species": "Octopus",
-        "emoji": "\ud83d\udc19",
-        "trait": "aquatic",
-        "escaped": false
+        "emoji": "\ud83d\udc12",
+        "escaped": false,
+        "name": "Milo",
+        "species": "Monkey",
+        "trait": "climber"
       }
     },
     {
@@ -43,35 +43,23 @@
         "Animal"
       ],
       "props": {
-        "name": "Zazu",
-        "species": "Parrot",
-        "emoji": "\ud83e\udd9c",
-        "trait": "flyer",
-        "escaped": false
-      }
-    },
-    {
-      "id": 104,
-      "labels": [
-        "Animal"
-      ],
-      "props": {
-        "name": "Brutus",
-        "species": "Bear",
-        "emoji": "\ud83d\udc3b",
-        "trait": "heavy",
-        "escaped": false
+        "emoji": "\ud83d\udc18",
+        "escaped": false,
+        "name": "Ellie",
+        "species": "Elephant",
+        "trait": "heavy"
       }
     },
     {
       "id": 201,
       "labels": [
-        "Item"
+        "Container"
       ],
       "props": {
-        "name": "Keycard",
-        "emoji": "\ud83e\udeaa",
-        "unlocks": "security_gate"
+        "emoji": "\ud83d\uddc4\ufe0f",
+        "lockType": "safe_dial",
+        "locked": true,
+        "name": "Wall Safe"
       }
     },
     {
@@ -80,18 +68,21 @@
         "Item"
       ],
       "props": {
-        "name": "Peanuts",
-        "emoji": "\ud83e\udd5c"
+        "emoji": "\ud83e\ude99",
+        "name": "Token",
+        "unlocks": "coin_slot"
       }
     },
     {
       "id": 203,
       "labels": [
-        "Item"
+        "Container"
       ],
       "props": {
-        "name": "Fish",
-        "emoji": "\ud83d\udc1f"
+        "emoji": "\ud83c\udfb0",
+        "lockType": "coin_slot",
+        "locked": true,
+        "name": "Vending Machine"
       }
     },
     {
@@ -100,8 +91,20 @@
         "Item"
       ],
       "props": {
-        "name": "Banana",
-        "emoji": "\ud83c\udf4c"
+        "emoji": "\ud83e\udd5c",
+        "name": "Peanuts",
+        "unlocks": "none"
+      }
+    },
+    {
+      "id": 205,
+      "labels": [
+        "Item"
+      ],
+      "props": {
+        "emoji": "\ud83e\udeaa",
+        "name": "Keycard",
+        "unlocks": "exit_gate"
       }
     },
     {
@@ -110,9 +113,11 @@
         "Zone"
       ],
       "props": {
-        "name": "Arctic Ice",
-        "emoji": "\u2744\ufe0f",
-        "isExit": false
+        "emoji": "\ud83c\udfe2",
+        "gx": 2,
+        "gy": 3,
+        "isExit": false,
+        "name": "Security Office"
       }
     },
     {
@@ -121,9 +126,11 @@
         "Zone"
       ],
       "props": {
-        "name": "Jungle Canopy",
-        "emoji": "\ud83c\udf3f",
-        "isExit": false
+        "emoji": "\u26f2",
+        "gx": 7,
+        "gy": 5,
+        "isExit": false,
+        "name": "Vending Plaza"
       }
     },
     {
@@ -132,9 +139,11 @@
         "Zone"
       ],
       "props": {
-        "name": "Desert Oasis",
-        "emoji": "\ud83c\udfdc\ufe0f",
-        "isExit": false
+        "emoji": "\ud83c\udf3e",
+        "gx": 2,
+        "gy": 7,
+        "isExit": false,
+        "name": "Elephant Habitat"
       }
     },
     {
@@ -143,20 +152,11 @@
         "Zone"
       ],
       "props": {
-        "name": "Main Plaza",
-        "emoji": "\u26f2",
-        "isExit": false
-      }
-    },
-    {
-      "id": 305,
-      "labels": [
-        "Zone"
-      ],
-      "props": {
-        "name": "Service Exit",
         "emoji": "\ud83d\udeaa",
-        "isExit": true
+        "gx": 12,
+        "gy": 5,
+        "isExit": true,
+        "name": "Service Exit"
       }
     }
   ],
@@ -164,177 +164,117 @@
     {
       "id": 401,
       "source": 101,
-      "target": 302,
-      "type": "IN_ZONE",
-      "props": {}
+      "target": 301,
+      "type": "IN_ZONE"
     },
     {
       "id": 402,
       "source": 102,
-      "target": 304,
-      "type": "IN_ZONE",
-      "props": {}
+      "target": 302,
+      "type": "IN_ZONE"
     },
     {
       "id": 403,
       "source": 103,
       "target": 303,
-      "type": "IN_ZONE",
-      "props": {}
+      "type": "IN_ZONE"
     },
     {
       "id": 404,
-      "source": 104,
-      "target": 304,
-      "type": "IN_ZONE",
-      "props": {}
+      "source": 201,
+      "target": 301,
+      "type": "IN_ZONE"
     },
     {
       "id": 405,
-      "source": 204,
-      "target": 302,
-      "type": "IN_ZONE",
-      "props": {}
+      "source": 201,
+      "target": 202,
+      "type": "CARRIES"
     },
     {
       "id": 406,
-      "source": 201,
-      "target": 301,
-      "type": "IN_ZONE",
-      "props": {}
+      "source": 203,
+      "target": 302,
+      "type": "IN_ZONE"
     },
     {
       "id": 407,
-      "source": 104,
-      "target": 202,
-      "type": "CARRIES",
-      "props": {}
+      "source": 203,
+      "target": 204,
+      "type": "CARRIES"
     },
     {
       "id": 408,
       "source": 103,
-      "target": 203,
-      "type": "CARRIES",
-      "props": {}
+      "target": 205,
+      "type": "CARRIES"
     },
     {
       "id": 409,
-      "source": 104,
+      "source": 103,
       "target": 204,
-      "type": "WANTS",
-      "props": {}
+      "type": "WANTS"
     },
     {
       "id": 410,
-      "source": 103,
-      "target": 202,
-      "type": "WANTS",
-      "props": {}
+      "props": {
+        "icon": "\u27a1\ufe0f",
+        "locked": false
+      },
+      "source": 301,
+      "target": 302,
+      "type": "CONNECTS_TO"
     },
     {
       "id": 411,
-      "source": 102,
-      "target": 203,
-      "type": "WANTS",
-      "props": {}
+      "props": {
+        "icon": "\u27a1\ufe0f",
+        "locked": false
+      },
+      "source": 302,
+      "target": 303,
+      "type": "CONNECTS_TO"
     },
     {
       "id": 412,
-      "source": 302,
-      "target": 304,
-      "type": "CONNECTS_TO",
       "props": {
-        "icon": "\ud83e\ude9c",
-        "trait": "climber",
+        "icon": "\u27a1\ufe0f",
         "locked": false
-      }
+      },
+      "source": 303,
+      "target": 302,
+      "type": "CONNECTS_TO"
     },
     {
       "id": 413,
-      "source": 304,
-      "target": 302,
-      "type": "CONNECTS_TO",
       "props": {
-        "icon": "\ud83e\ude9c",
-        "trait": "climber",
-        "locked": false
-      }
-    },
-    {
-      "id": 414,
-      "source": 303,
-      "target": 304,
-      "type": "CONNECTS_TO",
-      "props": {
-        "icon": "\u27a1\ufe0f",
-        "locked": false
-      }
-    },
-    {
-      "id": 415,
-      "source": 304,
-      "target": 303,
-      "type": "CONNECTS_TO",
-      "props": {
-        "icon": "\u27a1\ufe0f",
-        "locked": false
-      }
-    },
-    {
-      "id": 416,
-      "source": 301,
-      "target": 304,
-      "type": "CONNECTS_TO",
-      "props": {
-        "icon": "\ud83d\udd73\ufe0f",
-        "trait": "aquatic",
-        "locked": false
-      }
-    },
-    {
-      "id": 417,
-      "source": 304,
-      "target": 301,
-      "type": "CONNECTS_TO",
-      "props": {
-        "icon": "\ud83d\udd73\ufe0f",
-        "trait": "aquatic",
-        "locked": false
-      }
-    },
-    {
-      "id": 418,
-      "source": 304,
-      "target": 305,
-      "type": "CONNECTS_TO",
-      "props": {
+        "gateId": "exit_gate",
         "icon": "\ud83d\udeaa",
-        "lockType": "security_gate",
+        "lockType": "exit_gate",
         "locked": true
-      }
+      },
+      "source": 302,
+      "target": 304,
+      "type": "CONNECTS_TO"
     }
   ],
-  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {name: 'Milo', species: 'Monkey', emoji: '\ud83d\udc12', trait: 'climber', escaped: false}),\n  (n1:Animal {name: 'Inky', species: 'Octopus', emoji: '\ud83d\udc19', trait: 'aquatic', escaped: false}),\n  (n2:Animal {name: 'Zazu', species: 'Parrot', emoji: '\ud83e\udd9c', trait: 'flyer', escaped: false}),\n  (n3:Animal {name: 'Brutus', species: 'Bear', emoji: '\ud83d\udc3b', trait: 'heavy', escaped: false}),\n  (n4:Item {name: 'Keycard', emoji: '\ud83e\udeaa', unlocks: 'security_gate'}),\n  (n5:Item {name: 'Peanuts', emoji: '\ud83e\udd5c'}),\n  (n6:Item {name: 'Fish', emoji: '\ud83d\udc1f'}),\n  (n7:Item {name: 'Banana', emoji: '\ud83c\udf4c'}),\n  (n8:Zone {name: 'Arctic Ice', emoji: '\u2744\ufe0f', isExit: false}),\n  (n9:Zone {name: 'Jungle Canopy', emoji: '\ud83c\udf3f', isExit: false}),\n  (n10:Zone {name: 'Desert Oasis', emoji: '\ud83c\udfdc\ufe0f', isExit: false}),\n  (n11:Zone {name: 'Main Plaza', emoji: '\u26f2', isExit: false}),\n  (n12:Zone {name: 'Service Exit', emoji: '\ud83d\udeaa', isExit: true}),\n  (n0)-[:IN_ZONE]->(n9),\n  (n1)-[:IN_ZONE]->(n11),\n  (n2)-[:IN_ZONE]->(n10),\n  (n3)-[:IN_ZONE]->(n11),\n  (n7)-[:IN_ZONE]->(n9),\n  (n4)-[:IN_ZONE]->(n8),\n  (n3)-[:CARRIES]->(n5),\n  (n2)-[:CARRIES]->(n6),\n  (n3)-[:WANTS]->(n7),\n  (n2)-[:WANTS]->(n5),\n  (n1)-[:WANTS]->(n6),\n  (n9)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {icon: '\ud83e\ude9c', trait: 'climber', locked: false}]->(n9),\n  (n10)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n10),\n  (n8)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', trait: 'aquatic', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', trait: 'aquatic', locked: false}]->(n8),\n  (n11)-[:CONNECTS_TO {icon: '\ud83d\udeaa', lockType: 'security_gate', locked: true}]->(n12);",
   "solutionSteps": [
-    "[TAKE] Milo picks up Banana in Jungle Canopy",
-    "[TRAVERSE] Milo moves Jungle Canopy -> Main Plaza",
-    "[TRADE] Milo trades Banana to Brutus for Peanuts",
-    "[TRAVERSE] Milo moves Main Plaza -> Desert Oasis",
-    "[TRADE] Milo trades Peanuts to Zazu for Fish",
-    "[TRAVERSE] Milo moves Desert Oasis -> Main Plaza",
-    "[TRADE] Milo gives Fish to Inky",
-    "[TRAVERSE] Inky moves Main Plaza -> Arctic Ice",
-    "[TAKE] Inky picks up Keycard in Arctic Ice",
-    "[TRAVERSE] Inky moves Arctic Ice -> Main Plaza",
-    "[UNLOCK] Inky unlocks Service Exit using Keycard",
-    "[TRAVERSE] Milo moves Main Plaza -> Service Exit",
+    "[UNLOCK] Bandit opens Wall Safe using lockpick trait",
+    "[TAKE] Bandit picks up Token in Security Office",
+    "[TRAVERSE] Bandit moves Security Office -> Vending Plaza",
+    "[UNLOCK] Bandit opens Vending Machine using Token",
+    "[TAKE] Bandit picks up Peanuts in Vending Plaza",
+    "[TRAVERSE] Bandit moves Vending Plaza -> Elephant Habitat",
+    "[TRADE] Bandit trades Peanuts to Ellie for Keycard",
+    "[TRAVERSE] Bandit moves Elephant Habitat -> Vending Plaza",
+    "[UNLOCK] Bandit unlocks Service Exit using Keycard",
+    "[TRAVERSE] Bandit moves Vending Plaza -> Service Exit",
+    "[ESCAPE] Bandit escapes through Service Exit!",
+    "[TRAVERSE] Milo moves Vending Plaza -> Service Exit",
     "[ESCAPE] Milo escapes through Service Exit!",
-    "[TRAVERSE] Inky moves Main Plaza -> Service Exit",
-    "[ESCAPE] Inky escapes through Service Exit!",
-    "[TRAVERSE] Zazu moves Desert Oasis -> Main Plaza",
-    "[TRAVERSE] Zazu moves Main Plaza -> Service Exit",
-    "[ESCAPE] Zazu escapes through Service Exit!",
-    "[TRAVERSE] Brutus moves Main Plaza -> Service Exit",
-    "[ESCAPE] Brutus escapes through Service Exit!"
-  ]
+    "[TRAVERSE] Ellie moves Elephant Habitat -> Vending Plaza",
+    "[TRAVERSE] Ellie moves Vending Plaza -> Service Exit",
+    "[ESCAPE] Ellie escapes through Service Exit!"
+  ],
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '\ud83e\udd9d', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),\n  (n1:Animal {emoji: '\ud83d\udc12', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n2:Animal {emoji: '\ud83d\udc18', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),\n  (n3:Container {emoji: '\ud83d\uddc4\ufe0f', lockType: 'safe_dial', locked: true, name: 'Wall Safe'}),\n  (n4:Item {emoji: '\ud83e\ude99', name: 'Token', unlocks: 'coin_slot'}),\n  (n5:Container {emoji: '\ud83c\udfb0', lockType: 'coin_slot', locked: true, name: 'Vending Machine'}),\n  (n6:Item {emoji: '\ud83e\udd5c', name: 'Peanuts', unlocks: 'none'}),\n  (n7:Item {emoji: '\ud83e\udeaa', name: 'Keycard', unlocks: 'exit_gate'}),\n  (n8:Zone {emoji: '\ud83c\udfe2', gx: 2, gy: 3, isExit: false, name: 'Security Office'}),\n  (n9:Zone {emoji: '\u26f2', gx: 7, gy: 5, isExit: false, name: 'Vending Plaza'}),\n  (n10:Zone {emoji: '\ud83c\udf3e', gx: 2, gy: 7, isExit: false, name: 'Elephant Habitat'}),\n  (n11:Zone {emoji: '\ud83d\udeaa', gx: 12, gy: 5, isExit: true, name: 'Service Exit'}),\n  (n0)-[:IN_ZONE]->(n8),\n  (n1)-[:IN_ZONE]->(n9),\n  (n2)-[:IN_ZONE]->(n10),\n  (n3)-[:IN_ZONE]->(n8),\n  (n3)-[:CARRIES]->(n4),\n  (n5)-[:IN_ZONE]->(n9),\n  (n5)-[:CARRIES]->(n6),\n  (n2)-[:CARRIES]->(n7),\n  (n2)-[:WANTS]->(n6),\n  (n8)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n9),\n  (n9)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n10),\n  (n10)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n9),\n  (n9)-[:CONNECTS_TO {gateId: 'exit_gate', icon: '\ud83d\udeaa', lockType: 'exit_gate', locked: true}]->(n11);"
 }
