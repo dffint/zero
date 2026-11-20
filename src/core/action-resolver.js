@@ -1,0 +1,242 @@
+// src/core/action-resolver.js
+import { CypherActions } from "../cypher/actions.js";
+
+/**
+ * Pure domain logic to resolve available actions, dialogue status,
+ * inventory, and locks for any selected entity based on the graph state.
+ */
+export class ActionResolver {
+  /**
+   * Resolves the full contextual status and available action list for an animal.
+   *
+   * @param {Object} selectedNode - The node being inspected
+   * @param {Object} graphSnapshot - { nodes: Array, edges: Array }
+   * @returns {Object} {
+   *   animalId,
+   *   currentZone,
+   *   carriedItems,
+   *   wantedItems,
+   *   isBlocked,
+   *   isEscaped,
+   *   actions: Array<ActionDescriptor>,
+   *   dropActions: Array<ActionDescriptor>
+   * }
+   */
+  static resolve(selectedNode, { nodes = [], edges = [] } = {}) {
+    if (!selectedNode) {
+      return { actions: [], dropActions: [], carriedItems: [], wantedItems: [], currentZone: null, isBlocked: false, isEscaped: false };
+    }
+
+    const animalId = selectedNode.id;
+    const props = selectedNode.props || {};
+    const label = Array.isArray(selectedNode.labels) ? selectedNode.labels[0] : (selectedNode.label || selectedNode.labels);
+    const trait = props.trait || null;
+    const atGateId = props.atGate ?? null;
+    const isEscaped = Boolean(props.escaped);
+
+    if (label !== "Animal") {
+      return { actions: [], dropActions: [], carriedItems: [], wantedItems: [], currentZone: null, isBlocked: false, isEscaped: false };
+    }
+
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const inZoneEdge = edges.find((e) => e.source === animalId && e.type === "IN_ZONE");
+    const currentZone = inZoneEdge ? nodeById.get(inZoneEdge.target) : null;
+
+    const carriedItems = edges
+      .filter((e) => e.source === animalId && e.type === "CARRIES")
+      .map((e) => nodeById.get(e.target))
+      .filter(Boolean);
+
+    const wantedItems = edges
+      .filter((e) => e.source === animalId && e.type === "WANTS")
+      .map((e) => nodeById.get(e.target))
+      .filter(Boolean);
+
+    const dropActions = carriedItems.map((item) => ({
+      verb: "DROP",
+      itemId: item.id,
+      itemName: item.props?.name,
+      itemEmoji: item.props?.emoji || "",
+      label: `Drop ${item.props?.name}`,
+      cypher: currentZone
+        ? CypherActions.drop({ animalId, itemId: item.id, zoneId: currentZone.id })
+        : null
+    }));
+
+    if (isEscaped) {
+      return { animalId, currentZone, carriedItems, wantedItems, isBlocked: false, isEscaped: true, actions: [], dropActions };
+    }
+
+    // If an animal has unmet cravings (WANTS), they refuse to move/act
+    const isBlocked = wantedItems.length > 0;
+    if (isBlocked || !currentZone) {
+      return { animalId, currentZone, carriedItems, wantedItems, isBlocked, isEscaped: false, actions: [], dropActions };
+    }
+
+    const actions = [];
+
+    // 1. ESCAPE Action (if in an exit zone and no locked gates connected)
+    const exitHasLockedGate = edges.some(
+      (e) => e.type === "CONNECTS_TO" && e.props?.locked === true && (e.source === currentZone.id || e.target === currentZone.id)
+    );
+    if (currentZone.props?.isExit && currentZone.props?.locked !== true && !exitHasLockedGate) {
+      actions.push({
+        verb: "ESCAPE",
+        cssClass: "verb-escape",
+        label: "🚪 Escape to Freedom!",
+        cypher: CypherActions.escape({ animalId })
+      });
+    }
+
+    // 2. CONNECTED ZONES: TRAVERSE, APPROACH_LOCK, UNLOCK
+    const visitedZones = new Set();
+    const connectedEdges = edges.filter(
+      (e) => e.type === "CONNECTS_TO" && (e.source === currentZone.id || e.target === currentZone.id)
+    );
+
+    for (const conn of connectedEdges) {
+      const isOutgoing = conn.source === currentZone.id;
+      const targetZoneId = isOutgoing ? conn.target : conn.source;
+      const targetZone = nodeById.get(targetZoneId);
+      if (!targetZone) continue;
+
+      const cProps = conn.props || {};
+      const isLocked = cProps.locked === true;
+      const reqTrait = cProps.trait || null;
+      const traitOk = !reqTrait || reqTrait === trait;
+
+      // Special pathways (e.g. one-way vents) require specific trait to traverse in direction
+      if (!isOutgoing && reqTrait) continue;
+
+      if (!isLocked && traitOk) {
+        if (!visitedZones.has(targetZone.id)) {
+          visitedZones.add(targetZone.id);
+          const icon = cProps.icon || "➡️";
+          actions.push({
+            verb: "TRAVERSE",
+            targetZoneId: targetZone.id,
+            targetZoneName: targetZone.props?.name,
+            label: `${icon} Move to ${targetZone.props?.name}`,
+            cypher: CypherActions.traverse({ animalId, destZoneId: targetZone.id })
+          });
+        }
+      } else if (isLocked) {
+        const matchingKey = carriedItems.find((it) => it.props?.unlocks === cProps.lockType);
+        const lockNoun =
+          cProps.lockType === "pipe_valve"
+            ? "Pipe Valve"
+            : cProps.lockType === "cage_lock"
+            ? "Cage Lock"
+            : cProps.lockType === "security_gate"
+            ? "Security Gate"
+            : "Lock";
+        const lockVerb =
+          cProps.lockType === "pipe_valve"
+            ? "Turn"
+            : cProps.lockType === "security_gate"
+            ? "Swipe"
+            : "Unlock with";
+
+        if (atGateId !== conn.id) {
+          actions.push({
+            verb: "APPROACH_LOCK",
+            connId: conn.id,
+            targetZoneId: targetZone.id,
+            label: `🚶 Approach ${targetZone.props?.name} ${lockNoun}`,
+            cypher: CypherActions.approachLock({ animalId, connId: conn.id })
+          });
+        } else if (matchingKey) {
+          actions.push({
+            verb: "UNLOCK",
+            connId: conn.id,
+            cssClass: "verb-unlock",
+            keyName: matchingKey.props?.name,
+            label: `🔓 ${lockVerb} ${matchingKey.props?.name} (${matchingKey.props?.emoji || "🔑"})`,
+            cypher: CypherActions.unlock({ connId: conn.id, animalId })
+          });
+        }
+      }
+    }
+
+    // 3. ENTITIES IN SAME ROOM: TAKE (item), STEAL (guard item), TRADE (animal)
+    const entitiesInRoom = edges
+      .filter((e) => e.target === currentZone.id && e.type === "IN_ZONE" && e.source !== animalId)
+      .map((e) => nodeById.get(e.source))
+      .filter(Boolean);
+
+    for (const ent of entitiesInRoom) {
+      const entLabel = Array.isArray(ent.labels) ? ent.labels[0] : (ent.label || ent.labels);
+
+      if (entLabel === "Item") {
+        actions.push({
+          verb: "TAKE",
+          itemId: ent.id,
+          itemName: ent.props?.name,
+          label: `✋ Pick up ${ent.props?.emoji || ""} ${ent.props?.name}`,
+          cypher: CypherActions.take({ animalId, itemId: ent.id })
+        });
+      } else if (entLabel === "Guard") {
+        edges
+          .filter((e) => e.source === ent.id && e.type === "CARRIES")
+          .forEach((carryEdge) => {
+            const item = nodeById.get(carryEdge.target);
+            if (!item) return;
+            actions.push({
+              verb: "TAKE",
+              itemId: item.id,
+              guardId: ent.id,
+              carryEdgeId: carryEdge.id,
+              label: `🥷 Steal ${item.props?.emoji || ""} ${item.props?.name} from ${ent.props?.name}`,
+              cypher: CypherActions.steal({ animalId, carryEdgeId: carryEdge.id })
+            });
+          });
+      } else if (entLabel === "Animal") {
+        edges
+          .filter((e) => e.source === ent.id && e.type === "WANTS")
+          .forEach((wEdge) => {
+            const wantedItem = carriedItems.find((ci) => ci.id === wEdge.target);
+            if (!wantedItem) return;
+
+            const partnerRewardEdge = edges.find((e) => e.source === ent.id && e.type === "CARRIES");
+            const rewardItem = partnerRewardEdge ? nodeById.get(partnerRewardEdge.target) : null;
+
+            actions.push({
+              verb: "TRADE",
+              cssClass: "verb-trade",
+              partnerId: ent.id,
+              partnerName: ent.props?.name,
+              wantedItemId: wantedItem.id,
+              rewardItemId: rewardItem ? rewardItem.id : null,
+              label: rewardItem
+                ? `🤝 Give ${wantedItem.props?.emoji} to ${ent.props?.name} (Get ${rewardItem.props?.emoji})`
+                : `🤝 Give ${wantedItem.props?.emoji} to ${ent.props?.name}`,
+              cypher: CypherActions.trade({
+                animalId,
+                wantedItemId: wantedItem.id,
+                partnerId: ent.id,
+                rewardItemId: rewardItem ? rewardItem.id : null
+              })
+            });
+          });
+      }
+    }
+
+    return {
+      animalId,
+      currentZone,
+      carriedItems,
+      wantedItems,
+      isBlocked: false,
+      isEscaped: false,
+      actions,
+      dropActions
+    };
+  }
+
+  /**
+   * Helper that only returns the actionable array (for compatibility with simple callers).
+   */
+  static getAvailableActions(selectedNode, graphSnapshot) {
+    return ActionResolver.resolve(selectedNode, graphSnapshot).actions;
+  }
+}

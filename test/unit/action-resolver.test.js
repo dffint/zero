@@ -1,0 +1,134 @@
+import { describe, it, expect } from "bun:test";
+import { ActionResolver } from "../../src/core/action-resolver.js";
+
+describe("ActionResolver Pure Domain Tests", () => {
+  it("resolves ESCAPE when animal is in an exit zone with unlocked paths", () => {
+    const animal = { id: 1, label: "Animal", props: { name: "Milo", escaped: false } };
+    const exitZone = { id: 10, label: "Zone", props: { name: "Service Exit", isExit: true } };
+
+    const snapshot = {
+      nodes: [animal, exitZone],
+      edges: [{ id: 100, source: 1, target: 10, type: "IN_ZONE" }]
+    };
+
+    const res = ActionResolver.resolve(animal, snapshot);
+    expect(res.isEscaped).toBe(false);
+    expect(res.isBlocked).toBe(false);
+    expect(res.actions).toHaveLength(1);
+    expect(res.actions[0].verb).toBe("ESCAPE");
+  });
+
+  it("blocks animal actions when animal has unmet cravings (WANTS)", () => {
+    const inky = { id: 2, label: "Animal", props: { name: "Inky", escaped: false } };
+    const zone = { id: 10, label: "Zone", props: { name: "Touch Tank" } };
+    const fish = { id: 20, label: "Item", props: { name: "Fresh Fish" } };
+
+    const snapshot = {
+      nodes: [inky, zone, fish],
+      edges: [
+        { id: 101, source: 2, target: 10, type: "IN_ZONE" },
+        { id: 102, source: 2, target: 20, type: "WANTS" }
+      ]
+    };
+
+    const res = ActionResolver.resolve(inky, snapshot);
+    expect(res.isBlocked).toBe(true);
+    expect(res.actions).toHaveLength(0);
+    expect(res.wantedItems).toHaveLength(1);
+    expect(res.wantedItems[0].props.name).toBe("Fresh Fish");
+  });
+
+  it("checks trait compatibility for specialized passages (e.g. climber vents)", () => {
+    const miloClimber = { id: 1, label: "Animal", props: { name: "Milo", trait: "climber", escaped: false } };
+    const inkySwimmer = { id: 2, label: "Animal", props: { name: "Inky", trait: "aquatic", escaped: false } };
+    const startZone = { id: 10, label: "Zone", props: { name: "Pen" } };
+    const ventDest = { id: 20, label: "Zone", props: { name: "Canopy" } };
+
+    const ventEdge = {
+      id: 200,
+      source: 10,
+      target: 20,
+      type: "CONNECTS_TO",
+      props: { icon: "🪜", trait: "climber", locked: false }
+    };
+
+    const snapshot = {
+      nodes: [miloClimber, inkySwimmer, startZone, ventDest],
+      edges: [
+        { id: 101, source: 1, target: 10, type: "IN_ZONE" },
+        { id: 102, source: 2, target: 10, type: "IN_ZONE" },
+        ventEdge
+      ]
+    };
+
+    // Milo (climber) CAN traverse vent
+    const miloActions = ActionResolver.resolve(miloClimber, snapshot).actions;
+    expect(miloActions.some((a) => a.verb === "TRAVERSE" && a.targetZoneId === 20)).toBe(true);
+
+    // Inky (aquatic) CANNOT traverse climber vent
+    const inkyActions = ActionResolver.resolve(inkySwimmer, snapshot).actions;
+    expect(inkyActions.some((a) => a.verb === "TRAVERSE" && a.targetZoneId === 20)).toBe(false);
+  });
+
+  it("requires approaching lock before unlocking with matching keycard", () => {
+    const keycard = { id: 50, label: "Item", props: { name: "Keycard", unlocks: "security_gate" } };
+    const animal = { id: 1, label: "Animal", props: { name: "Milo", escaped: false, atGate: null } };
+    const startZone = { id: 10, label: "Zone", props: { name: "Pen" } };
+    const exitZone = { id: 20, label: "Zone", props: { name: "Exit", isExit: true } };
+
+    const lockedGate = {
+      id: 300,
+      source: 10,
+      target: 20,
+      type: "CONNECTS_TO",
+      props: { locked: true, lockType: "security_gate" }
+    };
+
+    const snapshot = {
+      nodes: [animal, keycard, startZone, exitZone],
+      edges: [
+        { id: 101, source: 1, target: 10, type: "IN_ZONE" },
+        { id: 102, source: 1, target: 50, type: "CARRIES" },
+        lockedGate
+      ]
+    };
+
+    // Step 1: Not at gate yet -> Action is APPROACH_LOCK
+    const step1 = ActionResolver.resolve(animal, snapshot);
+    expect(step1.actions.some((a) => a.verb === "APPROACH_LOCK" && a.connId === 300)).toBe(true);
+    expect(step1.actions.some((a) => a.verb === "UNLOCK")).toBe(false);
+
+    // Step 2: Animal approaches gate (atGate = 300) -> Action is UNLOCK
+    animal.props.atGate = 300;
+    const step2 = ActionResolver.resolve(animal, snapshot);
+    expect(step2.actions.some((a) => a.verb === "APPROACH_LOCK")).toBe(false);
+    expect(step2.actions.some((a) => a.verb === "UNLOCK" && a.connId === 300)).toBe(true);
+  });
+
+  it("resolves TRADE action when carrying item wanted by partner animal in same room", () => {
+    const milo = { id: 1, label: "Animal", props: { name: "Milo", emoji: "🐒" } };
+    const brutus = { id: 2, label: "Animal", props: { name: "Brutus", emoji: "🐘" } };
+    const banana = { id: 10, label: "Item", props: { name: "Banana", emoji: "🍌" } };
+    const peanuts = { id: 20, label: "Item", props: { name: "Peanuts", emoji: "🥜" } };
+    const plaza = { id: 100, label: "Zone", props: { name: "Plaza" } };
+
+    const snapshot = {
+      nodes: [milo, brutus, banana, peanuts, plaza],
+      edges: [
+        { id: 1, source: 1, target: 100, type: "IN_ZONE" },
+        { id: 2, source: 2, target: 100, type: "IN_ZONE" },
+        { id: 3, source: 1, target: 10, type: "CARRIES" },  // Milo carries Banana
+        { id: 4, source: 2, target: 10, type: "WANTS" },    // Brutus wants Banana
+        { id: 5, source: 2, target: 20, type: "CARRIES" }   // Brutus carries Peanuts to give
+      ]
+    };
+
+    const res = ActionResolver.resolve(milo, snapshot);
+    const tradeAction = res.actions.find((a) => a.verb === "TRADE");
+    expect(tradeAction).toBeDefined();
+    expect(tradeAction.partnerId).toBe(2);
+    expect(tradeAction.wantedItemId).toBe(10);
+    expect(tradeAction.rewardItemId).toBe(20);
+    expect(tradeAction.cypher).toContain("DELETE c1,c2,w");
+  });
+});

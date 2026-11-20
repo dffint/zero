@@ -1,0 +1,59 @@
+import { describe, it, expect } from "bun:test";
+import { CypherActions } from "../../src/cypher/actions.js";
+
+describe("CypherActions Template Builder", () => {
+  it("generates correct drop statement and validates parameters", () => {
+    expect(() => CypherActions.drop({})).toThrow();
+    const query = CypherActions.drop({ animalId: 1, itemId: 2, zoneId: 3 });
+    expect(query).toBe(
+      "MATCH (a:Animal)-[c:CARRIES]->(i:Item),(z:Zone) WHERE id(a)=1 AND id(i)=2 AND id(z)=3 DELETE c CREATE (i)-[:IN_ZONE]->(z);"
+    );
+  });
+
+  it("generates correct escape statement", () => {
+    expect(() => CypherActions.escape({})).toThrow();
+    const query = CypherActions.escape({ animalId: 42 });
+    expect(query).toBe("MATCH (a:Animal) WHERE id(a)=42 SET a.escaped=true, a.atGate=null;");
+  });
+
+  it("generates correct traverse statement", () => {
+    const query = CypherActions.traverse({ animalId: 10, destZoneId: 20 });
+    expect(query).toContain("WHERE id(a)=10");
+    expect(query).toContain("WHERE id(dest)=20");
+    expect(query).toContain("DELETE r CREATE (a)-[:IN_ZONE]->(dest)");
+  });
+
+  it("generates correct approachLock statement", () => {
+    const query = CypherActions.approachLock({ animalId: 5, connId: 99 });
+    expect(query).toBe("MATCH (a:Animal) WHERE id(a)=5 SET a.atGate=99;");
+  });
+
+  it("generates correct unlock statement", () => {
+    const query = CypherActions.unlock({ connId: 88, animalId: 5 });
+    expect(query).toContain("WHERE id(c)=88 SET c.locked=false,z2.locked=false;");
+    expect(query).toContain("WHERE id(a)=5 SET a.atGate=null;");
+  });
+
+  it("generates correct take item statement", () => {
+    const query = CypherActions.take({ animalId: 1, itemId: 7 });
+    expect(query).toContain("MATCH (a:Animal),(i:Item)-[r:IN_ZONE]->(z)");
+    expect(query).toContain("WHERE id(a)=1 AND id(i)=7");
+    expect(query).toContain("DELETE r CREATE (a)-[:CARRIES]->(i)");
+  });
+
+  it("generates correct steal from guard statement", () => {
+    const query = CypherActions.steal({ animalId: 1, carryEdgeId: 55 });
+    expect(query).toContain("MATCH (a:Animal),(g:Guard)-[c:CARRIES]->(i:Item)");
+    expect(query).toContain("WHERE id(a)=1 AND id(c)=55 DELETE c CREATE (a)-[:CARRIES]->(i)");
+  });
+
+  it("generates correct trade statement (with and without reward item)", () => {
+    const queryNoReward = CypherActions.trade({ animalId: 1, wantedItemId: 10, partnerId: 2 });
+    expect(queryNoReward).toContain("WHERE id(a)=1 AND id(want)=10 AND id(p)=2 DELETE c1,w");
+    expect(queryNoReward).toContain("CREATE (p)-[:CARRIES]->(want),(a)-[:ALLIED_WITH]->(p)");
+
+    const queryWithReward = CypherActions.trade({ animalId: 1, wantedItemId: 10, partnerId: 2, rewardItemId: 20 });
+    expect(queryWithReward).toContain("WHERE id(a)=1 AND id(want)=10 AND id(p)=2 AND id(rew)=20 DELETE c1,c2,w");
+    expect(queryWithReward).toContain("CREATE (p)-[:CARRIES]->(want),(a)-[:CARRIES]->(rew),(a)-[:ALLIED_WITH]->(p)");
+  });
+});
