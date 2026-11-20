@@ -6,7 +6,8 @@ import {
   COLS,
   ROWS
 } from "../../src/components/viewport/zoo-map-grid.js";
-import { buildOrthogonalTilePath } from "../../src/components/viewport/zoo-map-pathfinder.js";
+import { buildOrthogonalTilePath, buildAllCorridorPaths } from "../../src/components/viewport/zoo-map-pathfinder.js";
+import fs from "fs";
 import { drawGround, drawChunkyPipe, drawZoneChambers } from "../../src/components/viewport/zoo-map-renderer.js";
 
 describe("Zoo Map Grid & Biome Logic", () => {
@@ -133,6 +134,93 @@ describe("Zoo Map Orthogonal Pathfinder", () => {
     // ascends to ceiling row
     const minRow = Math.min(...path.map(([_, r]) => r));
     expect(minRow).toBeLessThan(zA.r0);
+  });
+
+  it("routes climber ladders directly down without looping to ceiling when target room is below", () => {
+    const topZone = { c0: 1, r0: 1, w: 3, h: 3, cx: 2, cy: 2 };
+    const bottomZone = { c0: 1, r0: 10, w: 3, h: 3, cx: 2, cy: 11 };
+    const path = buildOrthogonalTilePath(topZone, bottomZone, "climber");
+
+    // Starts at bottom of topZone and goes straight down column 2
+    expect(path[0]).toEqual([2, 3]);
+    expect(path[path.length - 1]).toEqual([2, 10]);
+    // Does NOT loop up to row 0
+    for (const [c, r] of path) {
+      expect(c).toBe(2);
+      expect(r).toBeGreaterThanOrEqual(3);
+      expect(r).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it("routes aquatic channels directly down without overshooting when target room is below", () => {
+    const topZone = { c0: 7, r0: 1, w: 3, h: 3, cx: 8, cy: 2 };
+    const bottomZone = { c0: 7, r0: 10, w: 3, h: 3, cx: 8, cy: 11 };
+    const path = buildOrthogonalTilePath(topZone, bottomZone, "aquatic");
+
+    // Starts at bottom of topZone and connects directly to top of bottomZone
+    expect(path[0]).toEqual([8, 3]);
+    expect(path[path.length - 1]).toEqual([8, 10]);
+    // Does NOT plunge to row 14 or backtrack
+    for (const [c, r] of path) {
+      expect(c).toBe(8);
+      expect(r).toBeGreaterThanOrEqual(3);
+      expect(r).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it("buildAllCorridorPaths guarantees zero corridor overlaps across all 7 campaign levels", () => {
+    for (let lvl = 1; lvl <= 7; lvl++) {
+      const levelData = JSON.parse(fs.readFileSync(`levels/level-0${lvl}.json`));
+      const { zoneRects } = buildProceduralMap(levelData.nodes);
+      const corridorPaths = buildAllCorridorPaths(levelData.edges, zoneRects);
+
+      // Check unique corridors for collisions
+      const connects = levelData.edges.filter(e => e.type === "CONNECTS_TO");
+      const routedEdges = connects.map(e => ({
+        edge: e,
+        path: corridorPaths.get(String(e.id))
+      }));
+
+      for (let i = 0; i < routedEdges.length; i++) {
+        for (let j = i + 1; j < routedEdges.length; j++) {
+          const e1 = routedEdges[i], e2 = routedEdges[j];
+          // Skip if they represent opposite directions of the same corridor
+          const samePair = (e1.edge.source === e2.edge.source && e1.edge.target === e2.edge.target) ||
+                           (e1.edge.source === e2.edge.target && e1.edge.target === e2.edge.source);
+          if (samePair && (e1.edge.props?.trait || null) === (e2.edge.props?.trait || null)) continue;
+
+          // Check intermediate corridor tiles (excluding chamber perimeter door contacts)
+          const mid1 = e1.path.slice(1, -1);
+          const mid2 = e2.path.slice(1, -1);
+          const set1 = new Set(mid1.map(([c, r]) => `${c},${r}`));
+
+          for (const [c, r] of mid2) {
+            expect(set1.has(`${c},${r}`)).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  it("guarantees Level 7 Central Plaza -> Gatehouse does not collide with locked Heavy Vault corridor", () => {
+    const level7 = JSON.parse(fs.readFileSync("levels/level-07.json"));
+    const { zoneRects } = buildProceduralMap(level7.nodes);
+    const corridorPaths = buildAllCorridorPaths(level7.edges, zoneRects);
+
+    const gatehousePath = corridorPaths.get("412"); // Central Plaza -> Gatehouse
+    const heavyVaultPath = corridorPaths.get("410"); // Central Plaza -> Heavy Vault
+
+    expect(gatehousePath).toBeDefined();
+    expect(heavyVaultPath).toBeDefined();
+
+    // Verify doorways are distinct
+    expect(gatehousePath[0]).not.toEqual(heavyVaultPath[0]);
+
+    // Verify neither path intersects the other
+    const gatehouseSet = new Set(gatehousePath.map(([c, r]) => `${c},${r}`));
+    for (const [c, r] of heavyVaultPath) {
+      expect(gatehouseSet.has(`${c},${r}`)).toBe(false);
+    }
   });
 });
 

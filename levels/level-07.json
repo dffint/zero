@@ -258,16 +258,6 @@
       "type": "CONNECTS_TO"
     },
     {
-      "id": 411,
-      "props": {
-        "icon": "\u27a1\ufe0f",
-        "locked": false
-      },
-      "source": 305,
-      "target": 304,
-      "type": "CONNECTS_TO"
-    },
-    {
       "id": 412,
       "props": {
         "icon": "\u27a1\ufe0f",
@@ -313,5 +303,5 @@
     "[TRAVERSE] Ellie moves Gatehouse -> Main Gate",
     "[ESCAPE] Ellie escapes through Main Gate!"
   ],
-  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '\ud83d\udc19', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),\n  (n1:Animal {emoji: '\ud83d\udc12', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n2:Animal {emoji: '\ud83e\udd9d', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),\n  (n3:Animal {emoji: '\ud83d\udc18', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),\n  (n4:Container {emoji: '\ud83d\uddc4\ufe0f', lockType: 'safe_dial', locked: true, name: 'High-Security Safe'}),\n  (n5:Item {emoji: '\ud83e\udeaa', name: 'Master Keycard', unlocks: 'main_gate'}),\n  (n6:Zone {emoji: '\ud83c\udf34', gx: 2, gy: 2, isExit: false, name: 'Primate Aviary'}),\n  (n7:Zone {emoji: '\ud83d\udda5\ufe0f', gx: 6, gy: 2, isExit: false, name: 'Surveillance Booth'}),\n  (n8:Zone {emoji: '\ud83d\udca7', gx: 2, gy: 8, isExit: false, name: 'Flooded Tunnel'}),\n  (n9:Zone {emoji: '\u26f2', gx: 6, gy: 5, isExit: false, name: 'Central Plaza'}),\n  (n10:Zone {emoji: '\ud83c\udfe6', gx: 2, gy: 5, isExit: false, name: 'Heavy Vault'}),\n  (n11:Zone {emoji: '\ud83c\udff0', gx: 10, gy: 5, isExit: false, name: 'Gatehouse'}),\n  (n12:Zone {emoji: '\ud83d\udeaa', gx: 14, gy: 5, isExit: true, name: 'Main Gate'}),\n  (n0)-[:IN_ZONE]->(n8),\n  (n1)-[:IN_ZONE]->(n6),\n  (n2)-[:IN_ZONE]->(n9),\n  (n3)-[:IN_ZONE]->(n9),\n  (n4)-[:IN_ZONE]->(n10),\n  (n4)-[:CARRIES]->(n5),\n  (n6)-[:CONNECTS_TO {icon: '\ud83e\uddd7', locked: false, trait: 'climber'}]->(n7),\n  (n7)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n9),\n  (n8)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', locked: false, trait: 'aquatic'}]->(n9),\n  (n9)-[:CONNECTS_TO {icon: '\ud83d\udca5', lockType: 'heavy_grate', locked: true}]->(n10),\n  (n10)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n9),\n  (n9)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {gateId: 'main_gate', icon: '\ud83d\udeaa', lockType: 'main_gate', locked: true}]->(n12);"
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '\ud83d\udc19', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),\n  (n1:Animal {emoji: '\ud83d\udc12', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n2:Animal {emoji: '\ud83e\udd9d', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),\n  (n3:Animal {emoji: '\ud83d\udc18', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),\n  (n4:Container {emoji: '\ud83d\uddc4\ufe0f', lockType: 'safe_dial', locked: true, name: 'High-Security Safe'}),\n  (n5:Item {emoji: '\ud83e\udeaa', name: 'Master Keycard', unlocks: 'main_gate'}),\n  (n6:Zone {emoji: '\ud83c\udf34', gx: 2, gy: 2, isExit: false, name: 'Primate Aviary'}),\n  (n7:Zone {emoji: '\ud83d\udda5\ufe0f', gx: 6, gy: 2, isExit: false, name: 'Surveillance Booth'}),\n  (n8:Zone {emoji: '\ud83d\udca7', gx: 2, gy: 8, isExit: false, name: 'Flooded Tunnel'}),\n  (n9:Zone {emoji: '\u26f2', gx: 6, gy: 5, isExit: false, name: 'Central Plaza'}),\n  (n10:Zone {emoji: '\ud83c\udfe6', gx: 2, gy: 5, isExit: false, name: 'Heavy Vault'}),\n  (n11:Zone {emoji: '\ud83c\udff0', gx: 10, gy: 5, isExit: false, name: 'Gatehouse'}),\n  (n12:Zone {emoji: '\ud83d\udeaa', gx: 14, gy: 5, isExit: true, name: 'Main Gate'}),\n  (n0)-[:IN_ZONE]->(n8),\n  (n1)-[:IN_ZONE]->(n6),\n  (n2)-[:IN_ZONE]->(n9),\n  (n3)-[:IN_ZONE]->(n9),\n  (n4)-[:IN_ZONE]->(n10),\n  (n4)-[:CARRIES]->(n5),\n  (n6)-[:CONNECTS_TO {icon: '\ud83e\uddd7', locked: false, trait: 'climber'}]->(n7),\n  (n7)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n9),\n  (n8)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', locked: false, trait: 'aquatic'}]->(n9),\n  (n9)-[:CONNECTS_TO {icon: '\ud83d\udca5', lockType: 'heavy_grate', locked: true}]->(n10),\n  (n9)-[:CONNECTS_TO {icon: '\u27a1\ufe0f', locked: false}]->(n11),\n  (n11)-[:CONNECTS_TO {gateId: 'main_gate', icon: '\ud83d\udeaa', lockType: 'main_gate', locked: true}]->(n12);"
 }

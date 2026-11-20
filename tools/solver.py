@@ -226,13 +226,31 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
                 cprops = conn.get("props", {})
                 is_locked = cid not in unlocked_set
 
-                # 2A. TRAVERSE (outgoing from curr_zone_id)
-                if src == curr_zone_id and not is_locked:
+                # 2A. TRAVERSE (outgoing or standard bidirectional incoming)
+                if not is_locked:
                     req_trait = cprops.get("trait")
-                    if not req_trait or req_trait == atrait:
+                    # Outgoing traversal
+                    if src == curr_zone_id and (not req_trait or req_trait == atrait):
                         dest_name = zones.get(dst, {}).get("props", {}).get("name", f"Zone#{dst}")
                         next_az = dict(az_map)
                         next_az[aid] = dst
+                        next_state = WorldState(
+                            animal_zones=tuple(sorted(next_az.items())),
+                            animal_escaped=state.animal_escaped,
+                            item_holders=state.item_holders,
+                            unlocked_edges=state.unlocked_edges,
+                            unlocked_containers=state.unlocked_containers,
+                            active_wants=state.active_wants,
+                        )
+                        if next_state not in visited:
+                            visited.add(next_state)
+                            queue.append((next_state, path + [f"[TRAVERSE] {aname} moves {zname} -> {dest_name}"]))
+
+                    # Incoming traversal (allowed for standard corridors without one-way trait)
+                    if dst == curr_zone_id and not req_trait:
+                        dest_name = zones.get(src, {}).get("props", {}).get("name", f"Zone#{src}")
+                        next_az = dict(az_map)
+                        next_az[aid] = src
                         next_state = WorldState(
                             animal_zones=tuple(sorted(next_az.items())),
                             animal_escaped=state.animal_escaped,

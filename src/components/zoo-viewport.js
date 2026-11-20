@@ -1,5 +1,5 @@
 import { TILE_SIZE, COLS, ROWS, buildProceduralMap, computePositions, createBaseGroundGrid } from "./viewport/zoo-map-grid.js";
-import { buildOrthogonalTilePath } from "./viewport/zoo-map-pathfinder.js";
+import { buildOrthogonalTilePath, buildAllCorridorPaths } from "./viewport/zoo-map-pathfinder.js";
 import { drawChunkyPipe, drawGround, drawZoneChambers, drawBarriers, drawBarrierTooltip, drawEntities } from "./viewport/zoo-map-renderer.js";
 
 function connectTilePath(c1, r1, c2, r2) {
@@ -29,6 +29,7 @@ export class ZooViewport extends HTMLElement {
     this.selectedBarrier = null;
     this.emojiCache = new Map();
     this.zoneRects = new Map();
+    this.corridorPaths = new Map();
     this.lastAnimalZones = new Map();
     this.terrainGrid = createBaseGroundGrid();
 
@@ -84,6 +85,7 @@ export class ZooViewport extends HTMLElement {
     const { terrainGrid, zoneRects } = buildProceduralMap(this.nodes);
     this.terrainGrid = terrainGrid;
     this.zoneRects = zoneRects;
+    this.corridorPaths = buildAllCorridorPaths(this.edges, this.zoneRects, ROWS, COLS);
 
     const currentAnimalZones = new Map();
     const currentAnimalGates = new Map();
@@ -113,6 +115,23 @@ export class ZooViewport extends HTMLElement {
     this._render();
   }
 
+  _getCorridorPath(zA, zB, trait = null, edgeId = null) {
+    if (edgeId != null && this.corridorPaths.has(String(edgeId))) {
+      return this.corridorPaths.get(String(edgeId));
+    }
+    const idA = zA.node?.id ?? zA.id;
+    const idB = zB.node?.id ?? zB.id;
+    const pairKey = [idA, idB].sort().join("_");
+    const groupKey = `${Math.min(idA, idB)}_${Math.max(idA, idB)}_${trait || "standard"}`;
+    const cached = this.corridorPaths.get(groupKey) || this.corridorPaths.get(pairKey);
+    if (cached) {
+      const dStart = Math.hypot(cached[0][0] - zA.cx, cached[0][1] - zA.cy);
+      const dEnd = Math.hypot(cached[cached.length - 1][0] - zA.cx, cached[cached.length - 1][1] - zA.cy);
+      return dStart <= dEnd ? cached : [...cached].reverse();
+    }
+    return buildOrthogonalTilePath(zA, zB, trait, ROWS, COLS);
+  }
+
   _queuePathToGate(aid, currentZoneId, gateEdgeId) {
     const gateEdge = this.edges.find(e => e.id === gateEdgeId);
     if (!gateEdge) return;
@@ -122,7 +141,7 @@ export class ZooViewport extends HTMLElement {
     if (!zA || !zB) return;
 
     const trait = gateEdge.props?.trait || null;
-    const fullPath = buildOrthogonalTilePath(zA, zB, trait);
+    const fullPath = this._getCorridorPath(zA, zB, trait, gateEdge.id);
     const corridorTiles = fullPath.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
     if (corridorTiles.length === 0) return;
 
@@ -192,7 +211,7 @@ export class ZooViewport extends HTMLElement {
       const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
       if (!zA || !zB) return;
       const trait = directConn.props?.trait || null;
-      const tileCoords = buildOrthogonalTilePath(zA, zB, trait);
+      const tileCoords = this._getCorridorPath(zA, zB, trait, directConn.id);
       const wps = bridgeAndFilterWaypoints(tileCoords, trait);
       if (wps.length > 0) this.waypointQueues.set(aid, wps);
       return;
@@ -228,7 +247,7 @@ export class ZooViewport extends HTMLElement {
         const zA = this.zoneRects.get(hop.from), zB = this.zoneRects.get(hop.to);
         if (!zA || !zB) continue;
         const hopTrait = hop.edge?.props?.trait || null;
-        const hopTiles = buildOrthogonalTilePath(zA, zB, hopTrait);
+        const hopTiles = this._getCorridorPath(zA, zB, hopTrait, hop.edge?.id);
 
         if (allCoords.length > 0 && hopTiles.length > 0) {
           const prevEnd = allCoords[allCoords.length - 1];
@@ -276,7 +295,7 @@ export class ZooViewport extends HTMLElement {
     // Fallback direct
     const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
     if (!zA || !zB) return;
-    const tileCoords = buildOrthogonalTilePath(zA, zB, null);
+    const tileCoords = this._getCorridorPath(zA, zB, null);
     const wps = bridgeAndFilterWaypoints(tileCoords, null);
     if (wps.length > 0) this.waypointQueues.set(aid, wps);
   }
@@ -329,7 +348,7 @@ export class ZooViewport extends HTMLElement {
       this.edges,
       this.zoneRects,
       this.terrainGrid,
-      (zA, zB, trait) => buildOrthogonalTilePath(zA, zB, trait)
+      (zA, zB, trait, edgeId) => this._getCorridorPath(zA, zB, trait, edgeId)
     );
   }
 
@@ -470,7 +489,7 @@ export class ZooViewport extends HTMLElement {
       const trait = e.props?.trait || null, locked = e.props?.locked === true;
 
       if (trait === "aquatic") {
-        const path = buildOrthogonalTilePath(zA, zB, "aquatic");
+        const path = this._getCorridorPath(zA, zB, "aquatic", e.id);
         drawChunkyPipe(ctx, path, "#0ea5e9", "#bae6fd", false);
         const entryTile = path[0], exitTile = path[path.length - 1];
         collectedBarriers.push(
@@ -486,7 +505,7 @@ export class ZooViewport extends HTMLElement {
           }
         );
       } else if (trait === "climber") {
-        const path = buildOrthogonalTilePath(zA, zB, "climber");
+        const path = this._getCorridorPath(zA, zB, "climber", e.id);
         drawChunkyPipe(ctx, path, "#9333ea", "#e9d5ff", true);
         const entryTile = path[0], exitTile = path[path.length - 1];
         collectedBarriers.push(
@@ -503,13 +522,13 @@ export class ZooViewport extends HTMLElement {
         );
       } else if (!drawnPipes.has(pairKey)) {
         drawnPipes.add(pairKey);
-        const path = buildOrthogonalTilePath(zA, zB, null);
+        const path = this._getCorridorPath(zA, zB, null, e.id);
         drawChunkyPipe(ctx, path, locked ? "#991b1b" : "#15803d", locked ? "#fca5a5" : "#86efac", false);
         const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
         if (locked || e.props?.lockType) {
           const doorTile = zB.node.props?.isExit
-            ? corridorTiles[corridorTiles.length - 1] || path[1]
-            : corridorTiles[0] || path[1];
+            ? (corridorTiles[corridorTiles.length - 1] || path[path.length - 2] || path[1])
+            : (corridorTiles[0] || path[1]);
           if (doorTile) {
             collectedBarriers.push({
               gx: doorTile[0], gy: doorTile[1],

@@ -265,6 +265,12 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
   it("Level 7: The Grand Zoo Breakout executes end-to-end to full squad freedom", async () => {
     await client.executeBatch(level07.cypherSeed);
 
+    // Verify Bandit in Central Plaza CANNOT traverse to Heavy Vault while heavy grate is locked
+    const initialGraph = await client.fetchFullGraph();
+    const bandit = initialGraph.nodes.find(n => n.props?.name === "Bandit");
+    const banditInitialActions = ActionResolver.resolve(bandit, initialGraph).actions;
+    expect(banditInitialActions.some(a => a.verb === "TRAVERSE" && a.targetZoneName === "Heavy Vault")).toBe(false);
+
     // 1. Inky moves Flooded Tunnel -> Central Plaza
     await step("Inky", a => a.verb === "TRAVERSE" && a.targetZoneName === "Central Plaza");
     // 2. Inky moves Central Plaza -> Gatehouse
