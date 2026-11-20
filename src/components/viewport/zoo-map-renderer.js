@@ -64,7 +64,8 @@ export function drawGround(ctx, terrainGrid, tileSize = TILE_SIZE) {
 
 export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SIZE, selectedZoneId = null, hoveredZoneId = null) {
   for (const rect of zoneRects.values()) {
-    for (let r = rect.r0; r < rect.r0 + rect.h; r++) {
+    // 1. Draw floor tiles ONLY in room interior (r0 + 1 to r0 + h - 1), leaving title row clean
+    for (let r = rect.r0 + 1; r < rect.r0 + rect.h; r++) {
       for (let c = rect.c0; c < rect.c0 + rect.w; c++) {
         const t = terrainGrid[r]?.[c];
         if (!t) continue;
@@ -102,28 +103,53 @@ export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SI
 
     // Dedicated Title Bar row inside row r0 (full tileSize height)
     const titleH = tileSize;
+    const titleX = rx + 2;
+    const titleY = ry + 2;
+    const titleW = rw - 4;
+    const titleInnerH = titleH - 2;
+
     if (isSelected) {
-      ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
-      ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
-      ctx.strokeStyle = "#38bdf8";
+      // Solid radiant sky gradient header with high contrast
+      let fillStyle = "#0284c7";
+      if (typeof ctx.createLinearGradient === "function") {
+        const grad = ctx.createLinearGradient(titleX, titleY, titleX, titleY + titleInnerH);
+        if (grad && typeof grad.addColorStop === "function") {
+          grad.addColorStop(0, "#0284c7"); // vibrant sky-600
+          grad.addColorStop(1, "#0369a1"); // deep sky-700
+          fillStyle = grad;
+        }
+      }
+      ctx.fillStyle = fillStyle;
+      ctx.fillRect(titleX, titleY, titleW, titleInnerH);
+
+      ctx.strokeStyle = "#7dd3fc"; // bright sky-300 highlight
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+      ctx.strokeRect(titleX, titleY, titleW, titleInnerH);
     } else if (isHovered) {
-      ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
-      ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+      // Solid slate header with prominent cyan border
+      ctx.fillStyle = "#1e293b"; // solid slate-800
+      ctx.fillRect(titleX, titleY, titleW, titleInnerH);
+
+      ctx.strokeStyle = "#38bdf8"; // bright sky-400
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(titleX, titleY, titleW, titleInnerH);
     } else {
-      ctx.fillStyle = rect.biome === "exit" ? "rgba(124, 45, 18, 0.9)" : "rgba(15, 23, 42, 0.88)";
-      ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+      // Clean, completely solid background (no bleed-through)
+      ctx.fillStyle = rect.biome === "exit" ? "#431407" : "#0f172a"; // solid amber-950 or solid slate-900
+      ctx.fillRect(titleX, titleY, titleW, titleInnerH);
+
+      ctx.strokeStyle = rect.biome === "exit" ? "rgba(251, 146, 60, 0.4)" : "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(titleX, titleY, titleW, titleInnerH);
     }
 
-    // Subtle divider between title row and interior grid floor
+    // Divider between title row and interior grid floor
     ctx.strokeStyle = isSelected
+      ? "#38bdf8"
+      : isHovered
       ? "rgba(56, 189, 248, 0.6)"
-      : rect.biome === "exit" ? "rgba(251, 146, 60, 0.4)" : "rgba(255, 255, 255, 0.15)";
-    ctx.lineWidth = 1;
+      : rect.biome === "exit" ? "rgba(251, 146, 60, 0.5)" : "rgba(255, 255, 255, 0.18)";
+    ctx.lineWidth = isSelected ? 2 : 1;
     ctx.beginPath();
     ctx.moveTo(rx + 2, ry + titleH);
     ctx.lineTo(rx + rw - 2, ry + titleH);
@@ -131,8 +157,14 @@ export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SI
 
     // Centered title & emoji in header row
     const title = `${rect.node.props?.emoji || ""} ${rect.node.props?.name || "Zone"}`.trim();
-    ctx.font = "700 11px system-ui,sans-serif";
-    ctx.fillStyle = isSelected ? "#38bdf8" : rect.biome === "exit" ? "#fed7aa" : "#f8fafc";
+    ctx.font = isSelected ? "800 12px system-ui,sans-serif" : "700 11px system-ui,sans-serif";
+    ctx.fillStyle = isSelected
+      ? "#ffffff" // Pure crisp white for maximum legibility on sky blue gradient
+      : isHovered
+      ? "#38bdf8" // Bright cyan on hover
+      : rect.biome === "exit"
+      ? "#fed7aa" // Warm amber on exit
+      : "#f8fafc"; // Crisp slate-50 on default
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(title, rx + rw / 2, ry + titleH / 2);

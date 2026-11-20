@@ -73,7 +73,12 @@ export function buildProceduralMap(nodes = []) {
   for (const { zone, slot } of assignments) {
     const biome = inferBiome(zone.props);
     const pal = BIOME_PALETTES[biome] || BIOME_PALETTES.grass;
-    for (let r = slot.r0; r < slot.r0 + slot.h; r++) {
+    // Dedicated title bar row (r0): solid header metadata, no room floor pattern
+    for (let c = slot.c0; c < slot.c0 + slot.w; c++) {
+      terrainGrid[slot.r0][c] = { biome: "title", color: "#0f172a", decor: null };
+    }
+    // Room interior floor grid (r0 + 1 to r0 + h - 1)
+    for (let r = slot.r0 + 1; r < slot.r0 + slot.h; r++) {
       for (let c = slot.c0; c < slot.c0 + slot.w; c++) {
         const shadeIdx = (r * 7 + c * 13) % pal.colors.length;
         const dec = pal.decor && (r * 31 + c * 17) % 11 === 0 ? pal.decor : null;
