@@ -97,8 +97,145 @@ export class ZooCommsPanel extends HTMLElement {
     this.subEl.textContent = `${species}${trait ? ` · ${trait}` : ""} · 📍 ${zoneName}`;
 
     const carriedItems = edges.filter(e => e.source === entityId && e.type === "CARRIES").map(e => nodeById.get(e.target)).filter(Boolean);
+    const nodeLabel = Array.isArray(selectedNode.labels) ? selectedNode.labels[0] : (selectedNode.label || selectedNode.labels);
 
-    if (selectedNode.label === "Item") {
+    if (nodeLabel === "Zone") {
+      const isExit = Boolean(props.isExit);
+      const zoneEmoji = props.emoji || (isExit ? "🚪" : "📍");
+      this.avatarEl.textContent = zoneEmoji;
+      this.nameEl.textContent = name;
+      this.subEl.textContent = isExit ? "🎯 Extraction Point · Exit Zone" : "Facility Sector · Chamber";
+
+      // Items & Containers on floor of this zone
+      const floorEntities = edges
+        .filter((e) => e.target === entityId && e.type === "IN_ZONE")
+        .map((e) => nodeById.get(e.source))
+        .filter(Boolean);
+
+      const floorItems = floorEntities.filter((n) => {
+        const l = Array.isArray(n.labels) ? n.labels[0] : n.label;
+        return l === "Item";
+      });
+
+      const floorContainers = floorEntities.filter((n) => {
+        const l = Array.isArray(n.labels) ? n.labels[0] : n.label;
+        return l === "Container";
+      });
+
+      if (floorItems.length > 0 || floorContainers.length > 0) {
+        this.invEl.style.display = "flex";
+        const itemChips = floorItems.map((item) =>
+          `<span class="inv-chip">${item.props?.emoji || "📦"} ${item.props?.name || "Item"}</span>`
+        );
+        const containerChips = floorContainers.map((cont) => {
+          const isLocked = cont.props?.locked !== false;
+          return `<span class="inv-chip">${cont.props?.emoji || "🗄️"} ${cont.props?.name || "Container"} ${isLocked ? "🔒" : "🔓"}</span>`;
+        });
+        this.invEl.innerHTML = `<span class="inv-label">Floor:</span>` + [...itemChips, ...containerChips].join("");
+      } else {
+        this.invEl.style.display = "none";
+        this.invEl.innerHTML = "";
+      }
+
+      this.streamEl.innerHTML = "";
+
+      // 1. Overview
+      if (isExit) {
+        this.appendDialogue(`🚪 Facility Extraction Point\nAll squad members must navigate here through unlocked passageways to trigger ESCAPE to freedom!`, true);
+      } else {
+        this.appendDialogue(`📍 Sector Overview: ${zoneEmoji} ${name}\nFacility chamber scan active. Local occupants and connecting passageways detailed below.`);
+      }
+
+      // 2. Animals in this zone
+      const animalsInZone = floorEntities.filter((n) => {
+        const l = Array.isArray(n.labels) ? n.labels[0] : n.label;
+        return l === "Animal";
+      });
+
+      if (animalsInZone.length > 0) {
+        const animalLines = animalsInZone.map((a) => {
+          const carried = edges
+            .filter((e) => e.source === a.id && e.type === "CARRIES")
+            .map((e) => nodeById.get(e.target))
+            .filter(Boolean);
+          const carriedStr = carried.length > 0 ? ` (carrying ${carried.map((i) => `${i.props?.emoji || ""} ${i.props?.name}`).join(", ")})` : "";
+          const wanted = edges
+            .filter((e) => e.source === a.id && e.type === "WANTS")
+            .map((e) => nodeById.get(e.target))
+            .filter(Boolean);
+          const wantsStr = wanted.length > 0 ? ` ⚠️ Wants: ${wanted.map((w) => `${w.props?.emoji || ""} ${w.props?.name}`).join(", ")}` : "";
+          return `${a.props?.emoji || "🐾"} ${a.props?.name} [${a.props?.trait || "squad"}]${carriedStr}${wantsStr}`;
+        });
+        this.appendDialogue(`🐾 Squad in Sector:\n• ${animalLines.join("\n• ")}`);
+      } else {
+        this.appendDialogue(`🐾 Squad in Sector:\n• (No animals currently in this sector)`);
+      }
+
+      // 3. Connecting Pathways
+      const conns = edges.filter(
+        (e) => e.type === "CONNECTS_TO" && (e.source === entityId || e.target === entityId)
+      );
+
+      if (conns.length > 0) {
+        const routeLines = conns.map((conn) => {
+          const otherId = conn.source === entityId ? conn.target : conn.source;
+          const other = nodeById.get(otherId);
+          const otherName = other?.props?.name || "Zone";
+          const cp = conn.props || {};
+          const isLocked = cp.locked === true;
+          const icon = cp.icon || "➡️";
+
+          let statusDesc = isLocked ? `🔒 Locked (${cp.lockType || "Gate"})` : "🔓 Open";
+          if (isLocked && cp.lockType) {
+            const keyItem = nodes.find((n) => n.props?.unlocks === cp.lockType);
+            if (keyItem) {
+              const carrierEdge = edges.find((e) => e.target === keyItem.id && e.type === "CARRIES");
+              const carrierNode = carrierEdge ? nodeById.get(carrierEdge.source) : null;
+              if (carrierNode) {
+                statusDesc += ` — Key with ${carrierNode.props?.emoji || ""} ${carrierNode.props?.name}`;
+              } else {
+                const zoneEdge = edges.find((e) => e.target === keyItem.id && e.type === "IN_ZONE");
+                const zoneNode = zoneEdge ? nodeById.get(zoneEdge.target) : null;
+                if (zoneNode) {
+                  statusDesc += ` — Key in ${zoneNode.props?.name}`;
+                }
+              }
+            }
+          }
+          if (cp.trait) {
+            statusDesc += ` (${cp.trait} only)`;
+          }
+
+          return `• ${icon} To ${otherName}: ${statusDesc}`;
+        });
+        this.appendDialogue(`🚪 Connecting Passageways:\n${routeLines.join("\n")}`);
+      }
+
+      // 4. Quick-select animal pills
+      if (animalsInZone.length > 0) {
+        const repliesContainer = document.createElement("div");
+        repliesContainer.className = "inline-replies";
+        animalsInZone.forEach((animal) => {
+          const btn = document.createElement("button");
+          btn.className = "reply-pill";
+          btn.textContent = `👉 Select ${animal.props?.emoji || ""} ${animal.props?.name} (${animal.props?.trait || "squad"})`;
+          btn.addEventListener("click", () => {
+            this.setSelection(animal, { nodes, edges });
+            this.dispatchEvent(new CustomEvent("entity-select", {
+              bubbles: true,
+              composed: true,
+              detail: animal
+            }));
+          });
+          repliesContainer.appendChild(btn);
+        });
+        this.streamEl.appendChild(repliesContainer);
+      }
+
+      return;
+    }
+
+    if (nodeLabel === "Item") {
       const intel = ITEM_INTEL[name] || ITEM_INTEL.Default;
       this.invEl.style.display = "none";
       this.streamEl.innerHTML = "";

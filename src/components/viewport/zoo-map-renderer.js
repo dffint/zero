@@ -62,7 +62,7 @@ export function drawGround(ctx, terrainGrid, tileSize = TILE_SIZE) {
   }
 }
 
-export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SIZE) {
+export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SIZE, selectedZoneId = null, hoveredZoneId = null) {
   for (const rect of zoneRects.values()) {
     for (let r = rect.r0; r < rect.r0 + rect.h; r++) {
       for (let c = rect.c0; c < rect.c0 + rect.w; c++) {
@@ -87,19 +87,42 @@ export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SI
 
     const rx = rect.c0 * tileSize, ry = rect.r0 * tileSize;
     const rw = rect.w * tileSize, rh = rect.h * tileSize;
+    const isSelected = selectedZoneId && selectedZoneId === rect.node.id;
+    const isHovered = hoveredZoneId && hoveredZoneId === rect.node.id;
 
     // Chamber perimeter wall
-    ctx.strokeStyle = rect.biome === "exit" ? "#fb923c" : "rgba(255,255,255,0.25)";
-    ctx.lineWidth = 2.5;
+    if (isSelected) {
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 3;
+    } else {
+      ctx.strokeStyle = rect.biome === "exit" ? "#fb923c" : "rgba(255,255,255,0.25)";
+      ctx.lineWidth = 2.5;
+    }
     ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
 
     // Dedicated Title Bar row inside row r0 (full tileSize height)
     const titleH = tileSize;
-    ctx.fillStyle = rect.biome === "exit" ? "rgba(124, 45, 18, 0.9)" : "rgba(15, 23, 42, 0.88)";
-    ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+    if (isSelected) {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+    } else if (isHovered) {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
+      ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.5)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+    } else {
+      ctx.fillStyle = rect.biome === "exit" ? "rgba(124, 45, 18, 0.9)" : "rgba(15, 23, 42, 0.88)";
+      ctx.fillRect(rx + 2, ry + 2, rw - 4, titleH - 2);
+    }
 
     // Subtle divider between title row and interior grid floor
-    ctx.strokeStyle = rect.biome === "exit" ? "rgba(251, 146, 60, 0.4)" : "rgba(255, 255, 255, 0.15)";
+    ctx.strokeStyle = isSelected
+      ? "rgba(56, 189, 248, 0.6)"
+      : rect.biome === "exit" ? "rgba(251, 146, 60, 0.4)" : "rgba(255, 255, 255, 0.15)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(rx + 2, ry + titleH);
@@ -109,7 +132,7 @@ export function drawZoneChambers(ctx, terrainGrid, zoneRects, tileSize = TILE_SI
     // Centered title & emoji in header row
     const title = `${rect.node.props?.emoji || ""} ${rect.node.props?.name || "Zone"}`.trim();
     ctx.font = "700 11px system-ui,sans-serif";
-    ctx.fillStyle = rect.biome === "exit" ? "#fed7aa" : "#f8fafc";
+    ctx.fillStyle = isSelected ? "#38bdf8" : rect.biome === "exit" ? "#fed7aa" : "#f8fafc";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(title, rx + rw / 2, ry + titleH / 2);

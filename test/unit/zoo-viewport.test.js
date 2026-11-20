@@ -114,4 +114,54 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     expect(gateWaypoints).toBeDefined();
     expect(gateWaypoints.length).toBeGreaterThan(0);
   });
+
+  it("selects zone sector and dispatches node-select when chamber title/floor is clicked", () => {
+    const vp = new ZooViewport();
+    let emittedEvent = null;
+    vp.dispatchEvent = (ev) => { emittedEvent = ev; };
+
+    const graph = {
+      nodes: [
+        { id: 5, labels: ["Zone"], props: { name: "Touch Tank", emoji: "🐙" } },
+        { id: 6, labels: ["Zone"], props: { name: "Main Plaza", emoji: "🏛️" } }
+      ],
+      edges: [
+        { id: 10, type: "CONNECTS_TO", source: 5, target: 6 }
+      ]
+    };
+
+    vp.setGraph(graph);
+
+    const z5 = vp.zoneRects.get(5);
+    expect(z5).toBeDefined();
+
+    // Click inside Zone 5's dedicated title bar (row r0)
+    const titleClickX = (z5.c0 + 0.5) * 40;
+    const titleClickY = (z5.r0 + 0.5) * 40;
+
+    vp._handleClick({ clientX: titleClickX, clientY: titleClickY });
+
+    expect(vp.selectedZoneId).toBe(5);
+    expect(vp.selectedAnimalId).toBeNull();
+    expect(vp.selectedBarrier).toBeNull();
+    expect(emittedEvent).toBeDefined();
+    expect(emittedEvent.type).toBe("node-select");
+    expect(emittedEvent.detail.id).toBe(5);
+    expect(emittedEvent.detail.label).toBe("Zone");
+    expect(emittedEvent.detail.props.name).toBe("Touch Tank");
+
+    // Hover over Zone 6
+    const z6 = vp.zoneRects.get(6);
+    const z6X = (z6.c0 + 0.5) * 40;
+    const z6Y = (z6.r0 + 0.5) * 40;
+
+    vp._handleMouseMove({ clientX: z6X, clientY: z6Y });
+    expect(vp.hoveredZoneId).toBe(6);
+    expect(vp.canvas.style.cursor).toBe("pointer");
+
+    // Mouse leave resets hover
+    vp._handleMouseLeave();
+    expect(vp.hoveredZoneId).toBeNull();
+    expect(vp.canvas.style.cursor).toBe("default");
+  });
 });

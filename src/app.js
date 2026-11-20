@@ -79,6 +79,8 @@ async function loadLevel(index) {
   selectedNode = null;
   selectedEdge = null;
   zooMap.selectedAnimalId = null;
+  zooMap.selectedZoneId = null;
+  zooMap.selectedBarrier = null;
   commsPanel.reset(level.title);
   await executeStatements(level.cypherSeed);
   await refreshAll(level);
@@ -170,6 +172,30 @@ zooMap.addEventListener("barrier-select", (e) => {
   selectedNode = null;
   selectedEdge = null;
   commsPanel.setBarrierSelection(e.detail, latestSnapshot);
+});
+
+commsPanel.addEventListener("entity-select", (e) => {
+  const node = e.detail;
+  if (!node) return;
+  selectedNode = {
+    id: node.id,
+    label: Array.isArray(node.labels) ? node.labels[0] : (node.label || node.labels || "Animal"),
+    labels: Array.isArray(node.labels) ? node.labels : [node.label || "Animal"],
+    props: node.props || {}
+  };
+  selectedEdge = null;
+  if (zooMap) {
+    zooMap.selectedAnimalId = node.id;
+    zooMap.selectedZoneId = null;
+    zooMap.selectedBarrier = null;
+    if (zooMap.hintEl) {
+      zooMap.hintEl.textContent = `Selected: ${node.props?.emoji || "🐾"} ${node.props?.name || node.id} (Animal)`;
+    }
+    if (typeof zooMap._render === "function") zooMap._render();
+  }
+  studioDrawer.repl.inspectNode(selectedNode);
+  commsPanel.setSelection(selectedNode, latestSnapshot);
+  studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
 });
 
 visualizer.addEventListener("node-select", (e) => {

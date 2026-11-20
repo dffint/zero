@@ -24,6 +24,8 @@ export class ZooViewport extends HTMLElement {
     this.nodes = [];
     this.edges = [];
     this.selectedAnimalId = null;
+    this.selectedZoneId = null;
+    this.hoveredZoneId = null;
     this.barriers = [];
     this.hoveredBarrier = null;
     this.selectedBarrier = null;
@@ -365,17 +367,46 @@ export class ZooViewport extends HTMLElement {
       }
     }
 
+    let foundZoneId = null;
+    if (!foundBarrier && this.zoneRects) {
+      for (const z of this.zoneRects.values()) {
+        const rx = z.c0 * TILE_SIZE, ry = z.r0 * TILE_SIZE;
+        const rw = z.w * TILE_SIZE, rh = z.h * TILE_SIZE;
+        if (mouseX >= rx && mouseX <= rx + rw && mouseY >= ry && mouseY <= ry + rh) {
+          foundZoneId = z.node.id;
+          break;
+        }
+      }
+    }
+
+    let needsRender = false;
     if (foundBarrier !== this.hoveredBarrier) {
       this.hoveredBarrier = foundBarrier;
-      this.canvas.style.cursor = foundBarrier ? "pointer" : "default";
+      needsRender = true;
+    }
+    if (foundZoneId !== this.hoveredZoneId) {
+      this.hoveredZoneId = foundZoneId;
+      needsRender = true;
+    }
+
+    this.canvas.style.cursor = (foundBarrier || foundZoneId) ? "pointer" : "default";
+    if (needsRender) {
       this._render();
     }
   }
 
   _handleMouseLeave() {
+    let needsRender = false;
     if (this.hoveredBarrier) {
       this.hoveredBarrier = null;
-      this.canvas.style.cursor = "default";
+      needsRender = true;
+    }
+    if (this.hoveredZoneId) {
+      this.hoveredZoneId = null;
+      needsRender = true;
+    }
+    this.canvas.style.cursor = "default";
+    if (needsRender) {
       this._render();
     }
   }
@@ -390,6 +421,7 @@ export class ZooViewport extends HTMLElement {
       if (Math.hypot(clickX - b.x, clickY - b.y) <= b.radius) {
         this.selectedBarrier = b;
         this.selectedAnimalId = null;
+        this.selectedZoneId = null;
         const status = b.isGate ? (b.isLocked ? "Locked" : "Unlocked") : "Passage";
         this.hintEl.textContent = `Selected Barrier: ${b.icon} ${status} (${b.lockType || b.trait || "Standard"})`;
         this.dispatchEvent(new CustomEvent("barrier-select", {
@@ -423,13 +455,55 @@ export class ZooViewport extends HTMLElement {
 
     if (clicked) {
       this.selectedAnimalId = clicked.id;
+      this.selectedZoneId = null;
       const label = Array.isArray(clicked.labels) ? clicked.labels[0] : "Node";
       const name = clicked.props?.name || clicked.id;
       const emoji = clicked.props?.emoji || "🐾";
       this.hintEl.textContent = `Selected: ${emoji} ${name} (${label})`;
-      this.dispatchEvent(new CustomEvent("node-select", { detail: { id: clicked.id, label, props: clicked.props || {} } }));
+      this.dispatchEvent(new CustomEvent("node-select", {
+        detail: {
+          id: clicked.id,
+          label,
+          labels: clicked.labels || [label],
+          props: clicked.props || {}
+        }
+      }));
       this._render();
+      return;
     }
+
+    // 3. Chamber / Title bar click
+    if (this.zoneRects) {
+      for (const z of this.zoneRects.values()) {
+        const rx = z.c0 * TILE_SIZE, ry = z.r0 * TILE_SIZE;
+        const rw = z.w * TILE_SIZE, rh = z.h * TILE_SIZE;
+        if (clickX >= rx && clickX <= rx + rw && clickY >= ry && clickY <= ry + rh) {
+          this.selectedZoneId = z.node.id;
+          this.selectedAnimalId = null;
+          this.selectedBarrier = null;
+          const name = z.node.props?.name || z.node.id;
+          const emoji = z.node.props?.emoji || "🏛️";
+          this.hintEl.textContent = `Selected Sector: ${emoji} ${name} (Zone)`;
+          this.dispatchEvent(new CustomEvent("node-select", {
+            detail: {
+              id: z.node.id,
+              label: "Zone",
+              labels: ["Zone"],
+              props: z.node.props || {}
+            }
+          }));
+          this._render();
+          return;
+        }
+      }
+    }
+
+    // Clicked outside
+    this.selectedAnimalId = null;
+    this.selectedZoneId = null;
+    this.selectedBarrier = null;
+    this.hintEl.textContent = "Click an animal, sector title, or lock to inspect actions";
+    this._render();
   }
 
   _startAnimLoop() {
@@ -549,7 +623,7 @@ export class ZooViewport extends HTMLElement {
     this.barriers = collectedBarriers;
 
     // 3. Zone chambers (room walls and floor biomes on top of pipe ends)
-    drawZoneChambers(ctx, this.terrainGrid, this.zoneRects);
+    drawZoneChambers(ctx, this.terrainGrid, this.zoneRects, TILE_SIZE, this.selectedZoneId, this.hoveredZoneId);
 
     // Barriers & gates
     drawBarriers(
