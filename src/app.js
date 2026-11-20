@@ -25,6 +25,7 @@ const relate = new RelateClient();
 const heistSession = new HeistSession();
 let currentLevelIndex = 0;
 let selectedNode = null;
+let selectedEdge = null;
 let latestSnapshot = { nodes: [], edges: [] };
 let activeLevels = [];
 
@@ -76,6 +77,7 @@ async function loadLevel(index) {
   currentLevelIndex = index;
   heistSession.reset(level);
   selectedNode = null;
+  selectedEdge = null;
   zooMap.selectedAnimalId = null;
   commsPanel.reset(level.title);
   await executeStatements(level.cypherSeed);
@@ -110,6 +112,12 @@ async function refreshAll(levelOverride) {
       };
       commsPanel.setSelection(selectedNode, latestSnapshot);
       studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
+    }
+  } else if (selectedEdge) {
+    const freshEdge = latestSnapshot.edges.find((e) => e.id === selectedEdge.id);
+    if (freshEdge) {
+      selectedEdge = freshEdge;
+      studioDrawer.setSelection({ edge: freshEdge, nodeMap: visualizer.nodeMap });
     }
   }
 
@@ -148,20 +156,37 @@ btnGraph.addEventListener("click", () => {
 // Selection & Inspection Wiring
 zooMap.addEventListener("node-select", (e) => {
   selectedNode = e.detail;
+  selectedEdge = null;
   studioDrawer.repl.inspectNode(selectedNode);
   commsPanel.setSelection(selectedNode, latestSnapshot);
   studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
 });
 
+zooMap.addEventListener("barrier-select", (e) => {
+  selectedNode = null;
+  selectedEdge = null;
+  commsPanel.setBarrierSelection(e.detail, latestSnapshot);
+});
+
 visualizer.addEventListener("node-select", (e) => {
   selectedNode = e.detail.node;
+  selectedEdge = null;
   studioDrawer.repl.inspectNode(selectedNode);
   commsPanel.setSelection(selectedNode, latestSnapshot);
   studioDrawer.setSelection(e.detail);
 });
 
 visualizer.addEventListener("edge-select", (e) => {
+  selectedEdge = e.detail.edge;
+  selectedNode = null;
   studioDrawer.setSelection(e.detail);
+});
+
+document.addEventListener("edge-select", (e) => {
+  if (e.target !== visualizer) {
+    selectedEdge = e.detail.edge;
+    selectedNode = null;
+  }
 });
 
 studioDrawer.addEventListener("edge-type-change", (e) => {
@@ -225,6 +250,18 @@ document.addEventListener("node-delete", async (e) => {
 
 document.addEventListener("edge-delete", async (e) => {
   const cypher = CypherMutations.deleteEdge(e.detail.id);
+  await executeStatements(cypher);
+  await refreshAll();
+});
+
+document.addEventListener("edge-add-reverse", async (e) => {
+  const cypher = `MATCH (b), (a) WHERE id(b) = ${e.detail.sourceId} AND id(a) = ${e.detail.targetId} CREATE (b)-[r:CONNECTS_TO {icon: '➡️', locked: false}]->(a);`;
+  await executeStatements(cypher);
+  await refreshAll();
+});
+
+document.addEventListener("edge-toggle-bidirectional", async (e) => {
+  const cypher = CypherMutations.toggleBidirectionalEdge(e.detail);
   await executeStatements(cypher);
   await refreshAll();
 });

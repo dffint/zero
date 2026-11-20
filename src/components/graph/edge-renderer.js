@@ -52,6 +52,38 @@ export function buildEdgeTooltip(edge, sNode, tNode) {
 }
 
 /**
+ * Formats a clean, multi-line ASCII Cypher snippet for display in Inspector.
+ */
+export function formatMultiLineEdgeCypher(edge, sNode, tNode) {
+  if (!edge || !sNode || !tNode) return "";
+  const sLabel = sNode.label || "Node";
+  const tLabel = tNode.label || "Node";
+  const sName = sNode.name || sNode.id;
+  const tName = tNode.name || tNode.id;
+
+  const props = edge.props || {};
+  const propPairs = Object.entries(props)
+    .filter(([k, v]) => v !== undefined && v !== null && v !== false && k !== "id")
+    .map(([k, v]) => `${k}: ${typeof v === "string" ? `"${v}"` : v}`);
+
+  const propStr = propPairs.length > 0 ? ` {${propPairs.join(", ")}}` : "";
+  return `(:${sLabel} {name: "${sName}"})\n  -[:${edge.type}${propStr}]->\n(:${tLabel} {name: "${tName}"})`;
+}
+
+/**
+ * Builds an executable openCypher MATCH query for REPL execution.
+ */
+export function buildEdgeMatchQuery(edge, sNode, tNode) {
+  if (!edge || !sNode || !tNode) return "";
+  const sLabel = sNode.label || "Node";
+  const tLabel = tNode.label || "Node";
+  const sName = sNode.name || sNode.id;
+  const tName = tNode.name || tNode.id;
+
+  return `MATCH (s:${sLabel} {name: "${sName}"})-[r:${edge.type}]->(t:${tLabel} {name: "${tName}"}) RETURN s, r, t;`;
+}
+
+/**
  * Evaluates whether two opposing edges between same nodes are symmetric.
  */
 export function areEdgesSymmetric(edgeA, edgeB) {
@@ -93,29 +125,16 @@ export function analyzeEdgeLayout(edges, nodeMap) {
     );
 
     if (reverseEdge) {
-      if (areEdgesSymmetric(edge, reverseEdge)) {
-        // Symmetric bidirectional straight line
-        processed.add(edge.id);
-        processed.add(reverseEdge.id);
-        layoutItems.push({
-          kind: "symmetric_pair",
-          edgeA: edge,
-          edgeB: reverseEdge,
-          s,
-          t
-        });
-      } else {
-        // Asymmetric curved pair
-        processed.add(edge.id);
-        processed.add(reverseEdge.id);
-        layoutItems.push({
-          kind: "curved_asymmetric",
-          edgeA: edge,
-          edgeB: reverseEdge,
-          s,
-          t
-        });
-      }
+      // Opposing edge exists: render as dual curved rails so each direction is individually selectable and editable
+      processed.add(edge.id);
+      processed.add(reverseEdge.id);
+      layoutItems.push({
+        kind: "curved_pair",
+        edgeA: edge,
+        edgeB: reverseEdge,
+        s,
+        t
+      });
     } else {
       // Single directed edge
       processed.add(edge.id);
@@ -141,10 +160,7 @@ export function findEdgeAtPosition(pos, edges, nodeMap, tolerance = 14) {
     if (item.kind === "single") {
       const d = pointToSegmentDistance(pos, item.s, item.t);
       if (d <= tolerance) return item.edge;
-    } else if (item.kind === "symmetric_pair") {
-      const d = pointToSegmentDistance(pos, item.s, item.t);
-      if (d <= tolerance) return item.edgeA;
-    } else if (item.kind === "curved_asymmetric") {
+    } else if (item.kind === "curved_pair" || item.kind === "curved_asymmetric") {
       const { s, t, edgeA, edgeB } = item;
       const angle = Math.atan2(t.y - s.y, t.x - s.x);
       const perpX = -Math.sin(angle);
@@ -153,12 +169,12 @@ export function findEdgeAtPosition(pos, edges, nodeMap, tolerance = 14) {
       const midY = (s.y + t.y) / 2;
       const offset = 34;
 
-      // Curve A (curves along +perp)
+      // Curve A (curves along +perp: s -> t)
       const ctrlA = { x: midX + perpX * offset, y: midY + perpY * offset };
       const distA = distanceToQuadBezier(pos, s, ctrlA, t);
       if (distA <= tolerance) return edgeA;
 
-      // Curve B (t -> s, curves along -perp from s->t, i.e. to right of travel)
+      // Curve B (curves along -perp: t -> s)
       const ctrlB = { x: midX - perpX * offset, y: midY - perpY * offset };
       const distB = distanceToQuadBezier(pos, t, ctrlB, s);
       if (distB <= tolerance) return edgeB;
@@ -190,21 +206,19 @@ export function drawGraphEdges(ctx, edges, nodeMap, selectedEdge, hoveredEdge) {
 
   for (const item of layoutItems) {
     if (item.kind === "single") {
-      drawStraightEdge(ctx, item.edge, item.s, item.t, false, selectedEdge, hoveredEdge);
-    } else if (item.kind === "symmetric_pair") {
-      drawStraightEdge(ctx, item.edgeA, item.s, item.t, true, selectedEdge, hoveredEdge, item.edgeB);
-    } else if (item.kind === "curved_asymmetric") {
+      drawStraightEdge(ctx, item.edge, item.s, item.t, selectedEdge, hoveredEdge);
+    } else if (item.kind === "curved_pair" || item.kind === "curved_asymmetric") {
       drawAsymmetricCurvedPair(ctx, item.edgeA, item.edgeB, item.s, item.t, selectedEdge, hoveredEdge);
     }
   }
 }
 
 /**
- * Draws a straight directed or symmetric bidirectional edge.
+ * Draws a straight directed edge.
  */
-function drawStraightEdge(ctx, edge, s, t, isBidirectional, selectedEdge, hoveredEdge, reverseEdge = null) {
-  const isSelected = selectedEdge && (selectedEdge.id === edge.id || (reverseEdge && selectedEdge.id === reverseEdge.id));
-  const isHovered = hoveredEdge && (hoveredEdge.id === edge.id || (reverseEdge && hoveredEdge.id === reverseEdge.id));
+function drawStraightEdge(ctx, edge, s, t, selectedEdge, hoveredEdge) {
+  const isSelected = selectedEdge && selectedEdge.id === edge.id;
+  const isHovered = hoveredEdge && hoveredEdge.id === edge.id;
 
   let style = EDGE_STYLES[edge.type] || EDGE_STYLES.CONNECTS_TO;
   let icon = "";
@@ -220,8 +234,8 @@ function drawStraightEdge(ctx, edge, s, t, isBidirectional, selectedEdge, hovere
   const rT = t.radius || 24;
   const angle = Math.atan2(t.y - s.y, t.x - s.x);
 
-  const startX = s.x + Math.cos(angle) * (rS + (isBidirectional ? 4 : 0));
-  const startY = s.y + Math.sin(angle) * (rS + (isBidirectional ? 4 : 0));
+  const startX = s.x + Math.cos(angle) * rS;
+  const startY = s.y + Math.sin(angle) * rS;
   const endX = t.x - Math.cos(angle) * (rT + 4);
   const endY = t.y - Math.sin(angle) * (rT + 4);
 
@@ -252,11 +266,6 @@ function drawStraightEdge(ctx, edge, s, t, isBidirectional, selectedEdge, hovere
   // Forward arrow
   if (style.arrow) {
     drawArrowHead(ctx, startX, startY, endX, endY, isSelected ? "#38bdf8" : style.stroke, 10);
-  }
-
-  // Backward arrow if bidirectional
-  if (isBidirectional && style.arrow) {
-    drawArrowHead(ctx, endX, endY, startX, startY, isSelected ? "#38bdf8" : style.stroke, 10);
   }
 
   // End-anchored portal badge at 20% distance from source (or 80% if locked on target)

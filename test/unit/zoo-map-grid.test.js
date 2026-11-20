@@ -1,0 +1,157 @@
+import { describe, it, expect } from "bun:test";
+import {
+  inferBiome,
+  buildProceduralMap,
+  computePositions,
+  COLS,
+  ROWS
+} from "../../src/components/viewport/zoo-map-grid.js";
+import { buildOrthogonalTilePath } from "../../src/components/viewport/zoo-map-pathfinder.js";
+import { drawGround, drawChunkyPipe, drawZoneChambers } from "../../src/components/viewport/zoo-map-renderer.js";
+
+describe("Zoo Map Grid & Biome Logic", () => {
+  it("infers biomes correctly based on props and room name heuristics", () => {
+    expect(inferBiome({ name: "Penguin Pool" })).toBe("water");
+    expect(inferBiome({ name: "Central Plaza" })).toBe("plaza");
+    expect(inferBiome({ name: "Desert Pavilion" })).toBe("sand");
+    expect(inferBiome({ name: "Pump Station" })).toBe("metal");
+    expect(inferBiome({ isExit: true })).toBe("exit");
+    expect(inferBiome({ biome: "ice" })).toBe("ice");
+    expect(inferBiome({ name: "Monkey Haven" })).toBe("grass");
+  });
+
+  it("buildProceduralMap lays out zone chambers and terrain grid", () => {
+    const nodes = [
+      { id: "z1", labels: ["Zone"], props: { name: "Habitat A" } },
+      { id: "z2", labels: ["Zone"], props: { name: "Arctic Tank", biome: "ice" } },
+      { id: "z_exit", labels: ["Zone"], props: { name: "Freedom Gate", isExit: true } }
+    ];
+    const { terrainGrid, zoneRects } = buildProceduralMap(nodes);
+
+    expect(terrainGrid.length).toBe(ROWS);
+    expect(terrainGrid[0].length).toBe(COLS);
+    expect(zoneRects.size).toBe(3);
+
+    const r1 = zoneRects.get("z1");
+    expect(r1).toBeDefined();
+    expect(r1.cx).toBeGreaterThan(0);
+    expect(r1.cy).toBeGreaterThan(0);
+
+    const rExit = zoneRects.get("z_exit");
+    expect(rExit.biome).toBe("exit");
+  });
+
+  it("computes entity positions respecting zone assignments and carried items", () => {
+    const nodes = [
+      { id: "z1", labels: ["Zone"], props: { name: "Aviary" } },
+      { id: "a1", labels: ["Animal"], props: { name: "Milo" } },
+      { id: "i1", labels: ["Item"], props: { name: "Banana" } },
+      { id: "i2", labels: ["Item"], props: { name: "Keycard" } }
+    ];
+    const edges = [
+      { id: "e1", type: "IN_ZONE", source: "a1", target: "z1" },
+      { id: "e2", type: "CARRIES", source: "a1", target: "i1" },
+      { id: "e3", type: "IN_ZONE", source: "i2", target: "z1" }
+    ];
+
+    const { terrainGrid, zoneRects } = buildProceduralMap(nodes);
+    const posMap = computePositions(nodes, edges, zoneRects, terrainGrid, buildOrthogonalTilePath);
+
+    // Zone itself has position
+    expect(posMap.has("z1")).toBe(true);
+
+    // Milo is in zone 1
+    const miloEntry = posMap.get("a1");
+    expect(miloEntry).toBeDefined();
+    expect(miloEntry.carriedItems.length).toBe(1);
+    expect(miloEntry.carriedItems[0].props.name).toBe("Banana");
+
+    // Carried Banana does not get separate loose floor position
+    expect(posMap.has("i1")).toBe(false);
+
+    // Loose Keycard gets a floor position in zone 1
+    const keyEntry = posMap.get("i2");
+    expect(keyEntry).toBeDefined();
+    expect(keyEntry.node.props.name).toBe("Keycard");
+  });
+});
+
+describe("Zoo Map Orthogonal Pathfinder", () => {
+  const zA = { c0: 1, r0: 1, w: 3, h: 3, cx: 2, cy: 2 };
+  const zB = { c0: 7, r0: 1, w: 3, h: 3, cx: 8, cy: 2 };
+
+  it("builds standard ground corridor path between horizontal zones", () => {
+    const path = buildOrthogonalTilePath(zA, zB, null);
+    expect(path.length).toBeGreaterThan(1);
+    expect(path[0]).toEqual([3, 2]); // starts at right boundary of zA
+    expect(path[path.length - 1]).toEqual([7, 2]); // reaches left boundary of zB
+  });
+
+  it("routes aquatic channels via lower channel corridor", () => {
+    const path = buildOrthogonalTilePath(zA, zB, "aquatic");
+    expect(path.length).toBeGreaterThan(1);
+    // starts at bottom of zA
+    expect(path[0]).toEqual([zA.cx, zA.r0 + zA.h - 1]);
+    // drops down lower than the start row
+    const maxRow = Math.max(...path.map(([_, r]) => r));
+    expect(maxRow).toBeGreaterThan(zA.r0 + zA.h - 1);
+  });
+
+  it("routes climber ladders via upper ceiling corridor", () => {
+    const path = buildOrthogonalTilePath(zA, zB, "climber");
+    expect(path.length).toBeGreaterThan(1);
+    // starts at top of zA
+    expect(path[0]).toEqual([zA.cx, zA.r0]);
+    // ascends to ceiling row
+    const minRow = Math.min(...path.map(([_, r]) => r));
+    expect(minRow).toBeLessThan(zA.r0);
+  });
+});
+
+describe("Zoo Map Rendering Pipelines", () => {
+  it("renders ground tiles, pipes, and chambers in layered succession without throwing", () => {
+    const drawCalls = [];
+    const mockCtx = {
+      save: () => drawCalls.push("save"),
+      restore: () => drawCalls.push("restore"),
+      beginPath: () => drawCalls.push("beginPath"),
+      moveTo: () => drawCalls.push("moveTo"),
+      lineTo: () => drawCalls.push("lineTo"),
+      stroke: () => drawCalls.push("stroke"),
+      fill: () => drawCalls.push("fill"),
+      fillRect: () => drawCalls.push("fillRect"),
+      strokeRect: () => drawCalls.push("strokeRect"),
+      arc: () => drawCalls.push("arc"),
+      fillText: () => drawCalls.push("fillText"),
+      setLineDash: () => {},
+      measureText: () => ({ width: 80 }),
+      set strokeStyle(v) {},
+      set fillStyle(v) {},
+      set lineWidth(v) {},
+      set lineCap(v) {},
+      set lineJoin(v) {},
+      set font(v) {},
+      set textAlign(v) {},
+      set textBaseline(v) {},
+      set globalAlpha(v) {}
+    };
+
+    const { terrainGrid, zoneRects } = buildProceduralMap([
+      { id: "z1", labels: ["Zone"], props: { name: "Room 1" } },
+      { id: "z2", labels: ["Zone"], props: { name: "Room 2" } }
+    ]);
+
+    // 1. Ground tiles
+    drawGround(mockCtx, terrainGrid);
+    expect(drawCalls.filter(c => c === "fillRect").length).toBeGreaterThan(0);
+
+    // 2. Chunky pipe
+    const path = [[1, 1], [2, 1], [3, 1]];
+    drawChunkyPipe(mockCtx, path, "#15803d", "#86efac", false);
+    expect(drawCalls.filter(c => c === "stroke").length).toBeGreaterThan(0);
+
+    // 3. Zone chambers
+    drawZoneChambers(mockCtx, terrainGrid, zoneRects);
+    expect(drawCalls.filter(c => c === "strokeRect").length).toBeGreaterThan(0);
+  });
+});

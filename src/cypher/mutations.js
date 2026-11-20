@@ -18,8 +18,41 @@ export const CypherMutations = {
   },
 
   createEdge: ({ sourceId, targetId, relType, extraProps = "" }) => {
+    const stmts = [];
     const propStr = extraProps || (relType === "CONNECTS_TO" ? " {icon: '➡️', locked: false}" : "");
-    return `MATCH (a), (b) WHERE id(a) = ${sourceId} AND id(b) = ${targetId} CREATE (a)-[r:${relType}${propStr}]->(b) RETURN a.name AS from, type(r) AS rel, b.name AS to;`;
+
+    if (relType === "CARRIES") {
+      // Cardinality: 1 carrier per item; item cannot be in a zone
+      stmts.push(`MATCH ()-[r:CARRIES]->(i) WHERE id(i) = ${targetId} DELETE r`);
+      stmts.push(`MATCH (i)-[r:IN_ZONE]->() WHERE id(i) = ${targetId} DELETE r`);
+    } else if (relType === "IN_ZONE") {
+      // Cardinality: 1 zone per item/animal; item cannot be carried
+      stmts.push(`MATCH ()-[r:CARRIES]->(i) WHERE id(i) = ${sourceId} DELETE r`);
+      stmts.push(`MATCH (e)-[r:IN_ZONE]->() WHERE id(e) = ${sourceId} DELETE r`);
+    } else if (relType === "WANTS") {
+      // Cardinality: 1 craving per animal
+      stmts.push(`MATCH (a)-[r:WANTS]->() WHERE id(a) = ${sourceId} DELETE r`);
+    }
+
+    stmts.push(`MATCH (a), (b) WHERE id(a) = ${sourceId} AND id(b) = ${targetId} CREATE (a)-[r:${relType}${propStr}]->(b) RETURN a.name AS from, type(r) AS rel, b.name AS to`);
+
+    return stmts.map((s) => s.trim() + ";").join(" ");
+  },
+
+  toggleBidirectionalEdge: ({ sourceId, targetId, makeBidirectional, props = {} }) => {
+    if (makeBidirectional) {
+      const formatted = Object.entries(props)
+        .filter(([k, v]) => v !== undefined && v !== null && k !== "id")
+        .map(([k, v]) => {
+          if (typeof v === "boolean" || typeof v === "number") return `${k}: ${v}`;
+          return `${k}: '${String(v).replace(/'/g, "\\'")}'`;
+        })
+        .join(", ");
+      const propStr = formatted ? ` {${formatted}}` : " {icon: '➡️', locked: false}";
+      return `MATCH (b), (a) WHERE id(b) = ${targetId} AND id(a) = ${sourceId} CREATE (b)-[r:CONNECTS_TO${propStr}]->(a) RETURN b.name AS from, type(r) AS rel, a.name AS to;`;
+    } else {
+      return `MATCH (b)-[r:CONNECTS_TO]->(a) WHERE id(b) = ${targetId} AND id(a) = ${sourceId} DELETE r;`;
+    }
   },
 
   deleteNode: (nodeId) => {

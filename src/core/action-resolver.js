@@ -241,4 +241,55 @@ export class ActionResolver {
   static getAvailableActions(selectedNode, graphSnapshot) {
     return ActionResolver.resolve(selectedNode, graphSnapshot).actions;
   }
+
+  /**
+   * Resolves contextual status and unlockability for an inspected barrier.
+   */
+  static inspectBarrier(barrier, { nodes = [], edges = [] } = {}) {
+    if (!barrier) return null;
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const edge = barrier.edge || {};
+    const props = edge.props || {};
+    const lockType = barrier.lockType || props.lockType || null;
+    const isLocked = barrier.locked ?? props.locked ?? false;
+    const trait = barrier.trait || props.trait || null;
+
+    const sourceZone = barrier.sourceZone || nodeById.get(edge.source);
+    const targetZone = barrier.targetZone || nodeById.get(edge.target);
+
+    // Find key item in zoo
+    let keyItem = null;
+    if (lockType) {
+      keyItem = nodes.find(
+        (n) => (n.label === "Item" || (Array.isArray(n.labels) && n.labels.includes("Item"))) &&
+               n.props?.unlocks === lockType
+      ) || null;
+    }
+
+    let carrierNode = null;
+    let keyZoneNode = null;
+    if (keyItem) {
+      const carryEdge = edges.find((e) => e.type === "CARRIES" && e.target === keyItem.id);
+      if (carryEdge) {
+        carrierNode = nodeById.get(carryEdge.source) || null;
+      } else {
+        const inZoneEdge = edges.find((e) => e.type === "IN_ZONE" && e.source === keyItem.id);
+        if (inZoneEdge) {
+          keyZoneNode = nodeById.get(inZoneEdge.target) || null;
+        }
+      }
+    }
+
+    return {
+      edgeId: edge.id,
+      isLocked,
+      lockType,
+      trait,
+      sourceZone,
+      targetZone,
+      keyItem,
+      carrierNode,
+      keyZoneNode
+    };
+  }
 }

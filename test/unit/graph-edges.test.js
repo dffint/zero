@@ -8,7 +8,9 @@ import {
 import {
   areEdgesSymmetric,
   analyzeEdgeLayout,
-  buildEdgeTooltip
+  buildEdgeTooltip,
+  formatMultiLineEdgeCypher,
+  buildEdgeMatchQuery
 } from "../../src/components/graph/edge-renderer.js";
 
 describe("Graph X-Ray Edge Geometry & Inference", () => {
@@ -91,7 +93,7 @@ describe("Graph X-Ray Edge Layout & Symmetry Analysis", () => {
 
     const layout = analyzeEdgeLayout([climberEdge, aquaticEdge], nodeMap);
     expect(layout.length).toBe(1);
-    expect(layout[0].kind).toBe("curved_asymmetric");
+    expect(layout[0].kind).toBe("curved_pair");
   });
 
   it("formats Cypher syntax tooltips with properties", () => {
@@ -112,6 +114,25 @@ describe("Graph X-Ray Edge Layout & Symmetry Analysis", () => {
 
     expect(buildEdgeTooltip(lockedEdge, zoneA, zoneB)).toBe(
       '(:Zone {name:"Plaza"})-[:CONNECTS_TO {locked:true, mechanism:"keycard-red"}]->(:Zone {name:"Exit"})'
+    );
+  });
+
+  it("formats multi-line Cypher snippets and valid REPL MATCH queries", () => {
+    const zoneA = { label: "Zone", name: "Primate Enclosure" };
+    const zoneB = { label: "Zone", name: "Maintenance Plaza" };
+    const edge = {
+      type: "CONNECTS_TO",
+      props: { locked: true, gateId: "north_gate" }
+    };
+
+    const snippet = formatMultiLineEdgeCypher(edge, zoneA, zoneB);
+    expect(snippet).toContain('(:Zone {name: "Primate Enclosure"})');
+    expect(snippet).toContain('-[:CONNECTS_TO {locked: true, gateId: "north_gate"}]->');
+    expect(snippet).toContain('(:Zone {name: "Maintenance Plaza"})');
+
+    const matchQuery = buildEdgeMatchQuery(edge, zoneA, zoneB);
+    expect(matchQuery).toBe(
+      'MATCH (s:Zone {name: "Primate Enclosure"})-[r:CONNECTS_TO]->(t:Zone {name: "Maintenance Plaza"}) RETURN s, r, t;'
     );
   });
 });

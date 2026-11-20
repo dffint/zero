@@ -176,6 +176,57 @@ export class ZooCommsPanel extends HTMLElement {
       this.streamEl.appendChild(repliesContainer);
     }
   }
+
+  setBarrierSelection(barrierInfo, { nodes = [], edges = [] } = {}) {
+    if (!barrierInfo) return;
+    const intel = ActionResolver.inspectBarrier(barrierInfo, { nodes, edges });
+    if (!intel) return;
+
+    this.invEl.style.display = "none";
+    this.streamEl.innerHTML = "";
+
+    const icon = barrierInfo.icon || (intel.isLocked ? "🔒" : "🚪");
+    this.avatarEl.textContent = icon;
+
+    let barrierTitle = "Passageway Gate";
+    if (intel.isLocked) {
+      if (intel.lockType === "security_gate") barrierTitle = "Security Gate";
+      else if (intel.lockType === "pipe_valve") barrierTitle = "Pipe Valve";
+      else if (intel.lockType === "cage_lock") barrierTitle = "Cage Lock";
+      else barrierTitle = "Locked Gate";
+    }
+    this.nameEl.textContent = barrierTitle;
+
+    const sName = intel.sourceZone?.props?.name || intel.sourceZone?.name || "Zone";
+    const tName = intel.targetZone?.props?.name || intel.targetZone?.name || "Zone";
+    this.subEl.textContent = `Between ${sName} and ${tName}`;
+
+    if (intel.isLocked) {
+      const lockName = intel.lockType || "security_gate";
+      this.appendDialogue(`🔒 Security Barrier: Locked (${lockName})\nThis passageway is currently sealed shut.`, true);
+
+      if (intel.keyItem) {
+        const kEmoji = intel.keyItem.props?.emoji || "🔑";
+        const kName = intel.keyItem.props?.name || "Key";
+        if (intel.carrierNode) {
+          const cEmoji = intel.carrierNode.props?.emoji || "🐾";
+          const cName = intel.carrierNode.props?.name || "Teammate";
+          this.appendDialogue(`💡 Keyholder Intel: ${kEmoji} ${kName} is carried by ${cEmoji} ${cName}. Move ${cName} here to open!`);
+        } else if (intel.keyZoneNode) {
+          const zName = intel.keyZoneNode.props?.name || "the zoo";
+          this.appendDialogue(`📍 Key Location: ${kEmoji} ${kName} is sitting on the ground in ${zName}.`);
+        }
+      } else {
+        this.appendDialogue(`⚠️ Intel: No matching key found on zoo grounds.`);
+      }
+    } else {
+      this.appendDialogue(`🔓 Passageway Unlocked: Free transit between ${sName} and ${tName}.`);
+    }
+
+    if (intel.trait) {
+      this.appendDialogue(`🪜 Trait Required: '${intel.trait}'. Only animals with this trait can traverse.`);
+    }
+  }
 }
 
 customElements.define("zoo-comms-panel", ZooCommsPanel);

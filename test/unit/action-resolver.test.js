@@ -131,4 +131,38 @@ describe("ActionResolver Pure Domain Tests", () => {
     expect(tradeAction.rewardItemId).toBe(20);
     expect(tradeAction.cypher).toContain("DELETE c1,c2,w");
   });
+
+  it("inspects barrier and identifies keyholder and location", () => {
+    const milo = { id: 1, label: "Animal", props: { name: "Milo" } };
+    const keycard = { id: 2, label: "Item", props: { name: "Keycard", unlocks: "security_gate" } };
+    const z1 = { id: 10, label: "Zone", props: { name: "Plaza" } };
+    const z2 = { id: 20, label: "Zone", props: { name: "Exit" } };
+    const lockedGate = {
+      id: 300,
+      source: 10,
+      target: 20,
+      type: "CONNECTS_TO",
+      props: { locked: true, lockType: "security_gate" }
+    };
+
+    const snapshot = {
+      nodes: [milo, keycard, z1, z2],
+      edges: [
+        { id: 100, source: 1, target: 10, type: "IN_ZONE" },
+        { id: 101, source: 1, target: 2, type: "CARRIES" },
+        lockedGate
+      ]
+    };
+
+    const info = ActionResolver.inspectBarrier(
+      { edge: lockedGate, lockType: "security_gate", locked: true, sourceZone: z1, targetZone: z2 },
+      snapshot
+    );
+
+    expect(info.isLocked).toBe(true);
+    expect(info.lockType).toBe("security_gate");
+    expect(info.keyItem.props.name).toBe("Keycard");
+    expect(info.carrierNode.props.name).toBe("Milo");
+    expect(info.keyZoneNode).toBeNull();
+  });
 });

@@ -237,6 +237,22 @@ export class StudioDrawer extends HTMLElement {
     this.shadowRoot.querySelector("#closeDrawerBtn").addEventListener("click", () => {
       this.collapse();
     });
+
+    this.inspectorTab.addEventListener("run-in-repl", (e) => {
+      const { cypher } = e.detail;
+      if (this.cypherRepl && cypher) {
+        this.cypherRepl.textarea.value = cypher;
+        this.switchTab("cypher");
+        this.expand();
+        this.dispatchEvent(
+          new CustomEvent("run-cypher", {
+            detail: { cypher },
+            bubbles: true,
+            composed: true
+          })
+        );
+      }
+    });
   }
 
   _renderRail() {

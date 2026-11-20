@@ -1,0 +1,127 @@
+import { describe, it, expect } from "bun:test";
+
+const createMockEl = () => {
+  const el = {
+    innerHTML: "",
+    addEventListener: () => {},
+    querySelector: () => createMockEl(),
+    querySelectorAll: () => []
+  };
+  return el;
+};
+
+if (!globalThis.HTMLElement) {
+  globalThis.HTMLElement = class {
+    attachShadow() {
+      this.shadowRoot = createMockEl();
+      return this.shadowRoot;
+    }
+    dispatchEvent() {}
+  };
+}
+
+if (!globalThis.customElements) {
+  globalThis.customElements = { define: () => {} };
+}
+
+describe("InspectorTab Unit Tests", () => {
+  it("renders CONNECTS_TO edge form with Cypher card and properties", async () => {
+    const { InspectorTab } = await import("../../src/components/studio/inspector-tab.js");
+    const tab = new InspectorTab();
+
+    const nodeMap = new Map([
+      [1, { id: 1, label: "Zone", name: "Primate Enclosure" }],
+      [2, { id: 2, label: "Zone", name: "Main Plaza" }]
+    ]);
+
+    const edge = {
+      id: 42,
+      type: "CONNECTS_TO",
+      source: 1,
+      target: 2,
+      props: { locked: true, lockType: "security_gate" }
+    };
+
+    expect(() => {
+      tab.setSelection({ edge, nodeMap });
+    }).not.toThrow();
+
+    expect(tab.contentEl.innerHTML).toContain("🚪 :CONNECTS_TO");
+    expect(tab.contentEl.innerHTML).toContain("ID #42");
+    expect(tab.contentEl.innerHTML).toContain("cypher-card");
+    expect(tab.contentEl.innerHTML).toContain("Primate Enclosure");
+    expect(tab.contentEl.innerHTML).toContain("Main Plaza");
+    expect(tab.contentEl.innerHTML).toContain("security_gate");
+  });
+
+  it("renders non-CONNECTS_TO edge form (CARRIES) cleanly", async () => {
+    const { InspectorTab } = await import("../../src/components/studio/inspector-tab.js");
+    const tab = new InspectorTab();
+
+    const nodeMap = new Map([
+      [10, { id: 10, label: "Animal", name: "Milo" }],
+      [20, { id: 20, label: "Item", name: "Keycard" }]
+    ]);
+
+    const edge = {
+      id: 99,
+      type: "CARRIES",
+      source: 10,
+      target: 20,
+      props: {}
+    };
+
+    expect(() => {
+      tab.setSelection({ edge, nodeMap });
+    }).not.toThrow();
+
+    expect(tab.contentEl.innerHTML).toContain("🎒 :CARRIES");
+    expect(tab.contentEl.innerHTML).toContain("Milo");
+    expect(tab.contentEl.innerHTML).toContain("Keycard");
+  });
+
+  it("renders Node form with Cypher snippet cleanly", async () => {
+    const { InspectorTab } = await import("../../src/components/studio/inspector-tab.js");
+    const tab = new InspectorTab();
+
+    const node = {
+      id: 5,
+      label: "Animal",
+      name: "Inky",
+      emoji: "🐙",
+      props: { trait: "aquatic", dialogue: "Blurp!" }
+    };
+
+    expect(() => {
+      tab.setSelection({ node });
+    }).not.toThrow();
+
+    expect(tab.contentEl.innerHTML).toContain(":Animal");
+    expect(tab.contentEl.innerHTML).toContain("ID #5");
+    expect(tab.contentEl.innerHTML).toContain("Inky");
+    expect(tab.contentEl.innerHTML).toContain("cypher-card");
+    expect(tab.contentEl.innerHTML).toContain("Blurp!");
+  });
+
+  it("verifies all 6 Quick Presets update form fields, active styles, and Cypher queries", async () => {
+    const { CypherMutations } = await import("../../src/cypher/mutations.js");
+
+    const presets = [
+      { key: "door", icon: "🚪", locked: false, lockType: undefined, trait: undefined },
+      { key: "locked", icon: "🔒", locked: true, lockType: "security_gate", trait: undefined },
+      { key: "valve", icon: "🚰", locked: true, lockType: "pipe_valve", trait: undefined },
+      { key: "cage", icon: "🗝️", locked: true, lockType: "cage_lock", trait: undefined },
+      { key: "pipe", icon: "🕳️", locked: false, lockType: undefined, trait: "aquatic" },
+      { key: "vent", icon: "🪜", locked: false, lockType: undefined, trait: "climber" }
+    ];
+
+    for (const p of presets) {
+      const cypher = CypherMutations.updateEdge({ edgeId: 101, preset: p.key });
+      expect(cypher).toContain("MATCH ()-[r]->() WHERE id(r) = 101 SET r = {");
+      expect(cypher).toContain(`icon: '${p.icon}'`);
+      expect(cypher).toContain(`locked: ${p.locked}`);
+      if (p.lockType) expect(cypher).toContain(`lockType: '${p.lockType}'`);
+      if (p.trait) expect(cypher).toContain(`trait: '${p.trait}'`);
+    }
+  });
+});

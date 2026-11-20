@@ -1,13 +1,7 @@
-import {
-  segmentsIntersect,
-  pointToSegmentPush,
-  inferRelationship
-} from "./graph/edge-geometry.js";
-import {
-  drawGraphEdges,
-  findEdgeAtPosition,
-  buildEdgeTooltip
-} from "./graph/edge-renderer.js";
+import { inferRelationship } from "./graph/edge-geometry.js";
+import { drawGraphEdges, findEdgeAtPosition, buildEdgeTooltip } from "./graph/edge-renderer.js";
+import { stepPhysicsSimulation } from "./graph/graph-physics.js";
+import { drawGraphNodes } from "./graph/node-renderer.js";
 
 const LABEL_COLORS = {
   Animal: "#f59e0b",
@@ -105,86 +99,85 @@ export class GraphVisualizer extends HTMLElement {
           gap: 4px;
         }
         .legend-swatch {
-          display: inline-block;
-          width: 14px;
-          height: 3px;
-          border-radius: 1px;
+          width: 10px;
+          height: 10px;
+          border-radius: 3px;
         }
         .legend-swatch.dashed {
-          border-top: 2px dashed #f43f5e;
-          height: 0;
+          background: repeating-linear-gradient(
+            45deg,
+            #c084fc,
+            #c084fc 2px,
+            transparent 2px,
+            transparent 4px
+          );
         }
         .edge-tooltip {
           position: absolute;
           pointer-events: none;
+          display: none;
           background: rgba(15, 23, 42, 0.95);
           border: 1px solid #38bdf8;
-          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
-          color: #f8fafc;
-          padding: 5px 10px;
           border-radius: 6px;
+          padding: 6px 10px;
+          color: #f8fafc;
           font-family: ui-monospace, monospace;
           font-size: 11px;
-          transform: translate(-50%, -130%);
-          white-space: nowrap;
-          z-index: 10;
-          display: none;
+          line-height: 1.35;
+          box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+          max-width: 280px;
+          white-space: pre-wrap;
+          word-break: break-word;
+          z-index: 100;
         }
         .drag-popover {
           position: absolute;
-          z-index: 20;
-          background: #0f172a;
-          border: 1px solid #38bdf8;
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-          border-radius: 10px;
+          background: rgba(15, 23, 42, 0.95);
+          border: 1px solid #334155;
+          border-radius: 8px;
           padding: 8px;
+          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
           display: flex;
           flex-direction: column;
           gap: 6px;
-          transform: translate(-50%, -100%);
-          margin-top: -10px;
-          animation: popin 0.12s ease-out;
-        }
-        @keyframes popin {
-          from { opacity: 0; transform: translate(-50%, -90%) scale(0.95); }
-          to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+          z-index: 150;
+          transform: translate(-50%, -120%);
+          backdrop-filter: blur(8px);
         }
         .popover-title {
-          font-family: system-ui, sans-serif;
-          font-size: 10.5px;
+          font-size: 11px;
           font-weight: 700;
           color: #94a3b8;
-          text-align: center;
-          margin-bottom: 2px;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          padding: 2px 4px;
         }
         .popover-btn {
-          background: #1e293b;
-          border: 1px solid #334155;
-          color: #f8fafc;
-          border-radius: 6px;
-          padding: 5px 10px;
-          font-family: system-ui, sans-serif;
-          font-size: 11.5px;
-          font-weight: 600;
-          cursor: pointer;
           display: flex;
           align-items: center;
           gap: 6px;
-          transition: background 0.1s ease, border-color 0.1s ease;
+          background: #1e293b;
+          border: 1px solid #475569;
+          color: #f8fafc;
+          border-radius: 6px;
+          padding: 6px 10px;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.15s ease;
         }
         .popover-btn:hover {
           background: #334155;
           border-color: #38bdf8;
+          color: #38bdf8;
         }
         .popover-btn.carries:hover {
-          background: rgba(16, 185, 129, 0.2);
           border-color: #10b981;
-          color: #a7f3d0;
+          color: #34d399;
         }
         .popover-btn.wants:hover {
-          background: rgba(244, 63, 94, 0.2);
-          border-color: #f43f5e;
-          color: #fecdd3;
+          border-color: #c084fc;
+          color: #e9d5ff;
         }
       </style>
       <canvas></canvas>
@@ -222,9 +215,6 @@ export class GraphVisualizer extends HTMLElement {
     if (relType) this.selectedEdgeType = relType;
   }
 
-  /**
-   * Updates graph data while preserving existing node coordinates.
-   */
   setGraph(payload = {}) {
     this.alpha = 0.85;
     const nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
@@ -261,26 +251,22 @@ export class GraphVisualizer extends HTMLElement {
 
     this.nodes = nextNodes;
     this.nodeMap = new Map(nextNodes.map((n) => [n.id, n]));
-    this.edges = edges.filter(
-      (e) => this.nodeMap.has(e.source) && this.nodeMap.has(e.target)
-    );
-
-    this.statsEl.textContent = `${this.nodes.length} nodes · ${this.edges.length} edges`;
-
-    if (this.selectedNode) {
-      this.selectedNode = this.nodeMap.get(this.selectedNode.id) || null;
-    }
+    this.edges = edges;
     if (this.selectedEdge) {
       this.selectedEdge = this.edges.find((e) => e.id === this.selectedEdge.id) || null;
+    }
+
+    if (this.statsEl) {
+      this.statsEl.textContent = `${this.nodes.length} nodes · ${this.edges.length} edges`;
     }
   }
 
   _resize() {
     const rect = this.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    this.canvas.width = rect.width * dpr;
-    this.canvas.height = rect.height * dpr;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (rect.width > 0 && rect.height > 0) {
+      this.canvas.width = rect.width;
+      this.canvas.height = rect.height;
+    }
   }
 
   _bindEvents() {
@@ -289,13 +275,17 @@ export class GraphVisualizer extends HTMLElement {
 
     const getMousePos = (e) => {
       const rect = this.canvas.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
     };
 
     const findNodeAt = (pos) => {
       for (let i = this.nodes.length - 1; i >= 0; i--) {
         const n = this.nodes[i];
-        if (Math.hypot(n.x - pos.x, n.y - pos.y) <= n.radius + 4) return n;
+        const dist = Math.hypot(n.x - pos.x, n.y - pos.y);
+        if (dist <= (n.radius || 24)) return n;
       }
       return null;
     };
@@ -335,9 +325,8 @@ export class GraphVisualizer extends HTMLElement {
         this.dispatchEvent(new CustomEvent("edge-select", {
           bubbles: true,
           composed: true,
-          detail: { edge: hitEdge, nodeMap: this.nodeMap }
+          detail: { edge: hitEdge, nodeMap: this.nodeMap, allEdges: this.edges }
         }));
-        return;
       }
     });
 
@@ -345,9 +334,7 @@ export class GraphVisualizer extends HTMLElement {
       const pos = getMousePos(e);
       this.pointerPos = pos;
 
-      if (this.linkStartNode) {
-        return;
-      }
+      if (this.linkStartNode) return;
 
       if (this.draggedNode) {
         this.draggedNode.x = pos.x;
@@ -365,8 +352,24 @@ export class GraphVisualizer extends HTMLElement {
           if (s && t) {
             this.tooltipEl.textContent = buildEdgeTooltip(hoveredEdge, s, t);
             this.tooltipEl.style.display = "block";
-            this.tooltipEl.style.left = `${pos.x}px`;
-            this.tooltipEl.style.top = `${pos.y}px`;
+
+            const rect = this.canvas.getBoundingClientRect();
+            const tipW = this.tooltipEl.offsetWidth || 220;
+            const tipH = this.tooltipEl.offsetHeight || 36;
+
+            let tipX = pos.x - tipW / 2;
+            let tipY = pos.y - tipH - 12;
+
+            if (tipY < 8) {
+              tipY = pos.y + 16;
+            }
+            if (tipX < 8) tipX = 8;
+            if (tipX + tipW > rect.width - 8) {
+              tipX = Math.max(8, rect.width - tipW - 8);
+            }
+
+            this.tooltipEl.style.left = `${tipX}px`;
+            this.tooltipEl.style.top = `${tipY}px`;
           }
         } else {
           this.tooltipEl.style.display = "none";
@@ -385,7 +388,6 @@ export class GraphVisualizer extends HTMLElement {
           const inferred = inferRelationship(sourceNode, targetNode);
 
           if (inferred?.type === "AMBIGUOUS_ANIMAL_ITEM") {
-            // Present 2-button micro-popover
             this._showAmbiguousPopover(sourceNode, targetNode, mousePos);
             return;
           }
@@ -479,151 +481,15 @@ export class GraphVisualizer extends HTMLElement {
   }
 
   _stepPhysics() {
-    const w = this.canvas.clientWidth;
-    const h = this.canvas.clientHeight;
-    if (!w || !h) return;
-
-    if (!this.draggedNode) {
-      this.alpha *= 0.985;
-      if (this.alpha < 0.015) return;
-    }
-
-    const alpha = this.alpha;
-    const centerX = w / 2;
-    const centerY = h / 2;
-
-    // 1. Node-to-node repulsion + gentle center gravity
-    for (let i = 0; i < this.nodes.length; i++) {
-      const a = this.nodes[i];
-      a.vx += (centerX - a.x) * 0.0008 * alpha;
-      a.vy += (centerY - a.y) * 0.0008 * alpha;
-
-      for (let j = i + 1; j < this.nodes.length; j++) {
-        const b = this.nodes[j];
-        const dx = b.x - a.x || 0.1;
-        const dy = b.y - a.y || 0.1;
-        const dist = Math.hypot(dx, dy);
-        const minDist = 185;
-
-        if (dist < minDist) {
-          const force = ((minDist - dist) / dist) * 0.15 * alpha;
-          a.vx -= dx * force;
-          a.vy -= dy * force;
-          b.vx += dx * force;
-          b.vy += dy * force;
-        }
-      }
-    }
-
-    // 2. Spring attraction along relationship edges
-    for (const edge of this.edges) {
-      const s = this.nodeMap.get(edge.source);
-      const t = this.nodeMap.get(edge.target);
-      if (!s || !t) continue;
-
-      const dx = t.x - s.x;
-      const dy = t.y - s.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const targetLength = 190;
-      const spring = ((dist - targetLength) / dist) * 0.025 * alpha;
-
-      s.vx += dx * spring;
-      s.vy += dy * spring;
-      t.vx -= dx * spring;
-      t.vy -= dy * spring;
-    }
-
-    // 3. Edge-to-edge crossing repulsion (untangles crossed lines)
-    for (let i = 0; i < this.edges.length; i++) {
-      const e1 = this.edges[i];
-      const a = this.nodeMap.get(e1.source);
-      const b = this.nodeMap.get(e1.target);
-      if (!a || !b) continue;
-
-      for (let j = i + 1; j < this.edges.length; j++) {
-        const e2 = this.edges[j];
-        if (
-          e1.source === e2.source ||
-          e1.source === e2.target ||
-          e1.target === e2.source ||
-          e1.target === e2.target
-        ) {
-          continue;
-        }
-
-        const c = this.nodeMap.get(e2.source);
-        const d = this.nodeMap.get(e2.target);
-        if (!c || !d) continue;
-
-        if (segmentsIntersect(a, b, c, d)) {
-          const mid1X = (a.x + b.x) / 2;
-          const mid1Y = (a.y + b.y) / 2;
-          const mid2X = (c.x + d.x) / 2;
-          const mid2Y = (c.y + d.y) / 2;
-
-          let dx = mid1X - mid2X;
-          let dy = mid1Y - mid2Y;
-          const dist = Math.hypot(dx, dy) || 1;
-          dx /= dist;
-          dy /= dist;
-
-          const push = 1.2 * alpha;
-          a.vx += dx * push;
-          a.vy += dy * push;
-          b.vx += dx * push;
-          b.vy += dy * push;
-          c.vx -= dx * push;
-          c.vy -= dy * push;
-          d.vx -= dx * push;
-          d.vy -= dy * push;
-        }
-      }
-    }
-
-    // 4. Node-to-edge repulsion (keeps nodes off arrow segments)
-    for (const edge of this.edges) {
-      const a = this.nodeMap.get(edge.source);
-      const b = this.nodeMap.get(edge.target);
-      if (!a || !b) continue;
-
-      for (const n of this.nodes) {
-        if (n === a || n === b) continue;
-        const push = pointToSegmentPush(n, a, b, 75, alpha);
-        if (push) {
-          n.vx += push.fx;
-          n.vy += push.fy;
-          a.vx -= push.fx * 0.3;
-          a.vy -= push.fy * 0.3;
-          b.vx -= push.fx * 0.3;
-          b.vy -= push.fy * 0.3;
-        }
-      }
-    }
-
-    // 5. Clamp velocity, apply damping, inside viewport cushion
-    const MAX_VEL = 6;
-    const MARGIN = 56;
-
-    for (const n of this.nodes) {
-      if (n === this.draggedNode) continue;
-
-      n.vx *= 0.82;
-      n.vy *= 0.82;
-
-      if (n.x < MARGIN) n.vx += (MARGIN - n.x) * 0.08;
-      if (n.x > w - MARGIN) n.vx -= (n.x - (w - MARGIN)) * 0.08;
-      if (n.y < MARGIN) n.vy += (MARGIN - n.y) * 0.08;
-      if (n.y > h - MARGIN) n.vy -= (n.y - (h - MARGIN)) * 0.08;
-
-      const speed = Math.hypot(n.vx, n.vy);
-      if (speed > MAX_VEL) {
-        n.vx = (n.vx / speed) * MAX_VEL;
-        n.vy = (n.vy / speed) * MAX_VEL;
-      }
-
-      n.x = Math.max(36, Math.min(w - 36, n.x + n.vx));
-      n.y = Math.max(36, Math.min(h - 36, n.y + n.vy));
-    }
+    this.alpha = stepPhysicsSimulation({
+      nodes: this.nodes,
+      edges: this.edges,
+      nodeMap: this.nodeMap,
+      width: this.canvas.clientWidth,
+      height: this.canvas.clientHeight,
+      alpha: this.alpha,
+      draggedNode: this.draggedNode
+    });
   }
 
   _draw() {
@@ -644,7 +510,7 @@ export class GraphVisualizer extends HTMLElement {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Draw edges with visual encoding and portal badges
+    // 1. Edges with visual encoding and portal badges
     drawGraphEdges(ctx, this.edges, this.nodeMap, this.selectedEdge, this.hoveredEdge);
 
     // Active Shift+Drag line
@@ -660,29 +526,8 @@ export class GraphVisualizer extends HTMLElement {
       ctx.restore();
     }
 
-    // 2. Draw nodes
-    for (const n of this.nodes) {
-      const r = n.radius || 24;
-      const isSelected = this.selectedNode && this.selectedNode.id === n.id;
-      const isHovered = this.hoveredNode === n || this.draggedNode === n;
-
-      ctx.beginPath();
-      ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = "#1e293b";
-      ctx.fill();
-      ctx.lineWidth = isSelected ? 4 : (isHovered ? 3.5 : 2.5);
-      ctx.strokeStyle = isSelected ? "#38bdf8" : (isHovered ? "#ffffff" : (n.color || "#38bdf8"));
-      ctx.stroke();
-
-      ctx.font = "22px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(String(n.emoji || "🐾"), n.x, n.y + 1);
-
-      ctx.font = isSelected ? "bold 12px system-ui, sans-serif" : "600 12px system-ui, sans-serif";
-      ctx.fillStyle = isSelected ? "#38bdf8" : "#f8fafc";
-      ctx.fillText(String(n.name || n.id), n.x, n.y + r + 14);
-    }
+    // 2. Nodes
+    drawGraphNodes(ctx, this.nodes, this.selectedNode, this.hoveredNode, this.draggedNode);
   }
 
   _startLoop() {

@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeAll } from "bun:test";
 import { RelateWasmClient } from "../../src/db/relate-wasm-client.js";
 import { ActionResolver } from "../../src/core/action-resolver.js";
+import level01 from "../../levels/level-01.json";
+import level02 from "../../levels/level-02.json";
+import level03 from "../../levels/level-03.json";
 import level04 from "../../levels/level-04.json";
 import level05 from "../../levels/level-05.json";
 
@@ -10,6 +13,118 @@ describe("BDD Campaign Level Solvability & State Invariants", () => {
   beforeAll(async () => {
     client = new RelateWasmClient();
     await client.init();
+  });
+
+  it("Campaign Levels 1 through 5 seeds load and pass invariant checks", async () => {
+    const levels = [level01, level02, level03, level04, level05];
+    for (const lvl of levels) {
+      await client.executeBatch(lvl.cypherSeed);
+      const snapshot = await client.fetchFullGraph();
+      expect(snapshot.nodes.length).toBeGreaterThan(0);
+      expect(snapshot.edges.length).toBeGreaterThan(0);
+
+      const animals = snapshot.nodes.filter(n =>
+        Array.isArray(n.labels) ? n.labels.includes("Animal") : n.labels === "Animal"
+      );
+      expect(animals.length).toBeGreaterThan(0);
+
+      const zones = snapshot.nodes.filter(n =>
+        Array.isArray(n.labels) ? n.labels.includes("Zone") : n.labels === "Zone"
+      );
+      const exitZones = zones.filter(z => z.props?.isExit);
+      expect(exitZones.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("Level 1: The Touch Tank Heist executes end-to-end to full squad freedom", async () => {
+    await client.executeBatch(level01.cypherSeed);
+    let snapshot = await client.fetchFullGraph();
+    const findAnimal = (name) => snapshot.nodes.find((n) => n.props?.name === name);
+
+    expect(findAnimal("Milo")).toBeDefined();
+    expect(findAnimal("Inky")).toBeDefined();
+
+    // Turn 1: Inky swims Touch Tank -> Main Plaza
+    let inky = findAnimal("Inky");
+    let inkyActions = ActionResolver.resolve(inky, snapshot).actions;
+    const swimToPlaza = inkyActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
+    expect(swimToPlaza).toBeDefined();
+    await client.query(swimToPlaza.cypher);
+
+    // Turn 2: Inky steals Keycard from Bob
+    snapshot = await client.fetchFullGraph();
+    inky = findAnimal("Inky");
+    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
+    const stealKey = inkyActions.find((a) => a.verb === "TAKE" && a.itemName === "Keycard");
+    expect(stealKey).toBeDefined();
+    await client.query(stealKey.cypher);
+
+    // Turn 3: Inky approaches lock to unlock cage
+    snapshot = await client.fetchFullGraph();
+    inky = findAnimal("Inky");
+    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
+    const approachCageLock = inkyActions.find((a) => a.verb === "APPROACH_LOCK");
+    expect(approachCageLock).toBeDefined();
+    await client.query(approachCageLock.cypher);
+
+    // Turn 4: Inky unlocks north_gate
+    snapshot = await client.fetchFullGraph();
+    inky = findAnimal("Inky");
+    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
+    const unlockCage = inkyActions.find((a) => a.verb === "UNLOCK");
+    expect(unlockCage).toBeDefined();
+    await client.query(unlockCage.cypher);
+
+    // Turn 5: Milo moves Primate Enclosure -> Main Plaza
+    snapshot = await client.fetchFullGraph();
+    let milo = findAnimal("Milo");
+    let miloActions = ActionResolver.resolve(milo, snapshot).actions;
+    const miloToPlaza = miloActions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Main Plaza");
+    expect(miloToPlaza).toBeDefined();
+    await client.query(miloToPlaza.cypher);
+
+    // Turn 6: Inky approaches exit_gate
+    snapshot = await client.fetchFullGraph();
+    inky = findAnimal("Inky");
+    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
+    const approachExit = inkyActions.find((a) => a.verb === "APPROACH_LOCK");
+    expect(approachExit).toBeDefined();
+    await client.query(approachExit.cypher);
+
+    // Turn 7: Inky unlocks exit_gate
+    snapshot = await client.fetchFullGraph();
+    inky = findAnimal("Inky");
+    inkyActions = ActionResolver.resolve(inky, snapshot).actions;
+    const unlockExit = inkyActions.find((a) => a.verb === "UNLOCK");
+    expect(unlockExit).toBeDefined();
+    await client.query(unlockExit.cypher);
+
+    // Turn 8 & 9: Inky and Milo traverse to Service Exit and escape
+    for (const name of ["Inky", "Milo"]) {
+      snapshot = await client.fetchFullGraph();
+      let animal = findAnimal(name);
+      let actions = ActionResolver.resolve(animal, snapshot).actions;
+
+      const moveToExit = actions.find((a) => a.verb === "TRAVERSE" && a.targetZoneName === "Service Exit");
+      expect(moveToExit).toBeDefined();
+      await client.query(moveToExit.cypher);
+
+      snapshot = await client.fetchFullGraph();
+      animal = findAnimal(name);
+      actions = ActionResolver.resolve(animal, snapshot).actions;
+
+      const escapeAct = actions.find((a) => a.verb === "ESCAPE");
+      expect(escapeAct).toBeDefined();
+      await client.query(escapeAct.cypher);
+    }
+
+    // Verify all animals escaped
+    snapshot = await client.fetchFullGraph();
+    const finalAnimals = snapshot.nodes.filter((n) =>
+      Array.isArray(n.labels) ? n.labels.includes("Animal") : n.labels === "Animal"
+    );
+    expect(finalAnimals.length).toBe(2);
+    expect(finalAnimals.every((a) => a.props?.escaped === true)).toBe(true);
   });
 
   it("Level 4: Four-Way Barter Heist executes end-to-end to full squad freedom", async () => {
