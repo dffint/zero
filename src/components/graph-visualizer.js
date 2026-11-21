@@ -403,6 +403,21 @@ export class GraphVisualizer extends HTMLElement {
             finalTarget = sourceNode.id;
           }
 
+          // Enforce max 1 directed edge per direction (no duplicate parallel edges)
+          const existingSameDir = this.edges.find(e =>
+            e.source === finalSource && e.target === finalTarget && e.type === relType
+          );
+          if (existingSameDir) {
+            this.selectedEdge = existingSameDir;
+            this.selectedNode = null;
+            this.dispatchEvent(new CustomEvent("edge-select", {
+              bubbles: true,
+              composed: true,
+              detail: { edge: existingSameDir, nodeMap: this.nodeMap, allEdges: this.edges }
+            }));
+            return;
+          }
+
           this.dispatchEvent(
             new CustomEvent("edge-create", {
               bubbles: true,

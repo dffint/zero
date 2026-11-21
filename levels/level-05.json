@@ -152,9 +152,10 @@
     {
       "id": 406,
       "props": {
-        "icon": "\ud83d\udd27",
+        "icon": "🔒",
         "lockType": "pipe_valve",
-        "locked": true
+        "locked": true,
+        "trait": "aquatic"
       },
       "source": 302,
       "target": 303,
@@ -198,5 +199,5 @@
     "[TRAVERSE] Ellie moves Maintenance Plaza -> Service Exit",
     "[ESCAPE] Ellie escapes through Service Exit!"
   ],
-  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '\ud83d\udc19', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),\n  (n1:Animal {emoji: '\ud83d\udc12', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n2:Animal {emoji: '\ud83d\udc18', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),\n  (n3:Item {emoji: '\ud83e\udeaa', name: 'Keycard', unlocks: 'exit_gate'}),\n  (n4:Zone {emoji: '\ud83c\udf34', gx: 2, gy: 3, isExit: false, name: 'Jungle Canopy'}),\n  (n5:Zone {emoji: '\u26f2', gx: 7, gy: 5, isExit: false, name: 'Maintenance Plaza'}),\n  (n6:Zone {emoji: '\ud83d\udca7', gx: 2, gy: 7, isExit: false, name: 'Water Reservoir'}),\n  (n7:Zone {emoji: '\ud83d\udeaa', gx: 12, gy: 5, isExit: true, name: 'Service Exit'}),\n  (n0)-[:IN_ZONE]->(n5),\n  (n1)-[:IN_ZONE]->(n4),\n  (n2)-[:IN_ZONE]->(n5),\n  (n3)-[:IN_ZONE]->(n6),\n  (n4)-[:CONNECTS_TO {icon: '\ud83e\uddd7', locked: false, trait: 'climber'}]->(n5),\n  (n5)-[:CONNECTS_TO {icon: '\ud83d\udd27', lockType: 'pipe_valve', locked: true}]->(n6),\n  (n6)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', locked: false, trait: 'aquatic'}]->(n5),\n  (n5)-[:CONNECTS_TO {gateId: 'exit_gate', icon: '\ud83d\udeaa', lockType: 'exit_gate', locked: true}]->(n7);"
+  "cypherSeed": "MATCH (n) DETACH DELETE n;\nCREATE\n  (n0:Animal {emoji: '\ud83d\udc19', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),\n  (n1:Animal {emoji: '\ud83d\udc12', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),\n  (n2:Animal {emoji: '\ud83d\udc18', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),\n  (n3:Item {emoji: '\ud83e\udeaa', name: 'Keycard', unlocks: 'exit_gate'}),\n  (n4:Zone {emoji: '\ud83c\udf34', gx: 2, gy: 3, isExit: false, name: 'Jungle Canopy'}),\n  (n5:Zone {emoji: '\u26f2', gx: 7, gy: 5, isExit: false, name: 'Maintenance Plaza'}),\n  (n6:Zone {emoji: '\ud83d\udca7', gx: 2, gy: 7, isExit: false, name: 'Water Reservoir'}),\n  (n7:Zone {emoji: '\ud83d\udeaa', gx: 12, gy: 5, isExit: true, name: 'Service Exit'}),\n  (n0)-[:IN_ZONE]->(n5),\n  (n1)-[:IN_ZONE]->(n4),\n  (n2)-[:IN_ZONE]->(n5),\n  (n3)-[:IN_ZONE]->(n6),\n  (n4)-[:CONNECTS_TO {icon: '\ud83e\uddd7', locked: false, trait: 'climber'}]->(n5),\n  (n5)-[:CONNECTS_TO {icon: '🔒', lockType: 'pipe_valve', locked: true, trait: 'aquatic'}]->(n6),\n  (n6)-[:CONNECTS_TO {icon: '\ud83d\udd73\ufe0f', locked: false, trait: 'aquatic'}]->(n5),\n  (n5)-[:CONNECTS_TO {gateId: 'exit_gate', icon: '\ud83d\udeaa', lockType: 'exit_gate', locked: true}]->(n7);"
 }

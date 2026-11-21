@@ -351,27 +351,77 @@ export class ZooCommsPanel extends HTMLElement {
     this.invEl.style.display = "none";
     this.streamEl.innerHTML = "";
 
-    const icon = barrierInfo.icon || (intel.isLocked ? "🔒" : intel.trait === "aquatic" ? "🌊" : intel.trait === "climber" ? "🪜" : "🚪");
-    this.avatarEl.textContent = icon;
-
-    let barrierTitle = "Corridor Passageway";
-    if (intel.isLocked) {
-      if (intel.lockType === "security_gate") barrierTitle = "Security Gate";
-      else if (intel.lockType === "pipe_valve") barrierTitle = "Pipe Valve";
-      else if (intel.lockType === "cage_lock") barrierTitle = "Cage Lock";
-      else barrierTitle = "Locked Gate";
-    } else if (intel.trait === "aquatic") {
-      barrierTitle = "Water Pipe Passage";
-    } else if (intel.trait === "climber") {
-      barrierTitle = "Climbing Vent Route";
-    } else if (barrierInfo.isGate) {
-      barrierTitle = "Passageway Gate";
-    }
-    this.nameEl.textContent = barrierTitle;
-
     const sName = intel.sourceZone?.props?.name || intel.sourceZone?.name || "Zone";
     const tName = intel.targetZone?.props?.name || intel.targetZone?.name || "Zone";
     const isBidi = barrierInfo.isBidirectional !== false && !intel.trait && barrierInfo.edge?.props?.oneWay !== true;
+
+    // Check if the selected entity is specifically a Gate / Lock Barrier
+    const isLockBarrier = Boolean(barrierInfo.isGate);
+
+    if (isLockBarrier) {
+      // --- LOCK DOSSIER ---
+      const icon = barrierInfo.icon || (intel.isLocked ? "🔒" : "🔓");
+      this.avatarEl.textContent = icon;
+
+      let lockTitle = "Passageway Gate";
+      if (intel.lockType === "security_gate") lockTitle = "Security Gate";
+      else if (intel.lockType === "pipe_valve") lockTitle = "Pipe Valve";
+      else if (intel.lockType === "heavy_grate") lockTitle = "Heavy Grate";
+      else if (intel.lockType === "cage_lock") lockTitle = "Cage Lock";
+      else if (intel.isLocked) lockTitle = "Locked Gate";
+      this.nameEl.textContent = lockTitle;
+
+      this.subEl.textContent = intel.isLocked
+        ? `🔒 Gate Barrier (Locked) · ${sName} ➔ ${tName}`
+        : `🔓 Gate Barrier (Unlocked) · ${sName} ➔ ${tName}`;
+
+      // 1. Mechanism & Requirement
+      if (intel.isLocked) {
+        if (intel.lockType === "pipe_valve") {
+          this.appendDialogue(`🚰 Pipe Valve: Locked\nThis pipeline is sealed by a high-pressure valve. Turn with a Wrench or force open with a Heavy animal (Elephant, Gorilla).`, true);
+        } else if (intel.lockType === "heavy_grate") {
+          this.appendDialogue(`💥 Heavy Grate: Locked\nThis reinforced barrier blocks transit. Smash open with a Heavy animal or pry with a Crowbar.`, true);
+        } else if (intel.lockType === "cage_lock") {
+          this.appendDialogue(`🗝️ Cage Lock: Locked\nSecured with a tumbler lock. Pick with a Lockpick trait (Raccoon) or unlock with a matching Key.`, true);
+        } else {
+          const lockName = intel.lockType || "security_gate";
+          this.appendDialogue(`🔒 Security Barrier: Locked (${lockName})\nThis passageway is currently sealed shut.`, true);
+        }
+
+        // 2. Keyholder Intel
+        if (intel.keyItem) {
+          const kEmoji = intel.keyItem.props?.emoji || "🔑";
+          const kName = intel.keyItem.props?.name || "Key";
+          if (intel.carrierNode) {
+            const cEmoji = intel.carrierNode.props?.emoji || "🐾";
+            const cName = intel.carrierNode.props?.name || "Teammate";
+            this.appendDialogue(`💡 Keyholder Intel: ${kEmoji} ${kName} is carried by ${cEmoji} ${cName}. Move ${cName} here to open!`);
+          } else if (intel.keyZoneNode) {
+            const zName = intel.keyZoneNode.props?.name || "the zoo";
+            this.appendDialogue(`📍 Key Location: ${kEmoji} ${kName} is sitting on the ground in ${zName}.`);
+          }
+        } else if (intel.lockType === "pipe_valve" || intel.lockType === "heavy_grate") {
+          this.appendDialogue(`💡 Brute Force Intel: No key required. Position Ellie (Heavy) at this gate to smash or turn it open!`);
+        } else {
+          this.appendDialogue(`⚠️ Intel: No matching key found on zoo grounds.`);
+        }
+      } else {
+        this.appendDialogue(`🔓 Passageway Unlocked: Free transit between ${sName} and ${tName}.`);
+      }
+
+      // 3. Passage Link Context
+      this.appendDialogue(`🚪 Barrier Placement:\nInstalled along the route connecting ${sName} and ${tName}.`);
+      return;
+    }
+
+    // --- ROUTE DOSSIER ---
+    const icon = intel.trait === "aquatic" ? "🌊" : intel.trait === "climber" ? "🪜" : "🚪";
+    this.avatarEl.textContent = icon;
+
+    let routeTitle = "Corridor Passageway";
+    if (intel.trait === "aquatic") routeTitle = "Water Pipe Passage";
+    else if (intel.trait === "climber") routeTitle = "Climbing Vent Route";
+    this.nameEl.textContent = routeTitle;
 
     if (isBidi) {
       this.subEl.textContent = `⇄ Two-Way Transit · ${sName} ⇄ ${tName}`;
@@ -386,31 +436,18 @@ export class ZooCommsPanel extends HTMLElement {
       this.appendDialogue(`➔ One-Way Traversal\nTransit through this route flows strictly from ${sName} to ${tName}.`);
     }
 
-    // 2. Status / Requirements
-    if (intel.isLocked) {
-      const lockName = intel.lockType || "security_gate";
-      this.appendDialogue(`🔒 Security Barrier: Locked (${lockName})\nThis passageway is currently sealed shut.`, true);
-
-      if (intel.keyItem) {
-        const kEmoji = intel.keyItem.props?.emoji || "🔑";
-        const kName = intel.keyItem.props?.name || "Key";
-        if (intel.carrierNode) {
-          const cEmoji = intel.carrierNode.props?.emoji || "🐾";
-          const cName = intel.carrierNode.props?.name || "Teammate";
-          this.appendDialogue(`💡 Keyholder Intel: ${kEmoji} ${kName} is carried by ${cEmoji} ${cName}. Move ${cName} here to open!`);
-        } else if (intel.keyZoneNode) {
-          const zName = intel.keyZoneNode.props?.name || "the zoo";
-          this.appendDialogue(`📍 Key Location: ${kEmoji} ${kName} is sitting on the ground in ${zName}.`);
-        }
-      } else {
-        this.appendDialogue(`⚠️ Intel: No matching key found on zoo grounds.`);
-      }
-    } else if (intel.trait) {
+    // 2. Trait & Lock Status on this route
+    if (intel.trait) {
       const traitName = intel.trait;
       const specialist = traitName === "aquatic" ? "Inky 🐙" : traitName === "climber" ? "Milo 🐒" : "specialist";
       this.appendDialogue(`🪜 Trait Required: '${traitName}'\nOnly animals with the ${traitName} trait (e.g. ${specialist}) can traverse this route.`);
     } else {
       this.appendDialogue(`🔓 Passageway Unlocked: Free transit between ${sName} and ${tName}.`);
+    }
+
+    if (intel.isLocked) {
+      const lockNoun = intel.lockType === "pipe_valve" ? "Pipe Valve" : intel.lockType === "heavy_grate" ? "Heavy Grate" : intel.lockType === "cage_lock" ? "Cage Lock" : "Security Gate";
+      this.appendDialogue(`🔒 Barrier Gate Active: This route has a locked ${lockNoun}. Click the Lock Tile directly to inspect the barrier mechanism.`);
     }
 
     // 3. Squad at Route Terminals

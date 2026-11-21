@@ -119,7 +119,7 @@ describe("InspectorTab Unit Tests", () => {
     expect(tab.contentEl.innerHTML).toContain("Blurp!");
   });
 
-  it("verifies all 6 Quick Presets update form fields, active styles, and Cypher queries", async () => {
+  it("verifies all 8 Quick Presets update form fields, active styles, and Cypher queries", async () => {
     const { CypherMutations } = await import("../../src/cypher/mutations.js");
 
     const presets = [
@@ -127,8 +127,10 @@ describe("InspectorTab Unit Tests", () => {
       { key: "locked", icon: "🔒", locked: true, lockType: "security_gate", trait: undefined },
       { key: "valve", icon: "🚰", locked: true, lockType: "pipe_valve", trait: undefined },
       { key: "cage", icon: "🗝️", locked: true, lockType: "cage_lock", trait: undefined },
+      { key: "grate", icon: "💥", locked: true, lockType: "heavy_grate", trait: undefined },
       { key: "pipe", icon: "🕳️", locked: false, lockType: undefined, trait: "aquatic" },
-      { key: "vent", icon: "🪜", locked: false, lockType: undefined, trait: "climber" }
+      { key: "vent", icon: "🪜", locked: false, lockType: undefined, trait: "climber" },
+      { key: "chute", icon: "➡️", locked: false, lockType: undefined, trait: undefined }
     ];
 
     for (const p of presets) {

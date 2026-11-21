@@ -1,6 +1,6 @@
 import { TILE_SIZE, COLS, ROWS } from "./zoo-map-grid.js";
 
-export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDashed = false, tileSize = TILE_SIZE, isHovered = false, isSelected = false) {
+export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDashed = false, tileSize = TILE_SIZE, isHovered = false, isSelected = false, gateTiles = null) {
   ctx.save();
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -49,8 +49,11 @@ export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDas
 
   ctx.setLineDash([]);
 
-  // Joint bolts
-  for (const p of pts) {
+  // Joint bolts (skip gate locations)
+  for (let i = 0; i < tileCoords.length; i++) {
+    const [c, r] = tileCoords[i];
+    if (gateTiles && gateTiles.has(`${c},${r}`)) continue;
+    const p = pts[i];
     ctx.fillStyle = isSelected ? "#422006" : isHovered ? "#0c4a6e" : "#1e293b";
     ctx.strokeStyle = isSelected ? "#facc15" : isHovered ? "#38bdf8" : "#94a3b8";
     ctx.lineWidth = 1.5;
@@ -62,17 +65,18 @@ export function drawChunkyPipe(ctx, tileCoords, coreColor, highlightColor, isDas
   ctx.restore();
 }
 
-export function drawPassageDirection(ctx, path, isBidirectional, isHovered, isSelected, terrainGrid, tileSize = TILE_SIZE) {
+export function drawPassageDirection(ctx, path, isBidirectional, isHovered, isSelected, terrainGrid, tileSize = TILE_SIZE, gateTiles = null) {
   if (!path || path.length < 2) return;
   const corridorTiles = [];
   for (let i = 0; i < path.length; i++) {
     const [c, r] = path[i];
+    if (gateTiles && gateTiles.has(`${c},${r}`)) continue;
     if (terrainGrid && terrainGrid[r]?.[c]?.biome === "ground") {
       corridorTiles.push({ c, r, idx: i });
     }
   }
 
-  const targetTiles = corridorTiles.length > 0 ? corridorTiles : path.slice(1, -1).map((pt, i) => ({ c: pt[0], r: pt[1], idx: i + 1 }));
+  const targetTiles = corridorTiles.length > 0 ? corridorTiles : path.slice(1, -1).map((pt, i) => ({ c: pt[0], r: pt[1], idx: i + 1 })).filter(t => !gateTiles || !gateTiles.has(`${t.c},${t.r}`));
   if (targetTiles.length === 0) return;
 
   ctx.save();
@@ -121,8 +125,10 @@ export function drawPassageDirection(ctx, path, isBidirectional, isHovered, isSe
 }
 
 export function drawGround(ctx, terrainGrid, tileSize = TILE_SIZE) {
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
+  const rows = terrainGrid?.length || ROWS;
+  const cols = terrainGrid?.[0]?.length || COLS;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
       const t = terrainGrid[r]?.[c];
       if (!t || t.biome !== "ground") continue;
       const x = c * tileSize, y = r * tileSize;
@@ -254,46 +260,86 @@ export function drawBarriers(ctx, barriers, selectedBarrier, hoveredBarrier, get
     const mx = b.x || (b.gx + 0.5) * tileSize;
     const my = b.y || (b.gy + 0.5) * tileSize;
 
-    // Under-glow for gates
-    if (b.isGate) {
-      ctx.fillStyle = b.isLocked ? "rgba(239,68,68,0.35)" : "rgba(34,197,94,0.3)";
-      ctx.beginPath();
-      ctx.arc(mx, my, 17, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Selection ring
     const isSelected = selectedBarrier && (
       selectedBarrier === b ||
       (selectedBarrier.gx === b.gx && selectedBarrier.gy === b.gy && selectedBarrier.edge?.id === b.edge?.id)
     );
-    if (isSelected) {
-      ctx.save();
-      ctx.strokeStyle = "#facc15";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(mx, my, 19, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Hover halo
     const isHovered = hoveredBarrier && (
       hoveredBarrier === b ||
       (hoveredBarrier.gx === b.gx && hoveredBarrier.gy === b.gy && hoveredBarrier.edge?.id === b.edge?.id)
     );
-    if (isHovered && !isSelected) {
+
+    if (b.isGate) {
+      // Solid Lock Tile: completely replaces the corridor passage tile underneath to eliminate overdrawing
       ctx.save();
-      ctx.strokeStyle = "#38bdf8";
+      const pad = 3;
+      const tileDim = tileSize - pad * 2; // 40px on 46px grid
+      const tx = mx - tileDim / 2;
+      const ty = my - tileDim / 2;
+      const r = 8;
+
+      // 1. 100% Opaque base casing plate
+      ctx.fillStyle = "#090d16";
+      ctx.beginPath();
+      ctx.roundRect(tx, ty, tileDim, tileDim, r);
+      ctx.fill();
+
+      // 2. Inner status chamber plate
+      ctx.fillStyle = b.isLocked ? "#260d11" : "#0d2618";
+      ctx.beginPath();
+      ctx.roundRect(tx + 2, ty + 2, tileDim - 4, tileDim - 4, r - 2);
+      ctx.fill();
+
+      // 3. Status border
+      ctx.strokeStyle = b.isLocked ? "#ef4444" : "#22c55e";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(mx, my, 18, 0, Math.PI * 2);
+      ctx.roundRect(tx, ty, tileDim, tileDim, r);
       ctx.stroke();
-      ctx.restore();
-    }
 
-    const stamp = getEmojiStamp(b.icon, 20);
-    ctx.drawImage(stamp, mx - stamp.width / 2, my - stamp.height / 2);
+      // 4. Selection or hover halo
+      if (isSelected) {
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(tx - 2, ty - 2, tileDim + 4, tileDim + 4, r + 2);
+        ctx.stroke();
+      } else if (isHovered) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(tx - 1.5, ty - 1.5, tileDim + 3, tileDim + 3, r + 1.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Main lock stamp (always 🔒 when locked, 🔓 when unlocked)
+      const lockIcon = b.isLocked ? "🔒" : "🔓";
+      const stamp = getEmojiStamp(lockIcon, 22);
+      ctx.drawImage(stamp, mx - stamp.width / 2, my - stamp.height / 2);
+    } else {
+      // Non-gate barrier (e.g. entry/exit holes 🕳️, ⛲, 🪜)
+      if (isSelected) {
+        ctx.save();
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(mx, my, 19, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (isHovered) {
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mx, my, 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const stamp = getEmojiStamp(b.icon, 20);
+      ctx.drawImage(stamp, mx - stamp.width / 2, my - stamp.height / 2);
+    }
   }
 }
 
@@ -306,15 +352,26 @@ export function drawBarrierTooltip(ctx, barrier, cols = COLS, rows = ROWS, tileS
   let accentColor = "#38bdf8";
 
   if (barrier.isGate) {
+    const lockNoun = barrier.lockType === "pipe_valve"
+      ? "Pipe Valve"
+      : barrier.lockType === "heavy_grate"
+      ? "Heavy Grate"
+      : barrier.lockType === "cage_lock"
+      ? "Cage Lock"
+      : barrier.lockType === "security_gate"
+      ? "Security Gate"
+      : (barrier.lockType || "Gate");
+
+    const icon = barrier.isLocked ? "🔒" : "🔓";
     if (barrier.isLocked) {
-      text = `🔒 ${barrier.lockType || "Gate"} (Locked)`;
+      text = `${icon} ${lockNoun} (Locked)`;
       accentColor = "#ef4444";
     } else {
-      text = `🔓 ${barrier.lockType || "Gate"} (Unlocked)`;
+      text = `🔓 ${lockNoun} (Unlocked)`;
       accentColor = "#22c55e";
     }
   } else if (barrier.trait === "climber") {
-    text = "🪜 Climbing Ladder (Climber)";
+    text = "🪜 Climbing Vent (Climber)";
     accentColor = "#c084fc";
   } else if (barrier.trait === "aquatic") {
     text = "🌊 Water Pipe (Swimmer)";
@@ -382,40 +439,47 @@ export function drawEntities(ctx, posMap, visualPositions, selectedAnimalId, get
     const props = node.props || {};
     const emoji = props.escaped ? "🎉" : (props.emoji || "🐾");
 
+    const isAnimal = label === "Animal";
+    const isHeavy = props.trait === "heavy";
+    const emojiSize = isHeavy ? 38 : (isAnimal ? 33 : 26);
+    const ringRadius = isHeavy ? 23 : (isAnimal ? 21 : 18);
+    const shadowRx = isHeavy ? 16 : (isAnimal ? 14 : 11);
+
     if (isTraveling) {
       ctx.beginPath();
-      ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+      ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
       ctx.fillStyle = vPos.travelMode === "aquatic" ? "rgba(56,189,248,0.35)" : "rgba(192,132,252,0.35)";
       ctx.fill();
     }
 
     if (id === selectedAnimalId) {
       ctx.beginPath();
-      ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+      ctx.arc(cx, cy, ringRadius + 1, 0, Math.PI * 2);
       ctx.strokeStyle = "#facc15";
       ctx.lineWidth = 3;
       ctx.stroke();
     } else if (id === hoveredEntityId) {
       ctx.beginPath();
-      ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+      ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
       ctx.strokeStyle = "#38bdf8";
       ctx.lineWidth = 2;
       ctx.stroke();
     }
 
     ctx.beginPath();
-    ctx.ellipse(cx, vPos.y + 14, 13, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, vPos.y + 14, shadowRx, 4.5, 0, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(0,0,0,0.38)";
     ctx.fill();
 
-    const stamp = getEmojiStamp(emoji, 28);
+    const stamp = getEmojiStamp(emoji, emojiSize);
     ctx.drawImage(stamp, cx - stamp.width / 2, cy - stamp.height / 2);
 
     if (props.name) {
       ctx.font = "600 9.5px system-ui,sans-serif";
       ctx.textAlign = "center";
+      const nameW = Math.max(46, props.name.length * 6.5 + 8);
       ctx.fillStyle = "rgba(15,23,42,0.88)";
-      ctx.fillRect(cx - 23, vPos.y + 16, 46, 11);
+      ctx.fillRect(cx - nameW / 2, vPos.y + 16, nameW, 11);
       ctx.fillStyle = "#f8fafc";
       ctx.fillText(props.name, cx, vPos.y + 23.5);
     }

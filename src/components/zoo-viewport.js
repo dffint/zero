@@ -53,11 +53,12 @@ export class ZooViewport extends HTMLElement {
           flex: 1; min-height: 0; width: 100%;
           display: flex; align-items: center; justify-content: center;
           position: relative; overflow: hidden;
+          padding: 8px 12px; box-sizing: border-box;
         }
         canvas {
           border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.75);
           border: 2px solid #1e293b; cursor: default;
-          max-width: 98%; max-height: 98%; aspect-ratio: 22 / 15;
+          max-width: 98%; max-height: 98%; aspect-ratio: 22 / 16;
         }
         .intel-bar {
           height: 32px; flex-shrink: 0; width: 100%;
@@ -139,18 +140,20 @@ export class ZooViewport extends HTMLElement {
   }
 
   _getCorridorPath(zA, zB, trait = null, edgeId = null) {
+    let path = null;
     if (edgeId != null && this.corridorPaths.has(String(edgeId))) {
-      return this.corridorPaths.get(String(edgeId));
+      path = this.corridorPaths.get(String(edgeId));
+    } else {
+      const idA = zA.node?.id ?? zA.id;
+      const idB = zB.node?.id ?? zB.id;
+      const pairKey = [idA, idB].sort().join("_");
+      const groupKey = `${Math.min(idA, idB)}_${Math.max(idA, idB)}_${trait || "standard"}`;
+      path = this.corridorPaths.get(groupKey) || this.corridorPaths.get(pairKey);
     }
-    const idA = zA.node?.id ?? zA.id;
-    const idB = zB.node?.id ?? zB.id;
-    const pairKey = [idA, idB].sort().join("_");
-    const groupKey = `${Math.min(idA, idB)}_${Math.max(idA, idB)}_${trait || "standard"}`;
-    const cached = this.corridorPaths.get(groupKey) || this.corridorPaths.get(pairKey);
-    if (cached) {
-      const dStart = Math.hypot(cached[0][0] - zA.cx, cached[0][1] - zA.cy);
-      const dEnd = Math.hypot(cached[cached.length - 1][0] - zA.cx, cached[cached.length - 1][1] - zA.cy);
-      return dStart <= dEnd ? cached : [...cached].reverse();
+    if (path && path.length > 0) {
+      const dStart = Math.hypot(path[0][0] - zA.cx, path[0][1] - zA.cy);
+      const dEnd = Math.hypot(path[path.length - 1][0] - zA.cx, path[path.length - 1][1] - zA.cy);
+      return dStart <= dEnd ? path : [...path].reverse();
     }
     return buildOrthogonalTilePath(zA, zB, trait, ROWS, COLS);
   }
@@ -165,25 +168,46 @@ export class ZooViewport extends HTMLElement {
 
     const trait = gateEdge.props?.trait || null;
     const fullPath = this._getCorridorPath(zA, zB, trait, gateEdge.id);
-    const corridorTiles = fullPath.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
-    if (corridorTiles.length === 0) return;
+    const animalNode = this.nodes.find(n => n.id === aid);
+    const isAquaticRoute = trait === "aquatic";
+    const isAnimalAquatic = animalNode?.props?.trait === "aquatic";
 
-    const lockTile = zB.node.props?.isExit
-      ? corridorTiles[Math.max(0, corridorTiles.length - 2)]
-      : corridorTiles[Math.min(corridorTiles.length - 1, 1)];
+    let targetTile = null;
+    let pathToTarget = fullPath;
+    let animMode = trait;
 
-    const lockIdx = fullPath.findIndex(([c, r]) => c === lockTile[0] && r === lockTile[1]);
-    const pathToLock = lockIdx !== -1 ? fullPath.slice(0, lockIdx + 1) : fullPath;
+    if (isAquaticRoute && !isAnimalAquatic) {
+      // Animal cannot enter aquatic route; only approach and stand by the chamber exit
+      const isInsideZA = ([c, r]) => (
+        c >= zA.c0 && c < zA.c0 + zA.w &&
+        r >= zA.r0 && r < zA.r0 + zA.h
+      );
+      const insideTiles = fullPath.filter(isInsideZA);
+      targetTile = insideTiles.length > 0 ? insideTiles[insideTiles.length - 1] : fullPath[0];
+      const targetIdx = fullPath.findIndex(([c, r]) => c === targetTile[0] && r === targetTile[1]);
+      pathToTarget = targetIdx !== -1 ? fullPath.slice(0, targetIdx + 1) : [targetTile];
+      animMode = null; // Standard walking inside chamber, not swimming
+    } else {
+      const corridorTiles = fullPath.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
+      if (corridorTiles.length === 0) return;
 
-    let tileCoords = pathToLock;
+      const lockTile = zB.node.props?.isExit
+        ? corridorTiles[Math.max(0, corridorTiles.length - 2)]
+        : corridorTiles[Math.min(corridorTiles.length - 1, 1)];
+
+      const lockIdx = fullPath.findIndex(([c, r]) => c === lockTile[0] && r === lockTile[1]);
+      pathToTarget = lockIdx !== -1 ? fullPath.slice(0, lockIdx + 1) : fullPath;
+    }
+
+    let tileCoords = pathToTarget;
     const curr = this.visualPositions.get(aid);
-    if (curr && pathToLock.length > 0) {
+    if (curr && pathToTarget.length > 0) {
       const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
-      const firstTile = pathToLock[0];
+      const firstTile = pathToTarget[0];
       if (currTile[0] !== firstTile[0] || currTile[1] !== firstTile[1]) {
         const bridge = connectTilePath(currTile[0], currTile[1], firstTile[0], firstTile[1]);
         if (bridge.length > 0) {
-          tileCoords = [...bridge.slice(0, -1), ...pathToLock];
+          tileCoords = [...bridge.slice(0, -1), ...pathToTarget];
         }
       }
     }
@@ -191,13 +215,15 @@ export class ZooViewport extends HTMLElement {
     const wps = tileCoords.map(([c, r]) => ({
       x: (c + 0.5) * TILE_SIZE,
       y: (r + 0.5) * TILE_SIZE,
-      mode: trait
+      mode: animMode
     }));
     this.waypointQueues.set(aid, wps);
   }
 
   _queueCellByCellPath(aid, fromZoneId, toZoneId) {
     const curr = this.visualPositions.get(aid);
+    const animalNode = this.nodes.find(n => n.id === aid);
+    const animalTrait = animalNode?.props?.trait || null;
 
     const bridgeAndFilterWaypoints = (tileCoords, mode) => {
       if (!tileCoords || tileCoords.length === 0) return [];
@@ -224,11 +250,16 @@ export class ZooViewport extends HTMLElement {
       return coords.map(([c, r]) => ({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode }));
     };
 
-    // Check direct 1-hop first
-    const directConn = this.edges.find(
-      e => e.type === "CONNECTS_TO" &&
-      ((e.source === fromZoneId && e.target === toZoneId) || (e.source === toZoneId && e.target === fromZoneId))
-    );
+    // Check direct 1-hop first (prefer forward edge matching animal trait, then any forward edge, then matching reverse)
+    const connects = this.edges.filter(e => e.type === "CONNECTS_TO");
+    const forwardEdges = connects.filter(e => e.source === fromZoneId && e.target === toZoneId);
+    const reverseEdges = connects.filter(e => e.source === toZoneId && e.target === fromZoneId);
+
+    const directConn = 
+      forwardEdges.find(e => animalTrait && e.props?.trait === animalTrait) ||
+      forwardEdges[0] ||
+      reverseEdges.find(e => animalTrait && e.props?.trait === animalTrait) ||
+      reverseEdges[0];
 
     if (directConn) {
       const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
@@ -254,6 +285,13 @@ export class ZooViewport extends HTMLElement {
       const outgoing = this.edges.filter(
         e => e.type === "CONNECTS_TO" && (e.source === currId || e.target === currId)
       );
+      outgoing.sort((a, b) => {
+        const aFwd = a.source === currId ? 1 : 0;
+        const bFwd = b.source === currId ? 1 : 0;
+        const aTrait = animalTrait && a.props?.trait === animalTrait ? 2 : 0;
+        const bTrait = animalTrait && b.props?.trait === animalTrait ? 2 : 0;
+        return (bFwd + bTrait) - (aFwd + aTrait);
+      });
       for (const e of outgoing) {
         const nextId = e.source === currId ? e.target : e.source;
         if (!visited.has(nextId)) {
@@ -397,13 +435,30 @@ export class ZooViewport extends HTMLElement {
       const emoji = z?.node?.props?.emoji || "🏛️";
       const name = z?.node?.props?.name || "Sector";
       this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name}</span> • Hover objects to inspect`);
-    } else if (this.selectedBarrier || this.selectedPassage) {
-      const b = this.selectedPassage || this.selectedBarrier;
-      const srcName = b.sourceZone?.props?.name || "Sector";
-      const tgtName = b.targetZone?.props?.name || "Sector";
-      const isBidi = b.isBidirectional !== false && !b.trait && b.edge?.props?.oneWay !== true;
+    } else if (this.selectedBarrier) {
+      const b = this.selectedBarrier;
+      if (b.isGate) {
+        const lockNoun = b.lockType === "pipe_valve"
+          ? "Pipe Valve"
+          : b.lockType === "heavy_grate"
+          ? "Heavy Grate"
+          : b.lockType === "cage_lock"
+          ? "Cage Lock"
+          : (b.lockType || "Passageway Gate");
+        const status = b.isLocked ? "Locked" : "Unlocked";
+        this._updateIntel(b.icon || "🔒", `Selected Lock: <span style="color:#ef4444;font-weight:600">${lockNoun} (${status})</span> • Hover objects to inspect`);
+      } else {
+        this._updateIntel(b.icon || "🕳️", `Selected Portal: <span style="color:#38bdf8;font-weight:600">${b.trait || "Route Portal"}</span> • Hover objects to inspect`);
+      }
+    } else if (this.selectedPassage) {
+      const p = this.selectedPassage;
+      const srcName = p.sourceZone?.props?.name || "Sector";
+      const tgtName = p.targetZone?.props?.name || "Sector";
+      const isBidi = p.isBidirectional !== false && !p.trait && p.edge?.props?.oneWay !== true;
       const dirText = isBidi ? `${srcName} ⇄ ${tgtName} (Two-Way)` : `${srcName} ➔ ${tgtName} (One-Way)`;
-      this._updateIntel(b.icon || "🚪", `Selected Route: <span style="color:#fde047;font-weight:600">${b.lockType || b.trait || "Passageway"} (${dirText})</span> • Hover objects to inspect`);
+      const routeTitle = p.trait === "aquatic" ? "Water Pipe" : p.trait === "climber" ? "Climbing Vent" : "Passageway";
+      const icon = p.trait === "aquatic" ? "🌊" : p.trait === "climber" ? "🪜" : "🚪";
+      this._updateIntel(icon, `Selected Route: <span style="color:#fde047;font-weight:600">${routeTitle} (${dirText})</span> • Hover objects to inspect`);
     } else {
       this._updateIntel("💡", "Hover over squad, passages, or sectors to inspect • Click to select");
     }
@@ -414,33 +469,33 @@ export class ZooViewport extends HTMLElement {
     const scaleX = (COLS * TILE_SIZE) / rect.width, scaleY = (ROWS * TILE_SIZE) / rect.height;
     const mouseX = (e.clientX - rect.left) * scaleX, mouseY = (e.clientY - rect.top) * scaleY;
 
-    // 1. Barrier hover check
-    let foundBarrier = null;
-    for (const b of this.barriers) {
-      if (Math.hypot(mouseX - b.x, mouseY - b.y) <= b.radius) {
-        foundBarrier = b;
+    // 1. Dynamic Entity hover check (animals, items, containers, guards have top z-order)
+    let foundEntity = null;
+    const posMap = this._computePositions();
+    const candidates = Array.from(posMap.values()).sort((a, b) => {
+      const la = Array.isArray(a.node.labels) ? a.node.labels[0] : a.node.labels;
+      const lb = Array.isArray(b.node.labels) ? b.node.labels[0] : b.node.labels;
+      if (la === "Zone" && lb !== "Zone") return 1;
+      if (la !== "Zone" && lb === "Zone") return -1;
+      return 0;
+    });
+
+    for (const entry of candidates) {
+      const isZone = Array.isArray(entry.node.labels) ? entry.node.labels.includes("Zone") : entry.node.label === "Zone";
+      if (isZone) continue;
+      const vPos = this.visualPositions.get(entry.node.id) || { x: (entry.gx + 0.5) * TILE_SIZE, y: (entry.gy + 0.5) * TILE_SIZE };
+      if (Math.hypot(mouseX - vPos.x, mouseY - vPos.y) <= TILE_SIZE * 0.58) {
+        foundEntity = entry.node;
         break;
       }
     }
 
-    // 2. Entity hover check (animals, items, containers, guards)
-    let foundEntity = null;
-    if (!foundBarrier) {
-      const posMap = this._computePositions();
-      const candidates = Array.from(posMap.values()).sort((a, b) => {
-        const la = Array.isArray(a.node.labels) ? a.node.labels[0] : a.node.labels;
-        const lb = Array.isArray(b.node.labels) ? b.node.labels[0] : b.node.labels;
-        if (la === "Zone" && lb !== "Zone") return 1;
-        if (la !== "Zone" && lb === "Zone") return -1;
-        return 0;
-      });
-
-      for (const entry of candidates) {
-        const isZone = Array.isArray(entry.node.labels) ? entry.node.labels.includes("Zone") : entry.node.label === "Zone";
-        if (isZone) continue;
-        const vPos = this.visualPositions.get(entry.node.id) || { x: (entry.gx + 0.5) * TILE_SIZE, y: (entry.gy + 0.5) * TILE_SIZE };
-        if (Math.hypot(mouseX - vPos.x, mouseY - vPos.y) <= TILE_SIZE * 0.58) {
-          foundEntity = entry.node;
+    // 2. Barrier hover check (only when not hovering an entity)
+    let foundBarrier = null;
+    if (!foundEntity) {
+      for (const b of this.barriers) {
+        if (Math.hypot(mouseX - b.x, mouseY - b.y) <= b.radius) {
+          foundBarrier = b;
           break;
         }
       }
@@ -448,16 +503,13 @@ export class ZooViewport extends HTMLElement {
 
     // 3. Corridor / Passage hover check (entire corridor outside chambers)
     let foundPassage = null;
-    if (foundBarrier) {
-      foundPassage = foundBarrier.passage || this.passages?.find(p => p.edge?.id === foundBarrier.edge?.id) || foundBarrier;
-    } else if (!foundEntity && this.passages) {
+    if (!foundEntity && !foundBarrier && this.passages) {
       for (const p of this.passages) {
         const tilesToCheck = p.corridorTiles && p.corridorTiles.length > 0 ? p.corridorTiles : p.path;
         for (const [c, r] of tilesToCheck) {
           const tx = (c + 0.5) * TILE_SIZE, ty = (r + 0.5) * TILE_SIZE;
           if (Math.abs(mouseX - tx) <= TILE_SIZE * 0.48 && Math.abs(mouseY - ty) <= TILE_SIZE * 0.48) {
             foundPassage = p;
-            foundBarrier = p;
             break;
           }
         }
@@ -500,22 +552,55 @@ export class ZooViewport extends HTMLElement {
     this.canvas.style.cursor = isInteractive ? "pointer" : "default";
 
     // Update Tactical Intel Bar
-    if (foundBarrier || foundPassage) {
-      const b = foundPassage || foundBarrier;
+    if (foundBarrier) {
+      const b = foundBarrier;
       const srcName = b.sourceZone?.props?.name || "Sector";
       const tgtName = b.targetZone?.props?.name || "Sector";
       const isBidi = b.isBidirectional !== false && !b.trait && b.edge?.props?.oneWay !== true;
       const dirText = isBidi ? `${srcName} ⇄ ${tgtName} (Two-Way)` : `${srcName} ➔ ${tgtName} (One-Way)`;
 
       if (b.isGate) {
+        const lockNoun = b.lockType === "pipe_valve"
+          ? "Pipe Valve"
+          : b.lockType === "heavy_grate"
+          ? "Heavy Grate"
+          : b.lockType === "cage_lock"
+          ? "Cage Lock"
+          : b.lockType === "security_gate"
+          ? "Security Gate"
+          : (b.lockType || "Gate");
+
+        const reqText = b.lockType === "pipe_valve"
+          ? "Heavy animal (Elephant) or Wrench required"
+          : b.lockType === "heavy_grate"
+          ? "Heavy animal or Crowbar required"
+          : b.lockType === "cage_lock"
+          ? "Lockpick or Brass Key required"
+          : "Key required";
+
+        const icon = b.isLocked ? "🔒" : "🔓";
         if (b.isLocked) {
-          this._updateIntel("🔒", `<span style="color:#ef4444;font-weight:600">${b.lockType || "Security Gate"} (Locked)</span> • Route: ${dirText} • Key required • Click to inspect`);
+          this._updateIntel(icon, `<span style="color:#ef4444;font-weight:600">${lockNoun} (Locked)</span> • Route: ${dirText} • ${reqText} • Click to inspect`);
         } else {
-          this._updateIntel("🔓", `<span style="color:#22c55e;font-weight:600">${b.lockType || "Security Gate"} (Unlocked)</span> • Route: ${dirText} • Click to inspect`);
+          this._updateIntel(icon, `<span style="color:#22c55e;font-weight:600">${lockNoun} (Unlocked)</span> • Route: ${dirText} • Click to inspect`);
         }
       } else if (b.trait === "aquatic") {
         this._updateIntel("🌊", `<span style="color:#38bdf8;font-weight:600">Water Pipe</span> • Route: ${dirText} • Swimmer trait required • Click to inspect`);
       } else if (b.trait === "climber") {
+        this._updateIntel("🪜", `<span style="color:#c084fc;font-weight:600">Climbing Vent</span> • Route: ${dirText} • Climber trait required • Click to inspect`);
+      } else {
+        this._updateIntel("🚪", `<span style="color:#cbd5e1;font-weight:600">Passageway (Open)</span> • Route: ${dirText} • Click to inspect`);
+      }
+    } else if (foundPassage) {
+      const p = foundPassage;
+      const srcName = p.sourceZone?.props?.name || "Sector";
+      const tgtName = p.targetZone?.props?.name || "Sector";
+      const isBidi = p.isBidirectional !== false && !p.trait && p.edge?.props?.oneWay !== true;
+      const dirText = isBidi ? `${srcName} ⇄ ${tgtName} (Two-Way)` : `${srcName} ➔ ${tgtName} (One-Way)`;
+
+      if (p.trait === "aquatic") {
+        this._updateIntel("🌊", `<span style="color:#38bdf8;font-weight:600">Water Pipe</span> • Route: ${dirText} • Swimmer trait required • Click to inspect`);
+      } else if (p.trait === "climber") {
         this._updateIntel("🪜", `<span style="color:#c084fc;font-weight:600">Climbing Vent</span> • Route: ${dirText} • Climber trait required • Click to inspect`);
       } else {
         this._updateIntel("🚪", `<span style="color:#cbd5e1;font-weight:600">Passageway (Open)</span> • Route: ${dirText} • Click to inspect`);
@@ -593,48 +678,7 @@ export class ZooViewport extends HTMLElement {
     const scaleX = (COLS * TILE_SIZE) / rect.width, scaleY = (ROWS * TILE_SIZE) / rect.height;
     const clickX = (e.clientX - rect.left) * scaleX, clickY = (e.clientY - rect.top) * scaleY;
 
-    // 1. Barrier / Passage click priority
-    let clickedPassage = null;
-    for (const b of this.barriers) {
-      if (Math.hypot(clickX - b.x, clickY - b.y) <= b.radius) {
-        clickedPassage = b.passage || b;
-        break;
-      }
-    }
-    if (!clickedPassage && this.passages) {
-      for (const p of this.passages) {
-        const tilesToCheck = p.corridorTiles && p.corridorTiles.length > 0 ? p.corridorTiles : p.path;
-        for (const [c, r] of tilesToCheck) {
-          const tx = (c + 0.5) * TILE_SIZE, ty = (r + 0.5) * TILE_SIZE;
-          if (Math.abs(clickX - tx) <= TILE_SIZE * 0.48 && Math.abs(clickY - ty) <= TILE_SIZE * 0.48) {
-            clickedPassage = p;
-            break;
-          }
-        }
-        if (clickedPassage) break;
-      }
-    }
-
-    if (clickedPassage) {
-      this.selectedBarrier = clickedPassage;
-      this.selectedPassage = clickedPassage;
-      this.selectedAnimalId = null;
-      this.selectedZoneId = null;
-      const status = clickedPassage.isGate ? (clickedPassage.isLocked ? "Locked" : "Unlocked") : (clickedPassage.trait || "Passage");
-      const isBidi = clickedPassage.isBidirectional !== false && !clickedPassage.trait && clickedPassage.edge?.props?.oneWay !== true;
-      const dirText = isBidi ? "⇄ Two-Way" : "➔ One-Way";
-      this._updateIntel(clickedPassage.icon || "🚪", `Selected Route: <span style="color:#fde047;font-weight:600">${status} (${dirText})</span> • Route dossier active in Comms Panel`);
-      this.dispatchEvent(new CustomEvent("barrier-select", {
-        bubbles: true,
-        composed: true,
-        detail: clickedPassage
-      }));
-      this._render();
-      return;
-    }
-
-    this.selectedBarrier = null;
-    this.selectedPassage = null;
+    // 1. Dynamic Entity click priority (Animals, Items, Containers, Guards have top z-order)
     const posMap = this._computePositions();
     const candidates = Array.from(posMap.values()).sort((a, b) => {
       const la = Array.isArray(a.node.labels) ? a.node.labels[0] : a.node.labels;
@@ -646,6 +690,8 @@ export class ZooViewport extends HTMLElement {
 
     let clicked = null;
     for (const entry of candidates) {
+      const isZone = Array.isArray(entry.node.labels) ? entry.node.labels.includes("Zone") : entry.node.label === "Zone";
+      if (isZone) continue;
       const vPos = this.visualPositions.get(entry.node.id) || { x: (entry.gx + 0.5) * TILE_SIZE, y: (entry.gy + 0.5) * TILE_SIZE };
       if (Math.hypot(clickX - vPos.x, clickY - vPos.y) <= TILE_SIZE * 0.58) {
         clicked = entry.node;
@@ -673,6 +719,82 @@ export class ZooViewport extends HTMLElement {
       this._render();
       return;
     }
+
+    // 2. Barrier click priority (Lock tiles or Portals)
+    let clickedBarrier = null;
+    for (const b of this.barriers) {
+      if (Math.hypot(clickX - b.x, clickY - b.y) <= b.radius) {
+        clickedBarrier = b;
+        break;
+      }
+    }
+
+    if (clickedBarrier) {
+      this.selectedBarrier = clickedBarrier;
+      this.selectedPassage = null;
+      this.selectedAnimalId = null;
+      this.selectedZoneId = null;
+
+      const lockNoun = clickedBarrier.lockType === "pipe_valve"
+        ? "Pipe Valve"
+        : clickedBarrier.lockType === "heavy_grate"
+        ? "Heavy Grate"
+        : clickedBarrier.lockType === "cage_lock"
+        ? "Cage Lock"
+        : clickedBarrier.lockType === "security_gate"
+        ? "Security Gate"
+        : (clickedBarrier.lockType || "Barrier");
+      const status = clickedBarrier.isLocked ? "Locked" : "Unlocked";
+      this._updateIntel(clickedBarrier.icon || "🔒", `Selected Barrier: <span style="color:#fde047;font-weight:600">${lockNoun} (${status})</span> • Lock dossier active in Comms Panel`);
+      this.dispatchEvent(new CustomEvent("barrier-select", {
+        bubbles: true,
+        composed: true,
+        detail: clickedBarrier
+      }));
+      this._render();
+      return;
+    }
+
+    // 3. Route / Passage corridor click priority (clicking along the pipe or vent)
+    let clickedPassage = null;
+    if (this.passages) {
+      for (const p of this.passages) {
+        const tilesToCheck = p.corridorTiles && p.corridorTiles.length > 0 ? p.corridorTiles : p.path;
+        for (const [c, r] of tilesToCheck) {
+          const tx = (c + 0.5) * TILE_SIZE, ty = (r + 0.5) * TILE_SIZE;
+          if (Math.abs(clickX - tx) <= TILE_SIZE * 0.48 && Math.abs(clickY - ty) <= TILE_SIZE * 0.48) {
+            clickedPassage = p;
+            break;
+          }
+        }
+        if (clickedPassage) break;
+      }
+    }
+
+    if (clickedPassage) {
+      this.selectedPassage = clickedPassage;
+      this.selectedBarrier = null;
+      this.selectedAnimalId = null;
+      this.selectedZoneId = null;
+      const routeNoun = clickedPassage.trait === "aquatic"
+        ? "Water Pipe"
+        : clickedPassage.trait === "climber"
+        ? "Climbing Vent"
+        : "Passageway";
+      const isBidi = clickedPassage.isBidirectional !== false && !clickedPassage.trait && clickedPassage.edge?.props?.oneWay !== true;
+      const dirText = isBidi ? "⇄ Two-Way" : "➔ One-Way";
+      this._updateIntel(clickedPassage.icon || "🚪", `Selected Route: <span style="color:#fde047;font-weight:600">${routeNoun} (${dirText})</span> • Route dossier active in Comms Panel`);
+      this.dispatchEvent(new CustomEvent("barrier-select", {
+        bubbles: true,
+        composed: true,
+        detail: clickedPassage
+      }));
+      this._render();
+      return;
+    }
+
+    this.selectedBarrier = null;
+    this.selectedPassage = null;
 
     // 3. Chamber / Title bar click
     if (this.zoneRects) {
@@ -759,6 +881,24 @@ export class ZooViewport extends HTMLElement {
     const collectedBarriers = [];
     const collectedPassages = [];
 
+    // Pre-calculate gate tile coordinates so pipe drawing can skip joint bolts and chevrons on lock tiles
+    const gateTiles = new Set();
+    for (const e of this.edges) {
+      if (e.type !== "CONNECTS_TO") continue;
+      if (!e.props?.locked && !e.props?.lockType) continue;
+      const zA = this.zoneRects.get(e.source), zB = this.zoneRects.get(e.target);
+      if (!zA || !zB) continue;
+      const trait = e.props?.trait || null;
+      const path = this._getCorridorPath(zA, zB, trait, e.id);
+      const cTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
+      const dTile = zB.node.props?.isExit
+        ? (cTiles[cTiles.length - 1] || path[path.length - 2] || path[1])
+        : (cTiles[0] || path[1]);
+      if (dTile) {
+        gateTiles.add(`${dTile[0]},${dTile[1]}`);
+      }
+    }
+
     // 2. Passageways and barriers
     for (const e of this.edges) {
       if (e.type !== "CONNECTS_TO") continue;
@@ -767,22 +907,32 @@ export class ZooViewport extends HTMLElement {
       const pairKey = [e.source, e.target].sort().join("_");
       const trait = e.props?.trait || null, locked = e.props?.locked === true;
 
-      const hasReverse = this.edges.some(other => other.type === "CONNECTS_TO" && other.source === e.target && other.target === e.source);
-      const isBidirectional = hasReverse || e.props?.bidirectional === true || (!trait && e.props?.oneWay !== true);
+      const hasMatchingReverse = this.edges.some(other =>
+        other.type === "CONNECTS_TO" &&
+        other.source === e.target &&
+        other.target === e.source &&
+        (other.props?.trait || null) === trait
+      );
+      const isBidirectional = hasMatchingReverse || e.props?.bidirectional === true || (!trait && e.props?.oneWay !== true);
 
       const isPassageSelected = Boolean(
-        (this.selectedPassage && (this.selectedPassage.edge?.id === e.id || (this.selectedPassage.edge?.source === e.source && this.selectedPassage.edge?.target === e.target) || (isBidirectional && this.selectedPassage.edge?.source === e.target && this.selectedPassage.edge?.target === e.source))) ||
-        (this.selectedBarrier && (this.selectedBarrier.edge?.id === e.id || (this.selectedBarrier.edge?.source === e.source && this.selectedBarrier.edge?.target === e.target) || (isBidirectional && this.selectedBarrier.edge?.source === e.target && this.selectedBarrier.edge?.target === e.source)))
+        this.selectedPassage && (
+          this.selectedPassage.edge?.id === e.id ||
+          (this.selectedPassage.edge?.source === e.source && this.selectedPassage.edge?.target === e.target) ||
+          (isBidirectional && this.selectedPassage.edge?.source === e.target && this.selectedPassage.edge?.target === e.source)
+        )
       );
       const isPassageHovered = Boolean(
-        (this.hoveredPassage && (this.hoveredPassage.edge?.id === e.id || (this.hoveredPassage.edge?.source === e.source && this.hoveredPassage.edge?.target === e.target) || (isBidirectional && this.hoveredPassage.edge?.source === e.target && this.hoveredPassage.edge?.target === e.source))) ||
-        (this.hoveredBarrier && (this.hoveredBarrier.edge?.id === e.id || (this.hoveredBarrier.edge?.source === e.source && this.hoveredBarrier.edge?.target === e.target) || (isBidirectional && this.hoveredBarrier.edge?.source === e.target && this.hoveredBarrier.edge?.target === e.source)))
+        this.hoveredPassage && (
+          this.hoveredPassage.edge?.id === e.id ||
+          (this.hoveredPassage.edge?.source === e.source && this.hoveredPassage.edge?.target === e.target) ||
+          (isBidirectional && this.hoveredPassage.edge?.source === e.target && this.hoveredPassage.edge?.target === e.source)
+        )
       );
 
       if (trait === "aquatic") {
+        const corridorKey = `${pairKey}_aquatic`;
         const path = this._getCorridorPath(zA, zB, "aquatic", e.id);
-        drawChunkyPipe(ctx, path, "#0ea5e9", "#bae6fd", false, TILE_SIZE, isPassageHovered, isPassageSelected);
-        drawPassageDirection(ctx, path, false, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE);
         const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
         const entryTile = path[0], exitTile = path[path.length - 1];
         const passage = {
@@ -791,30 +941,61 @@ export class ZooViewport extends HTMLElement {
           targetZone: zB.node,
           trait: "aquatic",
           isGate: false,
-          isBidirectional: false,
+          hasGate: Boolean(locked || e.props?.lockType),
+          isLocked: locked,
+          lockType: e.props?.lockType,
+          isBidirectional,
           icon: "🌊",
           path,
           corridorTiles
         };
         collectedPassages.push(passage);
-        collectedBarriers.push(
-          {
-            gx: entryTile[0], gy: entryTile[1],
-            x: (entryTile[0] + 0.5) * TILE_SIZE, y: (entryTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "🕳️", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false,
-            passage
-          },
-          {
-            gx: exitTile[0], gy: exitTile[1],
-            x: (exitTile[0] + 0.5) * TILE_SIZE, y: (exitTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "⛲", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false,
-            passage
+
+        if (!drawnPipes.has(corridorKey)) {
+          drawnPipes.add(corridorKey);
+          drawChunkyPipe(ctx, path, "#0ea5e9", "#bae6fd", false, TILE_SIZE, isPassageHovered, isPassageSelected, gateTiles);
+          drawPassageDirection(ctx, path, isBidirectional, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE, gateTiles);
+          collectedBarriers.push(
+            {
+              gx: entryTile[0], gy: entryTile[1],
+              x: (entryTile[0] + 0.5) * TILE_SIZE, y: (entryTile[1] + 0.5) * TILE_SIZE, radius: 18,
+              icon: "🕳️", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false,
+              passage
+            },
+            {
+              gx: exitTile[0], gy: exitTile[1],
+              x: (exitTile[0] + 0.5) * TILE_SIZE, y: (exitTile[1] + 0.5) * TILE_SIZE, radius: 18,
+              icon: "⛲", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "aquatic", isGate: false,
+              passage
+            }
+          );
+        }
+
+        if (locked || e.props?.lockType) {
+          const doorTile = zB.node.props?.isExit
+            ? (corridorTiles[corridorTiles.length - 1] || path[path.length - 2] || path[1])
+            : (corridorTiles[0] || path[1]);
+          if (doorTile) {
+            passage.corridorTiles = corridorTiles.filter(([c, r]) => !(c === doorTile[0] && r === doorTile[1]));
+            const gateIcon = locked ? "🔒" : "🔓";
+            collectedBarriers.push({
+              gx: doorTile[0], gy: doorTile[1],
+              x: (doorTile[0] + 0.5) * TILE_SIZE, y: (doorTile[1] + 0.5) * TILE_SIZE, radius: 20,
+              icon: gateIcon,
+              isGate: true,
+              isLocked: locked,
+              lockType: e.props?.lockType,
+              edge: e,
+              sourceZone: zA.node,
+              targetZone: zB.node,
+              isBidirectional,
+              passage
+            });
           }
-        );
+        }
       } else if (trait === "climber") {
+        const corridorKey = `${pairKey}_climber`;
         const path = this._getCorridorPath(zA, zB, "climber", e.id);
-        drawChunkyPipe(ctx, path, "#9333ea", "#e9d5ff", true, TILE_SIZE, isPassageHovered, isPassageSelected);
-        drawPassageDirection(ctx, path, false, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE);
         const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
         const entryTile = path[0], exitTile = path[path.length - 1];
         const passage = {
@@ -823,54 +1004,94 @@ export class ZooViewport extends HTMLElement {
           targetZone: zB.node,
           trait: "climber",
           isGate: false,
-          isBidirectional: false,
+          hasGate: Boolean(locked || e.props?.lockType),
+          isLocked: locked,
+          lockType: e.props?.lockType,
+          isBidirectional,
           icon: "🪜",
           path,
           corridorTiles
         };
         collectedPassages.push(passage);
-        collectedBarriers.push(
-          {
-            gx: entryTile[0], gy: entryTile[1],
-            x: (entryTile[0] + 0.5) * TILE_SIZE, y: (entryTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false,
-            passage
-          },
-          {
-            gx: exitTile[0], gy: exitTile[1],
-            x: (exitTile[0] + 0.5) * TILE_SIZE, y: (exitTile[1] + 0.5) * TILE_SIZE, radius: 18,
-            icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false,
-            passage
-          }
-        );
-      } else if (!drawnPipes.has(pairKey)) {
-        drawnPipes.add(pairKey);
-        const path = this._getCorridorPath(zA, zB, null, e.id);
-        drawChunkyPipe(ctx, path, locked ? "#991b1b" : "#15803d", locked ? "#fca5a5" : "#86efac", false, TILE_SIZE, isPassageHovered, isPassageSelected);
-        drawPassageDirection(ctx, path, isBidirectional, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE);
-        const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
-        const passage = {
-          edge: e,
-          sourceZone: zA.node,
-          targetZone: zB.node,
-          isGate: Boolean(locked || e.props?.lockType),
-          isLocked: locked,
-          lockType: e.props?.lockType,
-          isBidirectional,
-          icon: locked ? "🔒" : (e.props?.lockType ? "🔓" : "🚪"),
-          path,
-          corridorTiles
-        };
-        collectedPassages.push(passage);
+
+        if (!drawnPipes.has(corridorKey)) {
+          drawnPipes.add(corridorKey);
+          drawChunkyPipe(ctx, path, "#9333ea", "#e9d5ff", true, TILE_SIZE, isPassageHovered, isPassageSelected, gateTiles);
+          drawPassageDirection(ctx, path, isBidirectional, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE, gateTiles);
+          collectedBarriers.push(
+            {
+              gx: entryTile[0], gy: entryTile[1],
+              x: (entryTile[0] + 0.5) * TILE_SIZE, y: (entryTile[1] + 0.5) * TILE_SIZE, radius: 18,
+              icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false,
+              passage
+            },
+            {
+              gx: exitTile[0], gy: exitTile[1],
+              x: (exitTile[0] + 0.5) * TILE_SIZE, y: (exitTile[1] + 0.5) * TILE_SIZE, radius: 18,
+              icon: "🪜", edge: e, sourceZone: zA.node, targetZone: zB.node, trait: "climber", isGate: false,
+              passage
+            }
+          );
+        }
+
         if (locked || e.props?.lockType) {
           const doorTile = zB.node.props?.isExit
             ? (corridorTiles[corridorTiles.length - 1] || path[path.length - 2] || path[1])
             : (corridorTiles[0] || path[1]);
           if (doorTile) {
+            passage.corridorTiles = corridorTiles.filter(([c, r]) => !(c === doorTile[0] && r === doorTile[1]));
+            const gateIcon = locked ? "🔒" : "🔓";
             collectedBarriers.push({
               gx: doorTile[0], gy: doorTile[1],
-              x: (doorTile[0] + 0.5) * TILE_SIZE, y: (doorTile[1] + 0.5) * TILE_SIZE, radius: 18,
-              icon: locked ? "🔒" : "🔓",
+              x: (doorTile[0] + 0.5) * TILE_SIZE, y: (doorTile[1] + 0.5) * TILE_SIZE, radius: 20,
+              icon: gateIcon,
+              isGate: true,
+              isLocked: locked,
+              lockType: e.props?.lockType,
+              edge: e,
+              sourceZone: zA.node,
+              targetZone: zB.node,
+              isBidirectional,
+              passage
+            });
+          }
+        }
+      } else {
+        const corridorKey = `${pairKey}_standard`;
+        const path = this._getCorridorPath(zA, zB, null, e.id);
+        const corridorTiles = path.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
+        const passage = {
+          edge: e,
+          sourceZone: zA.node,
+          targetZone: zB.node,
+          isGate: false,
+          hasGate: Boolean(locked || e.props?.lockType),
+          isLocked: locked,
+          lockType: e.props?.lockType,
+          isBidirectional,
+          icon: "🚪",
+          path,
+          corridorTiles
+        };
+        collectedPassages.push(passage);
+
+        if (!drawnPipes.has(corridorKey)) {
+          drawnPipes.add(corridorKey);
+          drawChunkyPipe(ctx, path, locked ? "#991b1b" : "#15803d", locked ? "#fca5a5" : "#86efac", false, TILE_SIZE, isPassageHovered, isPassageSelected, gateTiles);
+          drawPassageDirection(ctx, path, isBidirectional, isPassageHovered, isPassageSelected, this.terrainGrid, TILE_SIZE, gateTiles);
+        }
+
+        if (locked || e.props?.lockType) {
+          const doorTile = zB.node.props?.isExit
+            ? (corridorTiles[corridorTiles.length - 1] || path[path.length - 2] || path[1])
+            : (corridorTiles[0] || path[1]);
+          if (doorTile) {
+            passage.corridorTiles = corridorTiles.filter(([c, r]) => !(c === doorTile[0] && r === doorTile[1]));
+            const gateIcon = locked ? "🔒" : "🔓";
+            collectedBarriers.push({
+              gx: doorTile[0], gy: doorTile[1],
+              x: (doorTile[0] + 0.5) * TILE_SIZE, y: (doorTile[1] + 0.5) * TILE_SIZE, radius: 20,
+              icon: gateIcon,
               isGate: true,
               isLocked: locked,
               lockType: e.props?.lockType,

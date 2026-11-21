@@ -85,8 +85,10 @@ export const CypherMutations = {
         locked: "{icon: '🔒', lockType: 'security_gate', locked: true}",
         valve: "{icon: '🚰', lockType: 'pipe_valve', locked: true}",
         cage: "{icon: '🗝️', lockType: 'cage_lock', locked: true}",
+        grate: "{icon: '💥', lockType: 'heavy_grate', locked: true}",
         pipe: "{icon: '🕳️', trait: 'aquatic', locked: false}",
-        vent: "{icon: '🪜', trait: 'climber', locked: false}"
+        vent: "{icon: '🪜', trait: 'climber', locked: false}",
+        chute: "{icon: '➡️', locked: false}"
       };
       propsCypher = propMap[preset] || "{locked: false}";
     }

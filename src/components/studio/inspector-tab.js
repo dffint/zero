@@ -102,6 +102,26 @@ export class InspectorTab extends HTMLElement {
           border-color: #38bdf8;
           color: #38bdf8;
         }
+        .toggle-btn {
+          background: #1e293b;
+          border: 1px solid #334155;
+          color: #94a3b8;
+          border-radius: 5px;
+          padding: 3px 9px;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.12s ease;
+        }
+        .toggle-btn:hover {
+          color: #ffffff;
+          border-color: #64748b;
+        }
+        .toggle-btn.active {
+          background: #0284c7;
+          border-color: #38bdf8;
+          color: #ffffff;
+        }
         .btn-action {
           background: #1e293b;
           border: 1px solid #334155;
@@ -475,6 +495,17 @@ export class InspectorTab extends HTMLElement {
     const cypherPattern = formatMultiLineEdgeCypher(e, s, t);
     const cypherQuery = buildEdgeMatchQuery(e, s, t);
 
+    const PRESET_MAP = {
+      door: { icon: '🚪', locked: false, lockType: '', trait: '', label: 'Door', desc: 'Open Passage (Any Animal)' },
+      locked: { icon: '🔒', locked: true, lockType: 'security_gate', trait: '', label: 'Gate', desc: 'Security Gate (Keycard)' },
+      valve: { icon: '🚰', locked: true, lockType: 'pipe_valve', trait: '', label: 'Valve', desc: 'Pipe Valve (Wrench / Heavy)' },
+      cage: { icon: '🗝️', locked: true, lockType: 'cage_lock', trait: '', label: 'Cage', desc: 'Cage Lock (Brass Key)' },
+      grate: { icon: '💥', locked: true, lockType: 'heavy_grate', trait: '', label: 'Grate', desc: 'Heavy Grate (Crowbar / Heavy)' },
+      pipe: { icon: '🕳️', locked: false, lockType: '', trait: 'aquatic', label: 'Pipe', desc: 'Water Pipe (Aquatic only)' },
+      vent: { icon: '🪜', locked: false, lockType: '', trait: 'climber', label: 'Vent', desc: 'Climbing Vent (Climber only)' },
+      chute: { icon: '➡️', locked: false, lockType: '', trait: '', label: 'Chute', desc: 'One-Way Transit' }
+    };
+
     const getActivePresetKey = (props) => {
       const locked = Boolean(props.locked);
       const lockType = props.lockType || '';
@@ -484,30 +515,50 @@ export class InspectorTab extends HTMLElement {
       if (lockType === 'security_gate' && locked) return 'locked';
       if (lockType === 'pipe_valve' && locked) return 'valve';
       if (lockType === 'cage_lock' && locked) return 'cage';
-      if (trait === 'aquatic' && !locked && !lockType) return 'pipe';
-      if (trait === 'climber' && !locked && !lockType) return 'vent';
+      if (lockType === 'heavy_grate' && locked) return 'grate';
+      if (trait === 'aquatic') return 'pipe';
+      if (trait === 'climber') return 'vent';
+      if ((icon === '➡️' || icon === '➔') && !locked && !lockType && !trait) return 'chute';
       if (icon === '🚪' && !locked && !lockType && !trait) return 'door';
-      return '';
+      if (locked) return 'locked';
+      return 'door';
     };
 
     const currentPreset = getActivePresetKey(p);
+    const presetConfig = PRESET_MAP[currentPreset] || PRESET_MAP.door;
+
+    let reversePresetLabel = '';
+    if (reverseEdge) {
+      const revKey = getActivePresetKey(reverseEdge.props || {});
+      const revCfg = PRESET_MAP[revKey] || PRESET_MAP.door;
+      reversePresetLabel = `${revCfg.icon} ${revCfg.label}`;
+    }
 
     this.contentEl.innerHTML = `
       <div class="header-badge">
         <span class="kind-title">🚪 :CONNECTS_TO</span>
         <span class="sub-badge">ID #${e.id}</span>
       </div>
-      <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #334155; border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; font-size: 12px;">
-        <span style="color: #38bdf8; font-weight: 600;">Direction: ${sName} ➔ ${tName}</span>
-        ${reverseEdge ? `
-          <button id="switchRouteBtn" class="btn-mini" title="Switch to reverse passage (${tName} ➔ ${sName})" style="background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 4px; padding: 2px 8px; cursor: pointer;">
-            🔄 Reverse
-          </button>
-        ` : `
-          <button id="addReturnRouteBtn" class="btn-mini primary" title="Add return passage (${tName} ➔ ${sName})" style="font-size: 11px; padding: 2px 8px;">
-            ➕ Add Return
-          </button>
-        `}
+      <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px;">
+          <span style="color: #38bdf8; font-weight: 600;">Direction: ${sName} ➔ ${tName}</span>
+          ${reverseEdge ? `
+            <button id="switchRouteBtn" class="btn-mini" title="Switch to return edge (${tName} ➔ ${sName})" style="background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 4px; padding: 2px 8px; cursor: pointer;">
+              🔄 Return: ${reversePresetLabel}
+            </button>
+          ` : ''}
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid rgba(51, 65, 85, 0.6); padding-top: 6px;">
+          <span style="font-size: 11px; color: #94a3b8; font-weight: 600;">Route Mode:</span>
+          <div style="display: inline-flex; gap: 4px;">
+            <button id="btnTwoWay" class="toggle-btn ${reverseEdge ? 'active' : ''}">
+              ⇄ Two-Way
+            </button>
+            <button id="btnOneWay" class="toggle-btn ${!reverseEdge ? 'active' : ''}">
+              ➔ One-Way
+            </button>
+          </div>
+        </div>
       </div>
       <div class="cypher-card">
         <div class="cypher-card-header">
@@ -519,103 +570,40 @@ export class InspectorTab extends HTMLElement {
         </div>
         <pre class="cypher-snippet">${cypherPattern}</pre>
       </div>
-      <div class="form-group">
-        <div class="form-row inline">
-          <label class="form-label">Locked?</label>
-          <input type="checkbox" id="edgeLockedInput" ${p.locked ? 'checked' : ''} />
-        </div>
+      <div class="form-group" style="margin-top: 4px;">
         <div class="form-row">
-          <label class="form-label">Lock Mechanism (lockType)</label>
-          <select class="form-select" id="edgeLockTypeInput">
-            <option value="" ${!p.lockType ? 'selected' : ''}>None (Unlocked / Trait)</option>
-            <option value="security_gate" ${p.lockType === 'security_gate' ? 'selected' : ''}>security_gate (Keycard)</option>
-            <option value="pipe_valve" ${p.lockType === 'pipe_valve' ? 'selected' : ''}>pipe_valve (Wrench)</option>
-            <option value="cage_lock" ${p.lockType === 'cage_lock' ? 'selected' : ''}>cage_lock (Brass Key)</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label class="form-label">Required Animal Trait</label>
-          <select class="form-select" id="edgeTraitInput">
-            <option value="" ${!p.trait ? 'selected' : ''}>None (Any Animal)</option>
-            <option value="climber" ${p.trait === 'climber' ? 'selected' : ''}>climber (vent/bars)</option>
-            <option value="aquatic" ${p.trait === 'aquatic' ? 'selected' : ''}>aquatic (pipes/water)</option>
-            <option value="heavy" ${p.trait === 'heavy' ? 'selected' : ''}>heavy (break obstacles)</option>
-            <option value="flyer" ${p.trait === 'flyer' ? 'selected' : ''}>flyer</option>
-          </select>
-        </div>
-        <div class="form-row inline">
-          <label class="form-label">Icon / Emoji</label>
-          <input class="form-input" id="edgeIconInput" value="${p.icon || '➡️'}" style="width:52px; text-align:center;" />
-        </div>
-        <div class="form-row">
-          <label class="form-label">Quick Presets</label>
-          <div class="edge-pills">
-            <button class="edge-pill ${currentPreset === 'door' ? 'active' : ''}" data-preset="door">🚪 Door</button>
-            <button class="edge-pill ${currentPreset === 'locked' ? 'active' : ''}" data-preset="locked">🔒 Gate</button>
-            <button class="edge-pill ${currentPreset === 'valve' ? 'active' : ''}" data-preset="valve">🚰 Valve</button>
-            <button class="edge-pill ${currentPreset === 'cage' ? 'active' : ''}" data-preset="cage">🗝️ Cage</button>
-            <button class="edge-pill ${currentPreset === 'pipe' ? 'active' : ''}" data-preset="pipe">🕳️ Pipe</button>
-            <button class="edge-pill ${currentPreset === 'vent' ? 'active' : ''}" data-preset="vent">🪜 Vent</button>
+          <label class="form-label">Passage Presets (Click to Apply)</label>
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase; font-weight: 600;">Passages & Gates</div>
+            <div class="edge-pills" style="gap: 6px;">
+              <button class="edge-pill ${currentPreset === 'door' ? 'active' : ''}" data-preset="door">🚪 Door</button>
+              <button class="edge-pill ${currentPreset === 'locked' ? 'active' : ''}" data-preset="locked">🔒 Gate</button>
+              <button class="edge-pill ${currentPreset === 'valve' ? 'active' : ''}" data-preset="valve">🚰 Valve</button>
+              <button class="edge-pill ${currentPreset === 'cage' ? 'active' : ''}" data-preset="cage">🗝️ Cage</button>
+              <button class="edge-pill ${currentPreset === 'grate' ? 'active' : ''}" data-preset="grate">💥 Grate</button>
+            </div>
+            <div style="font-size: 10px; color: #94a3b8; text-transform: uppercase; font-weight: 600; margin-top: 2px;">Specialist & Transit</div>
+            <div class="edge-pills" style="gap: 6px;">
+              <button class="edge-pill ${currentPreset === 'pipe' ? 'active' : ''}" data-preset="pipe">🕳️ Pipe</button>
+              <button class="edge-pill ${currentPreset === 'vent' ? 'active' : ''}" data-preset="vent">🪜 Vent</button>
+              <button class="edge-pill ${currentPreset === 'chute' ? 'active' : ''}" data-preset="chute">➡️ Chute</button>
+            </div>
           </div>
         </div>
+        <div id="presetSummary" style="background: rgba(15, 23, 42, 0.7); border: 1px solid #1e293b; border-radius: 6px; padding: 6px 10px; font-size: 11px; color: #cbd5e1; display: flex; align-items: center; justify-content: space-between;">
+          <span id="presetSummaryDesc" style="color: #38bdf8; font-weight: 500;">${presetConfig.desc}</span>
+          <span id="presetSummaryTag" style="color: #94a3b8; font-family: monospace;">${p.lockType ? `lockType: ${p.lockType}` : (p.trait ? `trait: ${p.trait}` : 'unrestricted')}</span>
+        </div>
         <div style="display:flex; gap:6px; margin-top:6px;">
-          <button id="saveEdgeBtn" class="btn-action success" style="flex:1;">Save Edge</button>
-          <button id="deleteEdgeBtn" class="btn-action danger">🗑️ Delete</button>
+          <button id="deleteEdgeBtn" class="btn-action danger" style="flex:1;">🗑️ Delete Edge</button>
         </div>
       </div>
     `;
 
-    const PRESET_MAP = {
-      door: { icon: '🚪', locked: false, lockType: '', trait: '' },
-      locked: { icon: '🔒', lockType: 'security_gate', locked: true, trait: '' },
-      valve: { icon: '🚰', lockType: 'pipe_valve', locked: true, trait: '' },
-      cage: { icon: '🗝️', lockType: 'cage_lock', locked: true, trait: '' },
-      pipe: { icon: '🕳️', trait: 'aquatic', locked: false, lockType: '' },
-      vent: { icon: '🪜', trait: 'climber', locked: false, lockType: '' }
-    };
-
-    const lockedInput = this.contentEl.querySelector('#edgeLockedInput');
-    const lockTypeInput = this.contentEl.querySelector('#edgeLockTypeInput');
-    const traitInput = this.contentEl.querySelector('#edgeTraitInput');
-    const iconInput = this.contentEl.querySelector('#edgeIconInput');
     const snippetEl = this.contentEl.querySelector('.cypher-snippet');
     const pillButtons = this.contentEl.querySelectorAll('[data-preset]');
-
-    const updateLiveEdgeSnippet = () => {
-      const locked = Boolean(lockedInput?.checked);
-      const lockType = lockTypeInput?.value || '';
-      const trait = traitInput?.value || '';
-      const icon = iconInput?.value.trim() || '➡️';
-
-      const currentProps = { ...p, locked, icon };
-      if (lockType) {
-        currentProps.lockType = lockType;
-      } else {
-        delete currentProps.lockType;
-      }
-      if (trait) {
-        currentProps.trait = trait;
-      } else {
-        delete currentProps.trait;
-      }
-
-      const tempEdge = { ...e, props: currentProps };
-      const newPattern = formatMultiLineEdgeCypher(tempEdge, s, t);
-      const newQuery = buildEdgeMatchQuery(tempEdge, s, t);
-
-      if (snippetEl) {
-        snippetEl.textContent = newPattern;
-      }
-      this._bindCypherActions(newPattern, newQuery);
-
-      const activePreset = getActivePresetKey(currentProps);
-      pillButtons.forEach((b) => b.classList.toggle('active', b.dataset.preset === activePreset));
-    };
-
-    lockedInput?.addEventListener('change', updateLiveEdgeSnippet);
-    lockTypeInput?.addEventListener('change', updateLiveEdgeSnippet);
-    traitInput?.addEventListener('change', updateLiveEdgeSnippet);
-    iconInput?.addEventListener('input', updateLiveEdgeSnippet);
+    const summaryDesc = this.contentEl.querySelector('#presetSummaryDesc');
+    const summaryTag = this.contentEl.querySelector('#presetSummaryTag');
 
     const switchRouteBtn = this.contentEl.querySelector('#switchRouteBtn');
     if (switchRouteBtn && reverseEdge) {
@@ -629,18 +617,38 @@ export class InspectorTab extends HTMLElement {
       });
     }
 
-    const addReturnRouteBtn = this.contentEl.querySelector('#addReturnRouteBtn');
-    if (addReturnRouteBtn) {
-      addReturnRouteBtn.addEventListener('click', () => {
-        this.dispatchEvent(new CustomEvent('edge-add-reverse', {
-          bubbles: true,
-          composed: true,
-          detail: {
-            sourceId: e.target,
-            targetId: e.source,
-            props: { icon: '➡️', locked: false }
-          }
-        }));
+    const btnTwoWay = this.contentEl.querySelector('#btnTwoWay');
+    if (btnTwoWay) {
+      btnTwoWay.addEventListener('click', () => {
+        if (!reverseEdge) {
+          this.dispatchEvent(new CustomEvent('edge-toggle-bidirectional', {
+            bubbles: true,
+            composed: true,
+            detail: {
+              sourceId: e.source,
+              targetId: e.target,
+              makeBidirectional: true,
+              props: e.props
+            }
+          }));
+        }
+      });
+    }
+
+    const btnOneWay = this.contentEl.querySelector('#btnOneWay');
+    if (btnOneWay) {
+      btnOneWay.addEventListener('click', () => {
+        if (reverseEdge) {
+          this.dispatchEvent(new CustomEvent('edge-toggle-bidirectional', {
+            bubbles: true,
+            composed: true,
+            detail: {
+              sourceId: e.source,
+              targetId: e.target,
+              makeBidirectional: false
+            }
+          }));
+        }
       });
     }
 
@@ -649,48 +657,49 @@ export class InspectorTab extends HTMLElement {
         const presetKey = btn.dataset.preset;
         const config = PRESET_MAP[presetKey];
         if (config) {
-          if (lockedInput) lockedInput.checked = config.locked;
-          if (lockTypeInput) lockTypeInput.value = config.lockType;
-          if (traitInput) traitInput.value = config.trait;
-          if (iconInput) iconInput.value = config.icon;
+          const updatedProps = {
+            icon: config.icon,
+            locked: config.locked
+          };
+          if (config.lockType) updatedProps.lockType = config.lockType;
+          if (config.trait) updatedProps.trait = config.trait;
+
+          e.props = updatedProps;
+          this.selectedEdge.props = updatedProps;
+
           pillButtons.forEach((b) => b.classList.toggle('active', b === btn));
-          updateLiveEdgeSnippet();
+          if (summaryDesc) summaryDesc.textContent = config.desc;
+          if (summaryTag) {
+            summaryTag.textContent = config.lockType ? `lockType: ${config.lockType}` : (config.trait ? `trait: ${config.trait}` : 'unrestricted');
+          }
+
+          const newPattern = formatMultiLineEdgeCypher(e, s, t);
+          const newQuery = buildEdgeMatchQuery(e, s, t);
+          if (snippetEl) snippetEl.textContent = newPattern;
+          this._bindCypherActions(newPattern, newQuery);
+
+          this.dispatchEvent(new CustomEvent('edge-update', {
+            bubbles: true,
+            composed: true,
+            detail: { id: e.id, preset: presetKey, props: updatedProps }
+          }));
         }
-        this.dispatchEvent(new CustomEvent('edge-update', {
-          bubbles: true,
-          composed: true,
-          detail: { id: e.id, preset: presetKey }
-        }));
       });
     });
 
-    this.contentEl.querySelector('#saveEdgeBtn').addEventListener('click', () => {
-      const locked = this.contentEl.querySelector('#edgeLockedInput').checked;
-      const lockType = this.contentEl.querySelector('#edgeLockTypeInput').value;
-      const trait = this.contentEl.querySelector('#edgeTraitInput').value;
-      const icon = this.contentEl.querySelector('#edgeIconInput').value.trim() || '➡️';
-
-      const updatedProps = { locked, icon };
-      if (lockType) updatedProps.lockType = lockType;
-      if (trait) updatedProps.trait = trait;
-
-      this.dispatchEvent(new CustomEvent('edge-update', {
-        bubbles: true,
-        composed: true,
-        detail: { id: e.id, props: updatedProps }
-      }));
-    });
-
-    this.contentEl.querySelector('#deleteEdgeBtn').addEventListener('click', () => {
-      const id = e.id;
-      this.selectedEdge = null;
-      this.render();
-      this.dispatchEvent(new CustomEvent('edge-delete', {
-        bubbles: true,
-        composed: true,
-        detail: { id }
-      }));
-    });
+    const deleteBtn = this.contentEl.querySelector('#deleteEdgeBtn');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', () => {
+        const id = e.id;
+        this.selectedEdge = null;
+        this.render();
+        this.dispatchEvent(new CustomEvent('edge-delete', {
+          bubbles: true,
+          composed: true,
+          detail: { id }
+        }));
+      });
+    }
 
     this._bindCypherActions(cypherPattern, cypherQuery);
   }

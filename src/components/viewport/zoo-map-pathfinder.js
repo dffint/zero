@@ -1,4 +1,4 @@
-export function buildOrthogonalTilePath(zA, zB, trait = null, rows = 15, cols = 22) {
+export function buildOrthogonalTilePath(zA, zB, trait = null, rows = 16, cols = 22) {
   const dx = zB.cx - zA.cx;
   const dy = zB.cy - zA.cy;
 
@@ -36,7 +36,7 @@ export function buildOrthogonalTilePath(zA, zB, trait = null, rows = 15, cols = 
   if (trait === "aquatic") {
     const start = [zA.cx, zA.r0 + zA.h - 1];
     const [endCol, endRow] = [zB.cx, zB.r0 + zB.h - 1];
-    const channelRow = Math.min(rows - 1, Math.max(start[1], endRow) + 2);
+    const channelRow = Math.min(rows - 2, Math.max(start[1], endRow) + 1);
     const tiles = [start];
     let [c, r] = start;
     while (r < channelRow) {
@@ -137,7 +137,7 @@ export function buildOrthogonalTilePath(zA, zB, trait = null, rows = 15, cols = 
  * Uses dynamic doorway allocation per chamber perimeter and A* pathfinding with tile reservation,
  * guaranteeing 0 overlapping passages and isolated lock icons.
  */
-export function buildAllCorridorPaths(edges = [], zoneRects = new Map(), rows = 15, cols = 22) {
+export function buildAllCorridorPaths(edges = [], zoneRects = new Map(), rows = 16, cols = 22) {
   const connects = edges.filter(e => e.type === "CONNECTS_TO");
   const corridorGroups = new Map();
 

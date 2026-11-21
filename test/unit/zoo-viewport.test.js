@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from "bun:test";
+import { ROWS } from "../../src/components/viewport/zoo-map-grid.js";
 
 describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
   let ZooViewport;
@@ -200,7 +201,7 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     const pipeBarrier = vp.barriers[0];
     const rect = vp.canvas.getBoundingClientRect();
     const scaleX = (22 * 46) / rect.width;
-    const scaleY = (15 * 46) / rect.height;
+    const scaleY = (ROWS * 46) / rect.height;
     vp._handleMouseMove({ clientX: pipeBarrier.x / scaleX, clientY: pipeBarrier.y / scaleY });
     expect(vp.hoveredBarrier).toBe(pipeBarrier);
     expect(vp.canvas.style.cursor).toBe("pointer");
@@ -243,7 +244,7 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
 
     const rect = vp.canvas.getBoundingClientRect();
     const scaleX = (22 * 46) / rect.width;
-    const scaleY = (15 * 46) / rect.height;
+    const scaleY = (ROWS * 46) / rect.height;
     const tilePxX = (targetTile[0] + 0.5) * 46;
     const tilePxY = (targetTile[1] + 0.5) * 46;
 
@@ -262,5 +263,196 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     expect(emittedEvent.type).toBe("barrier-select");
     expect(emittedEvent.detail.edge.id).toBe(10);
     expect(emittedEvent.detail.isBidirectional).toBe(true);
+  });
+
+  it("properly routes aquatic animal (Inky) along aquatic pipe without looping or cutting off passage", async () => {
+    const level05 = (await import("../../levels/level-05.json")).default;
+    const vp = new ZooViewport();
+    vp.setGraph(level05);
+
+    // Initial state: Inky (101) is in Zone 303 (Water Reservoir)
+    const inkyAt303 = JSON.parse(JSON.stringify(level05));
+    const inkyEdge = inkyAt303.edges.find(e => e.source === 101 && e.type === "IN_ZONE");
+    inkyEdge.target = 303;
+    vp.setGraph(inkyAt303);
+
+    // Move Inky from 303 -> 302 (Maintenance Plaza)
+    const inkyAt302 = JSON.parse(JSON.stringify(inkyAt303));
+    const inkyEdge2 = inkyAt302.edges.find(e => e.source === 101 && e.type === "IN_ZONE");
+    inkyEdge2.target = 302;
+    vp.setGraph(inkyAt302);
+
+    const queue = vp.waypointQueues.get(101);
+    expect(queue).toBeDefined();
+    expect(queue.length).toBeGreaterThan(0);
+
+    // First waypoint should start in/near Water Reservoir (row >= 8), not in Maintenance Plaza (row <= 7)
+    const firstWp = queue[0];
+    const lastWp = queue[queue.length - 1];
+    const z303 = vp.zoneRects.get(303);
+    const z302 = vp.zoneRects.get(302);
+
+    // First waypoint must be closer to starting zone 303 than destination 302
+    const dStartTo303 = Math.hypot(firstWp.x - (z303.cx + 0.5) * 46, firstWp.y - (z303.cy + 0.5) * 46);
+    const dStartTo302 = Math.hypot(firstWp.x - (z302.cx + 0.5) * 46, firstWp.y - (z302.cy + 0.5) * 46);
+    expect(dStartTo303).toBeLessThan(dStartTo302);
+
+    // Last waypoint must be closer to destination zone 302 than starting zone 303
+    const dEndTo302 = Math.hypot(lastWp.x - (z302.cx + 0.5) * 46, lastWp.y - (z302.cy + 0.5) * 46);
+    const dEndTo303 = Math.hypot(lastWp.x - (z303.cx + 0.5) * 46, lastWp.y - (z303.cy + 0.5) * 46);
+    expect(dEndTo302).toBeLessThan(dEndTo303);
+
+    // Mode should be aquatic
+    expect(firstWp.mode).toBe("aquatic");
+  });
+
+  it("prioritizes entity selection over barrier selection when animal is standing at a gate", () => {
+    const vp = new ZooViewport();
+    let emittedEvent = null;
+    vp.dispatchEvent = (ev) => { emittedEvent = ev; };
+
+    const graph = {
+      nodes: [
+        { id: 102, labels: ["Animal"], props: { name: "Ellie", species: "Elephant", trait: "heavy", emoji: "🐘", atGate: 406 } },
+        { id: 302, labels: ["Zone"], props: { name: "Maintenance Plaza", emoji: "⚙️" } },
+        { id: 303, labels: ["Zone"], props: { name: "Water Reservoir", emoji: "🌊" } }
+      ],
+      edges: [
+        { id: 10, type: "IN_ZONE", source: 102, target: 302 },
+        { id: 406, type: "CONNECTS_TO", source: 302, target: 303, props: { lockType: "pipe_valve", locked: true, trait: "aquatic" } }
+      ]
+    };
+
+    vp.setGraph(graph);
+
+    // Ellie on aquatic route should stand by the exit of Maintenance Plaza (inside zone 302)
+    const ellieEntry = vp._computePositions().get(102);
+    expect(ellieEntry).toBeDefined();
+    const z302 = vp.zoneRects.get(302);
+    expect(ellieEntry.gx).toBeGreaterThanOrEqual(z302.c0);
+    expect(ellieEntry.gx).toBeLessThan(z302.c0 + z302.w);
+    expect(ellieEntry.gy).toBeGreaterThanOrEqual(z302.r0);
+    expect(ellieEntry.gy).toBeLessThan(z302.r0 + z302.h);
+
+    const rect = vp.canvas.getBoundingClientRect();
+    const scaleX = (22 * 46) / rect.width;
+    const scaleY = (ROWS * 46) / rect.height;
+    const elliePxX = (ellieEntry.gx + 0.5) * 46;
+    const elliePxY = (ellieEntry.gy + 0.5) * 46;
+
+    // Hover over animal position
+    vp._handleMouseMove({ clientX: elliePxX / scaleX, clientY: elliePxY / scaleY });
+    expect(vp.hoveredEntity).toBeDefined();
+    expect(vp.hoveredEntity.id).toBe(102);
+
+    // Click on animal position
+    vp._handleClick({ clientX: elliePxX / scaleX, clientY: elliePxY / scaleY });
+    expect(emittedEvent).toBeDefined();
+    expect(emittedEvent.type).toBe("node-select");
+    expect(emittedEvent.detail.id).toBe(102);
+  });
+
+  it("renders a pipe_valve barrier icon (🔒) on locked water pipes and updates intel bar", () => {
+    const vp = new ZooViewport();
+    let emittedEvent = null;
+    vp.dispatchEvent = (ev) => { emittedEvent = ev; };
+
+    const graph = {
+      nodes: [
+        { id: 302, labels: ["Zone"], props: { name: "Maintenance Plaza", emoji: "⚙️" } },
+        { id: 303, labels: ["Zone"], props: { name: "Water Reservoir", emoji: "🌊" } }
+      ],
+      edges: [
+        { id: 406, type: "CONNECTS_TO", source: 302, target: 303, props: { lockType: "pipe_valve", locked: true, trait: "aquatic" } }
+      ]
+    };
+
+    vp.setGraph(graph);
+
+    // Verify pipe_valve barrier is collected
+    const valveBarrier = vp.barriers.find(b => b.edge.id === 406 && b.isGate);
+    expect(valveBarrier).toBeDefined();
+    expect(valveBarrier.icon).toBe("🔒");
+    expect(valveBarrier.lockType).toBe("pipe_valve");
+    expect(valveBarrier.isLocked).toBe(true);
+
+    const rect = vp.canvas.getBoundingClientRect();
+    const scaleX = (22 * 46) / rect.width;
+    const scaleY = (ROWS * 46) / rect.height;
+
+    // Hover over valve barrier
+    vp._handleMouseMove({ clientX: valveBarrier.x / scaleX, clientY: valveBarrier.y / scaleY });
+    expect(vp.hoveredBarrier).toBe(valveBarrier);
+    expect(vp.intelIcon.textContent).toBe("🔒");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Pipe Valve (Locked)");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Heavy animal (Elephant) or Wrench required");
+
+    // Click valve barrier
+    vp._handleClick({ clientX: valveBarrier.x / scaleX, clientY: valveBarrier.y / scaleY });
+    expect(emittedEvent).toBeDefined();
+    expect(emittedEvent.type).toBe("barrier-select");
+    expect(emittedEvent.detail.edge.id).toBe(406);
+    expect(emittedEvent.detail.edge.props.lockType).toBe("pipe_valve");
+    expect(emittedEvent.detail.isGate).toBe(true);
+    expect(vp.selectedBarrier).toBeDefined();
+    expect(vp.selectedBarrier.edge.id).toBe(406);
+    expect(vp.selectedBarrier.isGate).toBe(true);
+    expect(vp.selectedPassage).toBeNull();
+  });
+
+  it("cleanly separates Lock barrier entity and Route corridor entity upon selection and intel display", () => {
+    const vp = new ZooViewport();
+    let emittedEvent = null;
+    vp.dispatchEvent = (ev) => { emittedEvent = ev; };
+
+    const graph = {
+      nodes: [
+        { id: 302, labels: ["Zone"], props: { name: "Maintenance Plaza", emoji: "⚙️" } },
+        { id: 303, labels: ["Zone"], props: { name: "Water Reservoir", emoji: "🌊" } }
+      ],
+      edges: [
+        { id: 406, type: "CONNECTS_TO", source: 302, target: 303, props: { lockType: "pipe_valve", locked: true, trait: "aquatic" } }
+      ]
+    };
+
+    vp.setGraph(graph);
+
+    const valveBarrier = vp.barriers.find(b => b.edge.id === 406 && b.isGate);
+    const pipePassage = vp.passages.find(p => p.edge.id === 406);
+    expect(valveBarrier).toBeDefined();
+    expect(pipePassage).toBeDefined();
+
+    const rect = vp.canvas.getBoundingClientRect();
+    const scaleX = (22 * 46) / rect.width;
+    const scaleY = (ROWS * 46) / rect.height;
+
+    // 1. Click Lock Barrier
+    vp._handleClick({ clientX: valveBarrier.x / scaleX, clientY: valveBarrier.y / scaleY });
+    expect(vp.selectedBarrier).toBeDefined();
+    expect(vp.selectedBarrier.isGate).toBe(true);
+    expect(vp.selectedBarrier.lockType).toBe("pipe_valve");
+    expect(vp.selectedPassage).toBeNull();
+    expect(emittedEvent).toBeDefined();
+    expect(emittedEvent.type).toBe("barrier-select");
+    expect(emittedEvent.detail.isGate).toBe(true);
+    expect(emittedEvent.detail.lockType).toBe("pipe_valve");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Selected Barrier");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Pipe Valve (Locked)");
+
+    // 2. Click Route Corridor (one of the corridor tiles distinct from the lock tile)
+    const corridorTile = pipePassage.corridorTiles[0];
+    expect(corridorTile).toBeDefined();
+    const tilePxX = (corridorTile[0] + 0.5) * 46;
+    const tilePxY = (corridorTile[1] + 0.5) * 46;
+
+    vp._handleClick({ clientX: tilePxX / scaleX, clientY: tilePxY / scaleY });
+    expect(vp.selectedPassage).toBeDefined();
+    expect(vp.selectedPassage.edge.id).toBe(406);
+    expect(vp.selectedPassage.isGate).toBe(false);
+    expect(vp.selectedBarrier).toBeNull();
+    expect(emittedEvent.detail.isGate).toBe(false);
+    expect(emittedEvent.detail.trait).toBe("aquatic");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Selected Route");
+    expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Water Pipe");
   });
 });

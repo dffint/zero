@@ -1,6 +1,6 @@
 export const TILE_SIZE = 46;
 export const COLS = 22;
-export const ROWS = 15;
+export const ROWS = 16;
 
 export const BIOME_PALETTES = {
   grass: { colors: ["#15803d", "#166534", "#14532d"], decor: "🌱" },
@@ -134,7 +134,28 @@ export function computePositions(nodes = [], edges = [], zoneRects = new Map(), 
         const zA = zoneRects.get(gateEdge.source);
         const zB = zoneRects.get(gateEdge.target);
         if (zA && zB) {
-          const pathTiles = pathFinderFn(zA, zB, null);
+          const pathTiles = pathFinderFn(zA, zB, gateEdge.props?.trait || null, gateEdge.id);
+          const isAquaticRoute = gateEdge.props?.trait === "aquatic";
+          const isAnimalAquatic = (n.props?.trait === "aquatic");
+
+          if (isAquaticRoute && !isAnimalAquatic) {
+            // Animal cannot enter aquatic route; stand by the zone exit
+            const isInsideZA = ([c, r]) => (
+              c >= zA.c0 && c < zA.c0 + zA.w &&
+              r >= zA.r0 && r < zA.r0 + zA.h
+            );
+            const insideTiles = pathTiles.filter(isInsideZA);
+            const exitTile = insideTiles.length > 0 ? insideTiles[insideTiles.length - 1] : pathTiles[0];
+            posMap.set(n.id, {
+              gx: exitTile[0],
+              gy: exitTile[1],
+              node: n,
+              carriedItems: carriedByEntity.get(n.id) || [],
+              wantedItems: wantedByEntity.get(n.id) || []
+            });
+            continue;
+          }
+
           const corridorTiles = pathTiles.filter(([c, r]) => terrainGrid[r]?.[c]?.biome === "ground");
           if (corridorTiles.length > 0) {
             const lockTile = zB.node.props?.isExit

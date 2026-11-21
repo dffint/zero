@@ -290,4 +290,64 @@ describe("ActionResolver Pure Domain Tests", () => {
     expect(insertToken.label).toContain("Insert Token");
     expect(insertToken.label).toContain("Vending Machine");
   });
+
+  it("allows Ellie (heavy) to force pipe valve on aquatic route, but prevents Ellie from traversing it", () => {
+    const ellie = { id: 102, label: "Animal", props: { name: "Ellie", trait: "heavy", escaped: false } };
+    const inky = { id: 101, label: "Animal", props: { name: "Inky", trait: "aquatic", escaped: false } };
+    const plaza = { id: 302, label: "Zone", props: { name: "Maintenance Plaza" } };
+    const reservoir = { id: 303, label: "Zone", props: { name: "Water Reservoir" } };
+
+    // Locked valve with aquatic trait
+    const lockedAquaticValve = {
+      id: 406,
+      source: 302,
+      target: 303,
+      type: "CONNECTS_TO",
+      props: { locked: true, lockType: "pipe_valve", trait: "aquatic", icon: "🔧" }
+    };
+
+    const snapshotLocked = {
+      nodes: [ellie, inky, plaza, reservoir],
+      edges: [
+        { id: 101, source: 102, target: 302, type: "IN_ZONE" },
+        lockedAquaticValve
+      ]
+    };
+
+    // Ellie can UNLOCK (force) the valve using her heavy trait
+    const ellieRes1 = ActionResolver.resolve(ellie, snapshotLocked);
+    const forceAction = ellieRes1.actions.find((a) => a.verb === "UNLOCK" && a.connId === 406);
+    expect(forceAction).toBeDefined();
+
+    // Now valve is unlocked:
+    const unlockedAquaticValve = {
+      ...lockedAquaticValve,
+      props: { ...lockedAquaticValve.props, locked: false }
+    };
+
+    const snapshotUnlockedEllie = {
+      nodes: [ellie, plaza, reservoir],
+      edges: [
+        { id: 101, source: 102, target: 302, type: "IN_ZONE" },
+        unlockedAquaticValve
+      ]
+    };
+
+    // Ellie still cannot TRAVERSE because trait is aquatic and she has heavy trait
+    const ellieRes2 = ActionResolver.resolve(ellie, snapshotUnlockedEllie);
+    const ellieTraverse = ellieRes2.actions.find((a) => a.verb === "TRAVERSE" && a.destId === 303);
+    expect(ellieTraverse).toBeUndefined();
+
+    // But Inky (aquatic) can TRAVERSE once unlocked
+    const snapshotUnlockedInky = {
+      nodes: [inky, plaza, reservoir],
+      edges: [
+        { id: 102, source: 101, target: 302, type: "IN_ZONE" },
+        unlockedAquaticValve
+      ]
+    };
+    const inkyRes = ActionResolver.resolve(inky, snapshotUnlockedInky);
+    const inkyTraverse = inkyRes.actions.find((a) => a.verb === "TRAVERSE" && a.targetZoneId === 303);
+    expect(inkyTraverse).toBeDefined();
+  });
 });

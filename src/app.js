@@ -119,7 +119,7 @@ async function refreshAll(levelOverride) {
     const freshEdge = latestSnapshot.edges.find((e) => e.id === selectedEdge.id);
     if (freshEdge) {
       selectedEdge = freshEdge;
-      studioDrawer.setSelection({ edge: freshEdge, nodeMap: visualizer.nodeMap });
+      studioDrawer.setSelection({ edge: freshEdge, nodeMap: visualizer.nodeMap, allEdges: latestSnapshot.edges });
     }
   }
 
