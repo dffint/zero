@@ -75,56 +75,22 @@ export class ActionResolver {
     const actions = [];
 
     // 1. ESCAPE Action (direct if in exit zone, or pathfinding if an unobstructed route exists)
-    const exitHasLockedGate = edges.some(
-      (e) => e.type === "CONNECTS_TO" && e.props?.locked === true && (e.source === currentZone.id || e.target === currentZone.id)
-    );
-    if (currentZone.props?.isExit && currentZone.props?.locked !== true && !exitHasLockedGate) {
-      actions.push({
-        verb: "ESCAPE",
-        cssClass: "verb-escape",
-        label: "🚪 Escape to Freedom!",
-        cypher: CypherActions.escape({ animalId })
-      });
-    } else if (!currentZone.props?.isExit) {
-      // Pathfind to find if an unobstructed, trait-compatible route to any exit zone exists
-      const queue = [[currentZone.id, []]];
-      const visited = new Set([currentZone.id]);
-      let foundExitRoute = null;
-
-      while (queue.length > 0) {
-        const [zoneId, path] = queue.shift();
-        const zone = nodeById.get(zoneId);
-        if (zone?.props?.isExit && zone.props?.locked !== true) {
-          foundExitRoute = { exitZone: zone, path };
-          break;
-        }
-
-        const conns = edges.filter(
-          (e) => e.type === "CONNECTS_TO" && (e.source === zoneId || e.target === zoneId)
-        );
-
-        for (const conn of conns) {
-          if (conn.props?.locked === true) continue;
-          const isOut = conn.source === zoneId;
-          const nextId = isOut ? conn.target : conn.source;
-          const reqTrait = conn.props?.trait || null;
-          if (reqTrait && reqTrait !== trait) continue;
-          if (!isOut && reqTrait) continue;
-
-          if (!visited.has(nextId)) {
-            visited.add(nextId);
-            queue.push([nextId, [...path, nextId]]);
-          }
-        }
-      }
-
-      if (foundExitRoute) {
+    const exitRoute = ActionResolver.findExitRoute(selectedNode, { nodes, edges });
+    if (exitRoute) {
+      if (exitRoute.destZoneId == null) {
         actions.push({
           verb: "ESCAPE",
           cssClass: "verb-escape",
-          destZoneId: foundExitRoute.exitZone.id,
-          label: `🚪 Escape to Freedom! (via ${foundExitRoute.exitZone.props?.name})`,
-          cypher: CypherActions.escape({ animalId, destZoneId: foundExitRoute.exitZone.id })
+          label: "🚪 Escape to Freedom!",
+          cypher: CypherActions.escape({ animalId })
+        });
+      } else {
+        actions.push({
+          verb: "ESCAPE",
+          cssClass: "verb-escape",
+          destZoneId: exitRoute.destZoneId,
+          label: `🚪 Escape to Freedom! (via ${exitRoute.exitZone.props?.name})`,
+          cypher: CypherActions.escape({ animalId, destZoneId: exitRoute.destZoneId })
         });
       }
     }
@@ -310,6 +276,18 @@ export class ActionResolver {
       }
     }
 
+    // 4. Hero Getaway Action (if the squad has 2+ animals and all unescaped animals can escape)
+    const squadEscape = ActionResolver.evaluateSquadEscape({ nodes, edges });
+    if (squadEscape.canAllEscape) {
+      actions.unshift({
+        verb: "SIGNAL_GETAWAY",
+        cssClass: "verb-getaway hero-action",
+        label: "🚨 SIGNAL THE GETAWAY! (All Squad Escape)",
+        escapeRoutes: squadEscape.escapeRoutes,
+        cypher: CypherActions.signalGetaway({ escapeRoutes: squadEscape.escapeRoutes })
+      });
+    }
+
     return {
       animalId,
       currentZone,
@@ -319,6 +297,113 @@ export class ActionResolver {
       isEscaped: false,
       actions,
       dropActions
+    };
+  }
+
+  /**
+   * Pathfinds to check if an animal has an unobstructed, trait-compatible route to any exit zone.
+   *
+   * @param {Object} animal - The animal node
+   * @param {Object} graphSnapshot - { nodes: Array, edges: Array }
+   * @returns {Object|null} { exitZone, path, destZoneId } or null if no route
+   */
+  static findExitRoute(animal, { nodes = [], edges = [] } = {}) {
+    if (!animal) return null;
+    const animalId = animal.id;
+    const props = animal.props || {};
+    const trait = props.trait || null;
+    const isEscaped = Boolean(props.escaped);
+    if (isEscaped) return null;
+
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const inZoneEdge = edges.find((e) => e.source === animalId && e.type === "IN_ZONE");
+    const currentZone = inZoneEdge ? nodeById.get(inZoneEdge.target) : null;
+    if (!currentZone) return null;
+
+    const exitHasLockedGate = edges.some(
+      (e) => e.type === "CONNECTS_TO" && e.props?.locked === true && (e.source === currentZone.id || e.target === currentZone.id)
+    );
+    if (currentZone.props?.isExit && currentZone.props?.locked !== true && !exitHasLockedGate) {
+      return { exitZone: currentZone, path: [], destZoneId: null };
+    }
+    if (currentZone.props?.isExit) return null;
+
+    const queue = [[currentZone.id, []]];
+    const visited = new Set([currentZone.id]);
+
+    while (queue.length > 0) {
+      const [zoneId, path] = queue.shift();
+      const zone = nodeById.get(zoneId);
+      if (zone?.props?.isExit && zone.props?.locked !== true) {
+        return { exitZone: zone, path, destZoneId: zone.id };
+      }
+
+      const conns = edges.filter(
+        (e) => e.type === "CONNECTS_TO" && (e.source === zoneId || e.target === zoneId)
+      );
+
+      for (const conn of conns) {
+        if (conn.props?.locked === true) continue;
+        const isOut = conn.source === zoneId;
+        const nextId = isOut ? conn.target : conn.source;
+        const reqTrait = conn.props?.trait || null;
+        if (reqTrait && reqTrait !== trait) continue;
+        if (!isOut && reqTrait) continue;
+
+        if (!visited.has(nextId)) {
+          visited.add(nextId);
+          queue.push([nextId, [...path, nextId]]);
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Evaluates if all unescaped animals in the squad are unblocked and have clear routes to freedom.
+   *
+   * @param {Object} graphSnapshot - { nodes: Array, edges: Array }
+   * @returns {Object} { canAllEscape: boolean, escapeRoutes: Object }
+   */
+  static evaluateSquadEscape({ nodes = [], edges = [] } = {}) {
+    const animals = nodes.filter((n) => {
+      const label = Array.isArray(n.labels) ? n.labels[0] : (n.label || n.labels);
+      return label === "Animal";
+    });
+
+    const unescapedAnimals = animals.filter((a) => !a.props?.escaped);
+    // Squad getaway triggers when multiple unescaped animals are in the squad
+    if (unescapedAnimals.length < 2) {
+      return { canAllEscape: false, escapeRoutes: {} };
+    }
+
+    const escapeRoutes = {};
+
+    for (const animal of unescapedAnimals) {
+      // 1. Check for unmet cravings (WANTS)
+      const hasCravings = edges.some((e) => e.source === animal.id && e.type === "WANTS");
+      if (hasCravings) {
+        return { canAllEscape: false, escapeRoutes: {} };
+      }
+
+      // 2. Check path to exit
+      const route = ActionResolver.findExitRoute(animal, { nodes, edges });
+      if (!route) {
+        return { canAllEscape: false, escapeRoutes: {} };
+      }
+
+      escapeRoutes[animal.id] = {
+        animalId: animal.id,
+        destZoneId: route.destZoneId,
+        exitZone: route.exitZone,
+        path: route.path
+      };
+    }
+
+    return {
+      canAllEscape: true,
+      escapeRoutes
     };
   }
 

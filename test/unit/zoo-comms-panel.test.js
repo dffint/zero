@@ -38,15 +38,23 @@ describe("ZooCommsPanel Unit Tests", () => {
     }
     if (!globalThis.document) {
       globalThis.document = {
-        createElement: (tag) => ({
-          tagName: tag.toUpperCase(),
-          className: "",
-          textContent: "",
-          innerHTML: "",
-          style: {},
-          appendChild: function(c) { this.children = this.children || []; this.children.push(c); },
-          addEventListener: () => {}
-        })
+        createElement: (tag) => {
+          const elem = {
+            tagName: tag.toUpperCase(),
+            className: "",
+            textContent: "",
+            innerHTML: "",
+            style: {},
+            children: [],
+            appendChild: function(c) {
+              this.children.push(c);
+              this.textContent = (this.textContent || "") + " " + (c.textContent || c.innerHTML || "");
+              this.innerHTML = (this.innerHTML || "") + "<div>" + (c.textContent || c.innerHTML || "") + "</div>";
+            },
+            addEventListener: () => {}
+          };
+          return elem;
+        }
       };
     }
 
@@ -215,5 +223,25 @@ describe("ZooCommsPanel Unit Tests", () => {
     expect(streamText).toContain("Security Barrier: Locked (security_gate)");
     expect(streamText).toContain("Keyholder Intel");
     expect(streamText).toContain("Guard Bob");
+  });
+
+  it("renders Hero Action button with verb-getaway styling when squad breakout is available", () => {
+    const panel = new ZooCommsPanel();
+    const milo = { id: 101, labels: ["Animal"], props: { name: "Milo", emoji: "🐒", species: "Monkey" } };
+    const inky = { id: 102, labels: ["Animal"], props: { name: "Inky", emoji: "🐙", species: "Octopus" } };
+    const exitZone = { id: 300, labels: ["Zone"], props: { name: "Service Exit", isExit: true } };
+
+    const mockGraph = {
+      nodes: [milo, inky, exitZone],
+      edges: [
+        { id: 1, source: 101, target: 300, type: "IN_ZONE" },
+        { id: 2, source: 102, target: 300, type: "IN_ZONE" }
+      ]
+    };
+
+    panel.setSelection(milo, mockGraph);
+
+    const streamText = panel.streamEl.innerHTML || panel.streamEl.textContent;
+    expect(streamText).toContain("SIGNAL THE GETAWAY! (All Squad Escape)");
   });
 });

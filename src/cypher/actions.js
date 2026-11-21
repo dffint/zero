@@ -27,6 +27,28 @@ export const CypherActions = {
   },
 
   /**
+   * Triggers a simultaneous squad getaway breakout for all specified animals.
+   * Parameter escapeRoutes can be an Array of { animalId, destZoneId } or an Object keyed by animalId.
+   */
+  signalGetaway: ({ escapeRoutes = {} } = {}) => {
+    const list = Array.isArray(escapeRoutes) ? escapeRoutes : Object.values(escapeRoutes);
+    if (!list || list.length === 0) {
+      throw new Error("signalGetaway requires at least one animal escape route");
+    }
+    return list
+      .map(({ animalId, destZoneId }) => {
+        if (animalId == null) {
+          throw new Error("signalGetaway requires animalId for each escaping animal");
+        }
+        if (destZoneId != null) {
+          return `MATCH (a:Animal)-[r:IN_ZONE]->(z), (dest:Zone) WHERE id(a)=${animalId} AND id(dest)=${destZoneId} DELETE r CREATE (a)-[:IN_ZONE]->(dest) SET a.escaped=true, a.atGate=null;`;
+        }
+        return `MATCH (a:Animal) WHERE id(a)=${animalId} SET a.escaped=true, a.atGate=null;`;
+      })
+      .join(" ");
+  },
+
+  /**
    * Moves an animal from their current zone to an adjacent connected zone.
    */
   traverse: ({ animalId, destZoneId }) => {

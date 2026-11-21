@@ -50,6 +50,25 @@ export class ZooCommsPanel extends HTMLElement {
         button.verb-trade{background:#7c3aed;border-color:#a78bfa}
         button.verb-unlock{background:#d97706;border-color:#fbbf24}
         button.verb-escape{background:#16a34a;border-color:#4ade80}
+        button.verb-getaway{
+          background: linear-gradient(135deg, #f59e0b, #d97706);
+          border: 1.5px solid #fbbf24;
+          color: #ffffff;
+          font-weight: 700;
+          font-size: 13.5px;
+          letter-spacing: 0.3px;
+          box-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+          animation: pulse-glow 2s infinite ease-in-out;
+        }
+        button.verb-getaway:hover{
+          background: linear-gradient(135deg, #fbbf24, #b45309);
+          box-shadow: 0 0 20px rgba(245, 158, 11, 0.85);
+          transform: translateY(-1px) scale(1.02);
+        }
+        @keyframes pulse-glow {
+          0%, 100% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
+          50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.8); }
+        }
       </style>
       <div class="header"><div class="avatar" id="avatar">📻</div><div class="header-info"><div class="char-name" id="charName">Heist Comms</div><div class="char-sub" id="charSub">Tap any animal, item, or container on the map</div></div></div>
       <div class="inv-section" id="invSection" style="display:none"></div>
@@ -250,7 +269,7 @@ export class ZooCommsPanel extends HTMLElement {
       return;
     }
 
-    if (selectedNode.label === "Container") {
+    if (nodeLabel === "Container") {
       this.invEl.style.display = carriedItems.length > 0 ? "flex" : "none";
       this.invEl.innerHTML = `<span class="inv-label">Holds:</span>` + carriedItems.map(i => `<span class="inv-chip">${i.props?.emoji || "🔑"} ${i.props?.name}</span>`).join("");
       this.streamEl.innerHTML = "";
@@ -273,9 +292,9 @@ export class ZooCommsPanel extends HTMLElement {
       return;
     }
 
-    if (selectedNode.label !== "Animal" && selectedNode.label !== "Guard") return;
+    if (nodeLabel !== "Animal" && nodeLabel !== "Guard") return;
 
-    if (selectedNode.label === "Guard") {
+    if (nodeLabel === "Guard") {
       this.invEl.style.display = carriedItems.length > 0 ? "flex" : "none";
       this.invEl.innerHTML = `<span class="inv-label">Belt:</span>` + carriedItems.map(i => `<span class="inv-chip">${i.props?.emoji || "🔑"} ${i.props?.name}</span>`).join("");
       this.streamEl.innerHTML = "";

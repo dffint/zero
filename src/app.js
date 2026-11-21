@@ -235,7 +235,10 @@ studioDrawer.addEventListener("run-cypher", async (e) => {
 
 // Gameplay Action Dispatching
 commsPanel.addEventListener("execute-action", async (e) => {
-  const { cypher } = e.detail;
+  const { cypher, verb } = e.detail;
+  if (verb === "SIGNAL_GETAWAY") {
+    commsPanel.appendDialogue("🚨 ALL CLEAR! THE SQUAD BREAKS OUT TOGETHER! RUSH THE EXIT!");
+  }
   heistSession.recordMove();
   const res = await executeStatements(cypher);
   studioDrawer.repl.showResult(res);

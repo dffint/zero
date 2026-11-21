@@ -64,4 +64,27 @@ describe("CypherActions Template Builder", () => {
     expect(queryWithReward).toContain("WHERE id(a)=1 AND id(want)=10 AND id(p)=2 AND id(rew)=20 DELETE c1,c2,w");
     expect(queryWithReward).toContain("CREATE (p)-[:CARRIES]->(want),(a)-[:CARRIES]->(rew),(a)-[:ALLIED_WITH]->(p)");
   });
+
+  it("generates correct signalGetaway statement for multi-animal breakout", () => {
+    expect(() => CypherActions.signalGetaway({})).toThrow();
+    expect(() => CypherActions.signalGetaway({ escapeRoutes: [] })).toThrow();
+
+    // With destination zone updates
+    const query = CypherActions.signalGetaway({
+      escapeRoutes: [
+        { animalId: 101, destZoneId: 30 },
+        { animalId: 102, destZoneId: 30 }
+      ]
+    });
+    expect(query).toContain("WHERE id(a)=101 AND id(dest)=30 DELETE r CREATE (a)-[:IN_ZONE]->(dest) SET a.escaped=true, a.atGate=null;");
+    expect(query).toContain("WHERE id(a)=102 AND id(dest)=30 DELETE r CREATE (a)-[:IN_ZONE]->(dest) SET a.escaped=true, a.atGate=null;");
+
+    // With animal already at exit (no destZoneId)
+    const queryDirect = CypherActions.signalGetaway({
+      escapeRoutes: {
+        101: { animalId: 101, destZoneId: null }
+      }
+    });
+    expect(queryDirect).toBe("MATCH (a:Animal) WHERE id(a)=101 SET a.escaped=true, a.atGate=null;");
+  });
 });

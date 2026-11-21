@@ -350,4 +350,93 @@ describe("ActionResolver Pure Domain Tests", () => {
     const inkyTraverse = inkyRes.actions.find((a) => a.verb === "TRAVERSE" && a.targetZoneId === 303);
     expect(inkyTraverse).toBeDefined();
   });
+
+  describe("Squad Getaway Breakout Pure Logic", () => {
+    it("evaluates canAllEscape=true when all squad members have clear paths to Service Exit", () => {
+      const milo = { id: 1, label: "Animal", props: { name: "Milo", escaped: false } };
+      const inky = { id: 2, label: "Animal", props: { name: "Inky", escaped: false } };
+      const plaza = { id: 10, label: "Zone", props: { name: "Main Plaza", isExit: false } };
+      const tank = { id: 20, label: "Zone", props: { name: "Touch Tank", isExit: false } };
+      const exit = { id: 30, label: "Zone", props: { name: "Service Exit", isExit: true } };
+
+      const snapshot = {
+        nodes: [milo, inky, plaza, tank, exit],
+        edges: [
+          { id: 1, source: 1, target: 10, type: "IN_ZONE" },
+          { id: 2, source: 2, target: 20, type: "IN_ZONE" },
+          // Unlocked routes to exit
+          { id: 3, source: 10, target: 30, type: "CONNECTS_TO", props: { locked: false } },
+          { id: 4, source: 20, target: 30, type: "CONNECTS_TO", props: { locked: false } }
+        ]
+      };
+
+      const squadResult = ActionResolver.evaluateSquadEscape(snapshot);
+      expect(squadResult.canAllEscape).toBe(true);
+      expect(squadResult.escapeRoutes[1]).toBeDefined();
+      expect(squadResult.escapeRoutes[2]).toBeDefined();
+
+      // ActionResolver.resolve prepends SIGNAL_GETAWAY at actions[0] while retaining individual actions
+      const miloRes = ActionResolver.resolve(milo, snapshot);
+      expect(miloRes.actions[0].verb).toBe("SIGNAL_GETAWAY");
+      expect(miloRes.actions[0].cssClass).toContain("hero-action");
+      expect(miloRes.actions[0].label).toContain("SIGNAL THE GETAWAY");
+      expect(miloRes.actions[0].cypher).toContain("id(a)=1 AND id(dest)=30");
+      expect(miloRes.actions[0].cypher).toContain("id(a)=2 AND id(dest)=30");
+
+      // Milo still has individual actions available underneath
+      expect(miloRes.actions.some((a) => a.verb === "ESCAPE")).toBe(true);
+      expect(miloRes.actions.some((a) => a.verb === "TRAVERSE")).toBe(true);
+    });
+
+    it("evaluates canAllEscape=false if any squad member still has an unsatisfied craving (WANTS)", () => {
+      const milo = { id: 1, label: "Animal", props: { name: "Milo", escaped: false } };
+      const ellie = { id: 2, label: "Animal", props: { name: "Ellie", escaped: false } };
+      const peanuts = { id: 3, label: "Item", props: { name: "Peanuts" } };
+      const plaza = { id: 10, label: "Zone", props: { name: "Main Plaza", isExit: false } };
+      const exit = { id: 30, label: "Zone", props: { name: "Service Exit", isExit: true } };
+
+      const snapshot = {
+        nodes: [milo, ellie, peanuts, plaza, exit],
+        edges: [
+          { id: 1, source: 1, target: 10, type: "IN_ZONE" },
+          { id: 2, source: 2, target: 10, type: "IN_ZONE" },
+          { id: 3, source: 2, target: 3, type: "WANTS" }, // Ellie wants Peanuts!
+          { id: 4, source: 10, target: 30, type: "CONNECTS_TO", props: { locked: false } }
+        ]
+      };
+
+      const squadResult = ActionResolver.evaluateSquadEscape(snapshot);
+      expect(squadResult.canAllEscape).toBe(false);
+
+      const miloRes = ActionResolver.resolve(milo, snapshot);
+      // Hero getaway action should NOT appear
+      expect(miloRes.actions.some((a) => a.verb === "SIGNAL_GETAWAY")).toBe(false);
+      // But Milo's individual escape action IS still available
+      expect(miloRes.actions.some((a) => a.verb === "ESCAPE")).toBe(true);
+    });
+
+    it("evaluates canAllEscape=false if any squad member is blocked by a locked gate", () => {
+      const milo = { id: 1, label: "Animal", props: { name: "Milo", escaped: false } };
+      const inky = { id: 2, label: "Animal", props: { name: "Inky", escaped: false } };
+      const plaza = { id: 10, label: "Zone", props: { name: "Main Plaza", isExit: false } };
+      const lockedCell = { id: 20, label: "Zone", props: { name: "Locked Cell", isExit: false } };
+      const exit = { id: 30, label: "Zone", props: { name: "Service Exit", isExit: true } };
+
+      const snapshot = {
+        nodes: [milo, inky, plaza, lockedCell, exit],
+        edges: [
+          { id: 1, source: 1, target: 10, type: "IN_ZONE" },
+          { id: 2, source: 2, target: 20, type: "IN_ZONE" }, // Inky is locked in
+          { id: 3, source: 10, target: 30, type: "CONNECTS_TO", props: { locked: false } },
+          { id: 4, source: 20, target: 10, type: "CONNECTS_TO", props: { locked: true } } // Gate to plaza is locked
+        ]
+      };
+
+      const squadResult = ActionResolver.evaluateSquadEscape(snapshot);
+      expect(squadResult.canAllEscape).toBe(false);
+
+      const miloRes = ActionResolver.resolve(milo, snapshot);
+      expect(miloRes.actions.some((a) => a.verb === "SIGNAL_GETAWAY")).toBe(false);
+    });
+  });
 });
