@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "bun:test";
 import { ROWS } from "../../src/components/viewport/zoo-map-grid.js";
+import { drawEntities } from "../../src/components/viewport/zoo-map-renderer.js";
 
 describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
   let ZooViewport;
@@ -454,5 +455,81 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     expect(emittedEvent.detail.trait).toBe("aquatic");
     expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Selected Route");
     expect(vp.hintEl.innerHTML || vp.hintEl.textContent).toContain("Water Pipe");
+  });
+
+  it("hasActiveAnimations returns true while waypoints or coordinate deltas > 2px exist, and false when fully arrived", () => {
+    const vp = new ZooViewport();
+    const graph = {
+      nodes: [
+        { id: 1, labels: ["Animal"], props: { name: "Milo", emoji: "🐒" } },
+        { id: 10, labels: ["Zone"], props: { name: "Service Exit", isExit: true } }
+      ],
+      edges: [
+        { id: 20, type: "IN_ZONE", source: 1, target: 10 }
+      ]
+    };
+    vp.setGraph(graph);
+
+    // Initial state: animal is placed at target, no waypoints
+    expect(vp.hasActiveAnimations()).toBe(false);
+
+    // Case 1: Waypoint queue is active
+    vp.waypointQueues.set(1, [{ x: 500, y: 300, mode: null }]);
+    expect(vp.hasActiveAnimations()).toBe(true);
+    vp.waypointQueues.clear();
+    expect(vp.hasActiveAnimations()).toBe(false);
+
+    // Case 2: Visual position is still gliding toward targetPx (> 2px delta)
+    const posMap = vp._computePositions();
+    const entry = posMap.get(1);
+    const targetX = (entry.gx + 0.5) * 46;
+    const targetY = (entry.gy + 0.5) * 46;
+
+    vp.visualPositions.set(1, { x: targetX - 15, y: targetY });
+    expect(vp.hasActiveAnimations()).toBe(true);
+
+    // Sub-2px delta snaps/counts as arrived
+    vp.visualPositions.set(1, { x: targetX - 0.5, y: targetY + 0.5 });
+    expect(vp.hasActiveAnimations()).toBe(false);
+  });
+
+  it("drawEntities retains animal emoji while moving and transitions to 🎉 celebration only after movement stops", () => {
+    const requestedEmojis = [];
+    const dummyStamp = { width: 30, height: 30 };
+    const getEmojiStamp = (emoji, size) => {
+      requestedEmojis.push(emoji);
+      return dummyStamp;
+    };
+
+    const ctx = new Proxy({}, { get: () => () => {} });
+    const posMap = new Map([
+      [
+        1,
+        {
+          gx: 10,
+          gy: 5,
+          node: { id: 1, labels: ["Animal"], props: { name: "Milo", emoji: "🐒", escaped: true } },
+          wantedItems: []
+        }
+      ]
+    ]);
+
+    // 1. Moving state: animal is sprinting to exit (isMoving = true)
+    const visualPositionsMoving = new Map([
+      [1, { x: 400, y: 250, isMoving: true, travelMode: null }]
+    ]);
+    requestedEmojis.length = 0;
+    drawEntities(ctx, posMap, visualPositionsMoving, null, getEmojiStamp);
+    expect(requestedEmojis).toContain("🐒");
+    expect(requestedEmojis).not.toContain("🎉");
+
+    // 2. Resting state: animal reached exit chamber and stopped (isMoving = false)
+    const visualPositionsResting = new Map([
+      [1, { x: 483, y: 253, isMoving: false, travelMode: null }]
+    ]);
+    requestedEmojis.length = 0;
+    drawEntities(ctx, posMap, visualPositionsResting, null, getEmojiStamp);
+    expect(requestedEmojis).toContain("🎉");
+    expect(requestedEmojis).not.toContain("🐒");
   });
 });

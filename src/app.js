@@ -128,7 +128,7 @@ async function refreshAll(levelOverride) {
     commsPanel.reset(level.title);
     if (zooMap.waitForAnimations) {
       await zooMap.waitForAnimations();
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, 450));
     }
     victoryModal.show({
       levelTitle: level.title,

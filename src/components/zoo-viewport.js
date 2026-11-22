@@ -365,10 +365,19 @@ export class ZooViewport extends HTMLElement {
     for (const queue of this.waypointQueues.values()) {
       if (queue && queue.length > 0) return true;
     }
+    const posMap = this._computePositions();
+    for (const [id, targetGrid] of posMap.entries()) {
+      const curr = this.visualPositions?.get(id);
+      if (!curr) continue;
+      const targetPx = { x: (targetGrid.gx + 0.5) * TILE_SIZE, y: (targetGrid.gy + 0.5) * TILE_SIZE };
+      if (Math.hypot(targetPx.x - curr.x, targetPx.y - curr.y) > 2.0) {
+        return true;
+      }
+    }
     return false;
   }
 
-  waitForAnimations(timeoutMs = 4000) {
+  waitForAnimations(timeoutMs = 6000) {
     if (!this.hasActiveAnimations()) return Promise.resolve();
     return new Promise((resolve) => {
       const startTime = Date.now();
@@ -839,7 +848,7 @@ export class ZooViewport extends HTMLElement {
       for (const [id, targetGrid] of posMap.entries()) {
         const targetPx = { x: (targetGrid.gx + 0.5) * TILE_SIZE, y: (targetGrid.gy + 0.5) * TILE_SIZE };
         if (!this.visualPositions.has(id)) {
-          this.visualPositions.set(id, { ...targetPx });
+          this.visualPositions.set(id, { ...targetPx, isMoving: false });
           needs = true;
           continue;
         }
@@ -848,18 +857,26 @@ export class ZooViewport extends HTMLElement {
         const nextTarget = (queue && queue.length > 0) ? queue[0] : targetPx;
         const dx = nextTarget.x - curr.x, dy = nextTarget.y - curr.y;
         const dist = Math.hypot(dx, dy);
+        const isEscaping = Boolean(targetGrid.node?.props?.escaped);
+
         if (dist > 1.5) {
-          const speed = (queue && queue.length > 0) ? 4.2 : 5.5;
+          const defaultSpeed = (queue && queue.length > 0) ? 4.5 : 5.5;
+          const speed = isEscaping ? 7.2 : defaultSpeed;
           curr.x += (dx / dist) * Math.min(speed, dist);
           curr.y += (dy / dist) * Math.min(speed, dist);
           curr.travelMode = (queue && queue.length > 0) ? nextTarget.mode : null;
+          curr.isMoving = true;
           needs = true;
         } else if (queue && queue.length > 0) {
           curr.x = nextTarget.x;
           curr.y = nextTarget.y;
           queue.shift();
+          curr.isMoving = true;
           needs = true;
         } else {
+          curr.x = targetPx.x;
+          curr.y = targetPx.y;
+          curr.isMoving = false;
           curr.travelMode = null;
         }
       }

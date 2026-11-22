@@ -433,11 +433,12 @@ export function drawEntities(ctx, posMap, visualPositions, selectedAnimalId, get
     if (label === "Zone") continue;
 
     const vPos = visualPositions.get(id) || { x: (gx + 0.5) * tileSize, y: (gy + 0.5) * tileSize };
-    const isTraveling = Boolean(vPos.travelMode);
+    const isMoving = Boolean(vPos.isMoving);
+    const isTraveling = Boolean(vPos.travelMode) || isMoving;
     const bobOffset = isTraveling ? Math.sin(performance.now() * 0.02) * 3.5 : 0;
     const cx = vPos.x, cy = vPos.y + bobOffset;
     const props = node.props || {};
-    const emoji = props.escaped ? "🎉" : (props.emoji || "🐾");
+    const emoji = (props.escaped && !isMoving) ? "🎉" : (props.emoji || "🐾");
 
     const isAnimal = label === "Animal";
     const isHeavy = props.trait === "heavy";
