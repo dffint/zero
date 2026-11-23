@@ -29,7 +29,7 @@ export function serializeGraphToLevel(snapshot, { id = 3, title = "Custom Heist"
     return `  (${alias}:${label} ${formatCypherProps(props)})`;
   });
 
-  const levelNode = `  (lvl:Level {id: ${Number(id)}, title: '${title.replace(/'/g, "\\'")}', subtitle: 'Custom Level ${id} · Par ${parMoves} moves', parMoves: ${Number(parMoves)}, unlockedVerbs: ['TRAVERSE', 'TAKE', 'TRADE', 'UNLOCK', 'ESCAPE']})`;
+  const levelNode = `  (lvl:Level {id: ${Number(id)}, title: '${title.replace(/'/g, "\\'")}', parMoves: ${Number(parMoves)}})`;
 
   const edgeLines = edges
     .filter((e) => aliasMap.has(e.source) && aliasMap.has(e.target) && e.type !== "IN_LEVEL")
@@ -44,7 +44,7 @@ export function serializeGraphToLevel(snapshot, { id = 3, title = "Custom Heist"
   const cypherSeed = [
     `// ==========================================`,
     `// Zoo Escape - ${title}`,
-    `// Par: ${parMoves} moves | Verbs: TRAVERSE, TAKE, TRADE, UNLOCK, ESCAPE`,
+    `// Par: ${parMoves} moves`,
     `// ==========================================`,
     "",
     "MATCH (n) DETACH DELETE n;",
@@ -54,9 +54,10 @@ export function serializeGraphToLevel(snapshot, { id = 3, title = "Custom Heist"
   return {
     id: Number(id),
     title,
-    subtitle: `Custom Level ${id} · Par ${parMoves} moves`,
     parMoves: Number(parMoves),
-    unlockedVerbs: ["TRAVERSE", "TAKE", "TRADE", "UNLOCK", "ESCAPE"],
+    get subtitle() {
+      return `Level ${this.id} · Par ${this.parMoves} moves`;
+    },
     nodes: entityNodes,
     edges: edges.filter(e => e.type !== "IN_LEVEL"),
     cypherSeed

@@ -22,20 +22,15 @@ async function parseCypherLevel(filePath: string, fallbackId: number) {
   const text = await readFile(filePath, "utf-8");
   const idMatch = text.match(/id:\s*(\d+)/);
   const titleMatch = text.match(/title:\s*['"]([^'"]+)['"]/);
-  const subtitleMatch = text.match(/subtitle:\s*['"]([^'"]+)['"]/);
   const parMatch = text.match(/parMoves:\s*(\d+)/);
-  const verbsMatch = text.match(/unlockedVerbs:\s*\[([^\]]+)\]/);
-  const verbs = verbsMatch
-    ? verbsMatch[1].split(",").map((s) => s.trim().replace(/['"]/g, ""))
-    : ["TRAVERSE", "TAKE", "UNLOCK", "ESCAPE"];
 
   const id = idMatch ? Number(idMatch[1]) : fallbackId;
+  const parMoves = parMatch ? Number(parMatch[1]) : 8;
   return {
     id,
     title: titleMatch ? titleMatch[1] : `Level ${id}`,
-    subtitle: subtitleMatch ? subtitleMatch[1] : `Par ${parMatch ? parMatch[1] : 8} moves`,
-    parMoves: parMatch ? Number(parMatch[1]) : 8,
-    unlockedVerbs: verbs,
+    subtitle: `Level ${id} · Par ${parMoves} moves`,
+    parMoves,
     cypherSeed: text
   };
 }

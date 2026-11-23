@@ -1,11 +1,11 @@
 // ==========================================
 // Zoo Escape - Level 4: The Token Vending Machine
-// Par: 16 moves | Verbs: TRAVERSE, TAKE, TRADE, UNLOCK, ESCAPE
+// Par: 16 moves
 // ==========================================
 
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 4, title: 'Level 4: The Token Vending Machine', subtitle: 'Level 4 · Verified Par 16 moves', parMoves: 16, unlockedVerbs: ['TRAVERSE', 'TAKE', 'TRADE', 'UNLOCK', 'ESCAPE']}),
+  (lvl:Level {id: 4, title: 'Level 4: The Token Vending Machine', parMoves: 16}),
   (n0:Animal {emoji: '🦝', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),
   (n1:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),
   (n2:Animal {emoji: '🐘', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),

@@ -48,7 +48,7 @@ def test_declarative_cypher_files_load_and_pass_invariants(mem_db):
         lvl = mem_db.execute("MATCH (l:Level) RETURN l").fetchone()["l"]
         assert lvl["id"] in EXPECTED_PARS
         assert lvl["parMoves"] == EXPECTED_PARS[lvl["id"]]
-        assert len(lvl["unlockedVerbs"]) >= 4
+        assert "title" in lvl
 
         # Invariant 2: Animals exist and are in initial unescaped state
         animals = mem_db.execute("MATCH (a:Animal) RETURN a").fetchall()

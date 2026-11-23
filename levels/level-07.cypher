@@ -1,11 +1,11 @@
 // ==========================================
 // Zoo Escape - Level 7: The Grand Zoo Breakout
-// Par: 21 moves | Verbs: TRAVERSE, TAKE, UNLOCK, ESCAPE
+// Par: 21 moves
 // ==========================================
 
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 7, title: 'Level 7: The Grand Zoo Breakout', subtitle: 'Level 7 · Verified Par 21 moves', parMoves: 21, unlockedVerbs: ['TRAVERSE', 'TAKE', 'UNLOCK', 'ESCAPE']}),
+  (lvl:Level {id: 7, title: 'Level 7: The Grand Zoo Breakout', parMoves: 21}),
   (n0:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n1:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),
   (n2:Animal {emoji: '🦝', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),

@@ -1,11 +1,11 @@
 // ==========================================
 // Zoo Escape - Level 6: The Divided Enclosures
-// Par: 22 moves | Verbs: TRAVERSE, TAKE, UNLOCK, ESCAPE
+// Par: 22 moves
 // ==========================================
 
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 6, title: 'Level 6: The Divided Enclosures', subtitle: 'Level 6 · Verified Par 22 moves', parMoves: 22, unlockedVerbs: ['TRAVERSE', 'TAKE', 'UNLOCK', 'ESCAPE']}),
+  (lvl:Level {id: 6, title: 'Level 6: The Divided Enclosures', parMoves: 22}),
   (n0:Animal {emoji: '🦝', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),
   (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n2:Animal {emoji: '🐘', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),

@@ -1,11 +1,11 @@
 // ==========================================
 // Zoo Escape - Level 3: Food Court Barter
-// Par: 12 moves | Verbs: TRAVERSE, TAKE, TRADE, UNLOCK, ESCAPE
+// Par: 12 moves
 // ==========================================
 
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 3, title: 'Level 3: Food Court Barter', subtitle: 'Level 3 · Verified Par 12 moves', parMoves: 12, unlockedVerbs: ['TRAVERSE', 'TAKE', 'TRADE', 'UNLOCK', 'ESCAPE']}),
+  (lvl:Level {id: 3, title: 'Level 3: Food Court Barter', parMoves: 12}),
   (n0:Animal {emoji: '🦝', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),
   (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n2:Animal {emoji: '🐧', escaped: false, name: 'Waddles', species: 'Penguin', trait: 'swimmer'}),

@@ -1,11 +1,11 @@
 // ==========================================
 // Zoo Escape - Level 5: Dual Valve Syndicate
-// Par: 12 moves | Verbs: TRAVERSE, TAKE, UNLOCK, ESCAPE
+// Par: 12 moves
 // ==========================================
 
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 5, title: 'Level 5: Dual Valve Syndicate', subtitle: 'Level 5 · Verified Par 12 moves', parMoves: 12, unlockedVerbs: ['TRAVERSE', 'TAKE', 'UNLOCK', 'ESCAPE']}),
+  (lvl:Level {id: 5, title: 'Level 5: Dual Valve Syndicate', parMoves: 12}),
   (n0:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n1:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),
   (n2:Animal {emoji: '🐘', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),
