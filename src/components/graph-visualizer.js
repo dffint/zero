@@ -219,8 +219,16 @@ export class GraphVisualizer extends HTMLElement {
 
   setGraph(payload = {}) {
     this.alpha = 0.85;
-    const nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
-    const edges = Array.isArray(payload.edges) ? payload.edges : [];
+    const rawNodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+    const rawEdges = Array.isArray(payload.edges) ? payload.edges : [];
+
+    // Filter out Level metadata nodes and IN_LEVEL partition edges from physics X-Ray
+    const nodes = rawNodes.filter((n) => {
+      const lbl = Array.isArray(n.labels) ? n.labels[0] : (n.labels || n.label);
+      return lbl !== "Level";
+    });
+    const edges = rawEdges.filter((e) => e.type !== "IN_LEVEL");
+
     const w = this.canvas.clientWidth || 600;
     const h = this.canvas.clientHeight || 400;
 
