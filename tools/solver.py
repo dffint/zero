@@ -1,6 +1,12 @@
 from collections import deque
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    import relate
+except ImportError:
+    relate = None
 
 
 @dataclass(frozen=True)
@@ -410,3 +416,95 @@ def solve_level(level_data: Dict[str, Any], max_states: int = 100_000) -> Dict[s
         "reason": "Deadlock: No valid sequence of moves allows all animals to reach an exit.",
         "states_explored": len(visited),
     }
+
+
+def solve_cypher(cypher_text: str, max_states: int = 100_000) -> Dict[str, Any]:
+    """
+    Runs BFS solver directly on a declarative Cypher script by executing it
+    into an in-memory Relate database and querying the graph state via Cypher.
+    """
+    if relate is None:
+        raise RuntimeError("The 'relate-db' library is required. Run: uv pip install relate-db")
+
+    conn = relate.connect(":memory:")
+    raw_stmts = [s.strip() for s in cypher_text.split(";") if s.strip()]
+    for raw in raw_stmts:
+        lines = [line for line in raw.splitlines() if not line.strip().startswith("//")]
+        stmt = "\n".join(lines).strip()
+        if stmt:
+            conn.execute(stmt)
+    conn.commit()
+
+    lvl_row = conn.execute("MATCH (l:Level) RETURN l").fetchone()
+    level_meta = dict(lvl_row["l"]) if lvl_row else {}
+
+    nodes = conn.execute(
+        "MATCH (n) WHERE NOT n:Level RETURN id(n) AS id, labels(n) AS labels, properties(n) AS props"
+    ).fetchall()
+    edges = conn.execute(
+        "MATCH (s)-[r]->(t) WHERE NOT s:Level AND NOT t:Level RETURN id(r) AS id, type(r) AS type, id(s) AS source, id(t) AS target, properties(r) AS props"
+    ).fetchall()
+
+    conn.close()
+
+    res = solve_level({"nodes": nodes, "edges": edges}, max_states=max_states)
+    res["level_meta"] = level_meta
+    return res
+
+
+def solve_relate_db(
+    db_path_or_conn: Any,
+    level_id: Optional[int] = None,
+    max_states: int = 100_000,
+) -> Dict[str, Any]:
+    """
+    Solves a level directly from a persistent Relate database (.rl file or connection).
+    """
+    if relate is None:
+        raise RuntimeError("The 'relate-db' library is required. Run: uv pip install relate-db")
+
+    should_close = False
+    if isinstance(db_path_or_conn, (str, Path)):
+        conn = relate.connect(str(db_path_or_conn))
+        should_close = True
+    else:
+        conn = db_path_or_conn
+
+    try:
+        if level_id is not None:
+            lvl_row = conn.execute(f"MATCH (l:Level) WHERE l.id = {level_id} RETURN l").fetchone()
+            level_meta = dict(lvl_row["l"]) if lvl_row else {}
+
+            nodes = conn.execute(f"""
+                MATCH (lvl:Level)<-[:IN_LEVEL]-(n)
+                WHERE lvl.id = {level_id}
+                RETURN id(n) AS id, labels(n) AS labels, properties(n) AS props
+            """).fetchall()
+
+            edges = conn.execute(f"""
+                MATCH (lvl:Level)<-[:IN_LEVEL]-(s)-[r]->(t)-[:IN_LEVEL]->(lvl)
+                WHERE lvl.id = {level_id} AND type(r) <> 'IN_LEVEL'
+                RETURN id(r) AS id, type(r) AS type, id(s) AS source, id(t) AS target, properties(r) AS props
+            """).fetchall()
+        else:
+            lvl_row = conn.execute("MATCH (l:Level) RETURN l LIMIT 1").fetchone()
+            level_meta = dict(lvl_row["l"]) if lvl_row else {}
+
+            nodes = conn.execute("""
+                MATCH (n)
+                WHERE NOT n:Level
+                RETURN id(n) AS id, labels(n) AS labels, properties(n) AS props
+            """).fetchall()
+
+            edges = conn.execute("""
+                MATCH (s)-[r]->(t)
+                WHERE NOT s:Level AND NOT t:Level AND type(r) <> 'IN_LEVEL'
+                RETURN id(r) AS id, type(r) AS type, id(s) AS source, id(t) AS target, properties(r) AS props
+            """).fetchall()
+
+        res = solve_level({"nodes": nodes, "edges": edges}, max_states=max_states)
+        res["level_meta"] = level_meta
+        return res
+    finally:
+        if should_close:
+            conn.close()

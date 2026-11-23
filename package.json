@@ -7,7 +7,13 @@
   },
   "scripts": {
     "dev": "vite",
-    "cli": "bun ./bin/zoo-cli.js"
+    "cli": "bun ./bin/zoo-cli.js",
+    "test": "bun test",
+    "test:py": ".venv/bin/pytest",
+    "test:all": "bun test && .venv/bin/pytest",
+    "db:build": ".venv/bin/python tools/build_db.py",
+    "db:inspect": "relate info -d data/zoo-escape.rl",
+    "verify": ".venv/bin/python tools/zoo_cli.py verify"
   },
   "dependencies": {
     "@relate/relate-wasm": "^1.0.1"

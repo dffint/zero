@@ -6,7 +6,7 @@ import "./components/studio-drawer.js";
 import "./components/zoo-hud-bar.js";
 import "./components/zoo-comms-panel.js";
 import "./components/zoo-victory-modal.js";
-import { serializeGraphToLevel } from "./levels/level-io.js";
+import { serializeGraphToLevel, downloadLevelCypher } from "./levels/level-io.js";
 import { CypherMutations } from "./cypher/mutations.js";
 import { HeistSession } from "./core/heist-session.js";
 
@@ -321,7 +321,22 @@ document.addEventListener("node-update", async (e) => {
 document.addEventListener("level-save-server", async (e) => {
   await saveCurrentLevelToServer(e.detail);
   studioDrawer.repl.showResult({
-    data: { status: "Saved to disk", levelId: activeLevels[currentLevelIndex]?.id },
+    data: { status: "Saved to disk (.cypher & .rl synced)", levelId: activeLevels[currentLevelIndex]?.id },
+    durationMs: 0
+  });
+});
+
+document.addEventListener("level-export-cypher", (e) => {
+  const current = activeLevels[currentLevelIndex];
+  if (!current) return;
+  const levelObj = serializeGraphToLevel(latestSnapshot, {
+    id: current.id,
+    title: e.detail?.title ?? current.title,
+    parMoves: e.detail?.parMoves ?? current.parMoves
+  });
+  downloadLevelCypher(levelObj);
+  studioDrawer.repl.showResult({
+    data: { status: `Exported level-${String(current.id).padStart(2, "0")}.cypher`, levelId: current.id },
     durationMs: 0
   });
 });

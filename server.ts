@@ -57,9 +57,29 @@ Bun.serve({
       const body = await req.json();
       body.id = id;
       const padded = String(id).padStart(2, "0");
-      const filePath = join(LEVELS_DIR, `level-${padded}.json`);
-      await writeFile(filePath, JSON.stringify(body, null, 2), "utf-8");
-      return Response.json({ ok: true, saved: `levels/level-${padded}.json` });
+      const jsonPath = join(LEVELS_DIR, `level-${padded}.json`);
+      await writeFile(jsonPath, JSON.stringify(body, null, 2), "utf-8");
+
+      if (body.cypherSeed) {
+        const cypherPath = join(LEVELS_DIR, `level-${padded}.cypher`);
+        await writeFile(cypherPath, body.cypherSeed, "utf-8");
+      }
+
+      // Recompile canonical data/zoo-escape.rl
+      try {
+        const pythonCmd = (await Bun.file(join(ROOT_DIR, ".venv/bin/python")).exists())
+          ? join(ROOT_DIR, ".venv/bin/python")
+          : "python3";
+        Bun.spawn([pythonCmd, "tools/build_db.py"], {
+          cwd: ROOT_DIR,
+          stdout: "ignore",
+          stderr: "ignore"
+        });
+      } catch (err) {
+        console.warn("Could not trigger build_db.py automatically:", err);
+      }
+
+      return Response.json({ ok: true, saved: `levels/level-${padded}.cypher` });
     }
 
     let reqPath = url.pathname === "/" ? "/index.html" : url.pathname;

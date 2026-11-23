@@ -98,11 +98,12 @@ export class LevelTab extends HTMLElement {
 
       <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
         <button id="saveBtn" class="btn-action success">💾 Save Level to Server</button>
+        <button id="exportCypherBtn" class="btn-action">📥 Export .cypher Script</button>
         <button id="newBtn" class="btn-action primary">+ Create New Level File</button>
       </div>
 
       <div class="tip-box">
-        Saving serializes the current graph topology, node properties, and locked gate connections directly into the level's JSON file on the local server.
+        Saving serializes the live graph into declarative Cypher (.cypher), updates the canonical data/zoo-escape.rl store, and synchronizes the local server.
       </div>
     `;
 
@@ -111,6 +112,17 @@ export class LevelTab extends HTMLElement {
 
     this.shadowRoot.querySelector("#saveBtn").addEventListener("click", () => {
       this.dispatchEvent(new CustomEvent("level-save-server", {
+        bubbles: true,
+        composed: true,
+        detail: {
+          title: this.titleInput.value.trim() || "Custom Heist",
+          parMoves: Number(this.parInput.value) || 7
+        }
+      }));
+    });
+
+    this.shadowRoot.querySelector("#exportCypherBtn").addEventListener("click", () => {
+      this.dispatchEvent(new CustomEvent("level-export-cypher", {
         bubbles: true,
         composed: true,
         detail: {
