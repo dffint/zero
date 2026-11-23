@@ -10,14 +10,41 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, "..");
 
-// Load campaign levels 1 through 7
+// Parse a declarative .cypher level file
+function parseCypherLevel(filePath, fallbackId) {
+  const text = fs.readFileSync(filePath, "utf-8");
+  const idMatch = text.match(/id:\s*(\d+)/);
+  const titleMatch = text.match(/title:\s*['"]([^'"]+)['"]/);
+  const subtitleMatch = text.match(/subtitle:\s*['"]([^'"]+)['"]/);
+  const parMatch = text.match(/parMoves:\s*(\d+)/);
+  const verbsMatch = text.match(/unlockedVerbs:\s*\[([^\]]+)\]/);
+  const verbs = verbsMatch
+    ? verbsMatch[1].split(",").map((s) => s.trim().replace(/['"]/g, ""))
+    : ["TRAVERSE", "TAKE", "UNLOCK", "ESCAPE"];
+
+  const id = idMatch ? Number(idMatch[1]) : fallbackId;
+  return {
+    id,
+    title: titleMatch ? titleMatch[1] : `Level ${id}`,
+    subtitle: subtitleMatch ? subtitleMatch[1] : `Par ${parMatch ? parMatch[1] : 8} moves`,
+    parMoves: parMatch ? Number(parMatch[1]) : 8,
+    unlockedVerbs: verbs,
+    cypherSeed: text
+  };
+}
+
+// Load campaign levels 1 through 7 (.cypher first, .json fallback)
 function loadCampaignLevels() {
   const levels = [];
   for (let i = 1; i <= 7; i++) {
     const padded = String(i).padStart(2, "0");
-    const filePath = path.join(rootDir, "levels", `level-${padded}.json`);
-    if (fs.existsSync(filePath)) {
-      const data = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+    const cypherPath = path.join(rootDir, "levels", `level-${padded}.cypher`);
+    const jsonPath = path.join(rootDir, "levels", `level-${padded}.json`);
+
+    if (fs.existsSync(cypherPath)) {
+      levels.push(parseCypherLevel(cypherPath, i));
+    } else if (fs.existsSync(jsonPath)) {
+      const data = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
       levels.push(data);
     }
   }

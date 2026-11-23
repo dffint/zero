@@ -18,19 +18,57 @@ const MIME_TYPES: Record<string, string> = {
   ".png": "image/png"
 };
 
+async function parseCypherLevel(filePath: string, fallbackId: number) {
+  const text = await readFile(filePath, "utf-8");
+  const idMatch = text.match(/id:\s*(\d+)/);
+  const titleMatch = text.match(/title:\s*['"]([^'"]+)['"]/);
+  const subtitleMatch = text.match(/subtitle:\s*['"]([^'"]+)['"]/);
+  const parMatch = text.match(/parMoves:\s*(\d+)/);
+  const verbsMatch = text.match(/unlockedVerbs:\s*\[([^\]]+)\]/);
+  const verbs = verbsMatch
+    ? verbsMatch[1].split(",").map((s) => s.trim().replace(/['"]/g, ""))
+    : ["TRAVERSE", "TAKE", "UNLOCK", "ESCAPE"];
+
+  const id = idMatch ? Number(idMatch[1]) : fallbackId;
+  return {
+    id,
+    title: titleMatch ? titleMatch[1] : `Level ${id}`,
+    subtitle: subtitleMatch ? subtitleMatch[1] : `Par ${parMatch ? parMatch[1] : 8} moves`,
+    parMoves: parMatch ? Number(parMatch[1]) : 8,
+    unlockedVerbs: verbs,
+    cypherSeed: text
+  };
+}
+
 async function loadAllLevels() {
   const files = await readdir(LEVELS_DIR);
-  const jsonFiles = files.filter((f) => f.endsWith(".json")).sort();
+  const cypherFiles = files.filter((f) => f.endsWith(".cypher")).sort();
   const levels = [];
 
-  for (const file of jsonFiles) {
-    try {
-      const raw = await readFile(join(LEVELS_DIR, file), "utf-8");
-      levels.push(JSON.parse(raw));
-    } catch (err) {
-      console.error(`Skipping invalid level file ${file}:`, err);
+  if (cypherFiles.length > 0) {
+    for (const file of cypherFiles) {
+      try {
+        const numMatch = file.match(/(\d+)/);
+        const fallbackId = numMatch ? Number(numMatch[1]) : 1;
+        const level = await parseCypherLevel(join(LEVELS_DIR, file), fallbackId);
+        levels.push(level);
+      } catch (err) {
+        console.error(`Skipping invalid .cypher level file ${file}:`, err);
+      }
+    }
+  } else {
+    // Fallback to legacy .json files if no .cypher files are present
+    const jsonFiles = files.filter((f) => f.endsWith(".json")).sort();
+    for (const file of jsonFiles) {
+      try {
+        const raw = await readFile(join(LEVELS_DIR, file), "utf-8");
+        levels.push(JSON.parse(raw));
+      } catch (err) {
+        console.error(`Skipping invalid level file ${file}:`, err);
+      }
     }
   }
+
   return levels.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
 }
 
