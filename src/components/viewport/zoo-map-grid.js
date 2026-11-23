@@ -125,6 +125,8 @@ export function computePositions(nodes = [], edges = [], zoneRects = new Map(), 
 
   for (const n of nodes) {
     if (posMap.has(n.id)) continue;
+    const lbl = Array.isArray(n.labels) ? n.labels[0] : (n.labels || n.label);
+    if (lbl === "Level") continue;
     const isCarried = edges.some(e => e.target === n.id && e.type === "CARRIES");
     if (isCarried) continue;
 

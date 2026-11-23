@@ -103,8 +103,13 @@ export class ZooViewport extends HTMLElement {
   setGraph({ nodes = [], edges = [] }) {
     const prevZones = new Map(this.lastAnimalZones);
     const prevGates = new Map(this.lastAnimalGates);
-    this.nodes = nodes;
-    this.edges = edges;
+
+    // Filter out Level metadata nodes and IN_LEVEL partition edges from the viewport
+    this.nodes = nodes.filter((n) => {
+      const lbl = Array.isArray(n.labels) ? n.labels[0] : (n.labels || n.label);
+      return lbl !== "Level";
+    });
+    this.edges = edges.filter((e) => e.type !== "IN_LEVEL");
 
     const { terrainGrid, zoneRects } = buildProceduralMap(this.nodes);
     this.terrainGrid = terrainGrid;
