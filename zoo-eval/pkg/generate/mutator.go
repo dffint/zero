@@ -9,18 +9,27 @@ import (
 type Mutator struct {
 	rng         *rand.Rand
 	WantsChance float64
+	Catalog     *Catalog
 }
 
 func NewMutator(seed int64, wantsChance float64) *Mutator {
+	return NewMutatorWithCatalog(seed, wantsChance, DefaultCatalog())
+}
+
+func NewMutatorWithCatalog(seed int64, wantsChance float64, catalog *Catalog) *Mutator {
 	if wantsChance < 0.0 {
 		wantsChance = 0.0
 	}
 	if wantsChance > 1.0 {
 		wantsChance = 1.0
 	}
+	if catalog == nil {
+		catalog = DefaultCatalog()
+	}
 	return &Mutator{
 		rng:         rand.New(rand.NewSource(seed)),
 		WantsChance: wantsChance,
+		Catalog:     catalog,
 	}
 }
 
@@ -37,26 +46,42 @@ func (m *Mutator) Mutate(state *game.State) (*game.State, error) {
 			}
 		}
 		if needsWant {
-			m.addBarterChain(cp)
-			return cp, nil
+			if ApplyBarterTrade(cp, m.Catalog, m.rng) {
+				return cp, nil
+			}
 		}
 	}
 
 	// Choose structural mutation operation
-	// 0: Insert intermediate zone
-	// 1: Add lock and key
-	// 2: Add container with key
-	// 3: Insert trait-gated shortcut
+	// 0: Insert intermediate zone (from ZoneThemes)
+	// 1: Add lock and key (from LOCK_AND_KEY motifs)
+	// 2: Add container with key (from CONTAINER motifs)
+	// 3: Insert trait-gated shortcut (from SHORTCUT_TRAIT motifs)
 	op := m.rng.Intn(4)
 	switch op {
 	case 0:
 		m.insertZone(cp)
 	case 1:
-		m.addLockAndKey(cp)
+		motif := m.Catalog.SampleMotif("LOCK_AND_KEY", m.rng)
+		if motif != nil {
+			ApplyLockAndKey(cp, motif, m.rng)
+		} else {
+			m.addLockAndKey(cp)
+		}
 	case 2:
-		m.addContainer(cp)
+		motif := m.Catalog.SampleMotif("CONTAINER", m.rng)
+		if motif != nil {
+			ApplyContainer(cp, motif, m.Catalog, m.rng)
+		} else {
+			m.addContainer(cp)
+		}
 	case 3:
-		m.insertTraitPassage(cp)
+		motif := m.Catalog.SampleMotif("SHORTCUT_TRAIT", m.rng)
+		if motif != nil {
+			ApplyShortcutTrait(cp, motif, m.rng)
+		} else {
+			m.insertTraitPassage(cp)
+		}
 	}
 
 	return cp, nil
@@ -74,7 +99,17 @@ func (m *Mutator) insertZone(state *game.State) {
 		return
 	}
 
+	// Pick a themed zone name from catalog if possible
 	newZoneName := fmt.Sprintf("Corridor_%d", len(state.Zones)+1)
+	if m.Catalog != nil && len(m.Catalog.ZoneThemes) > 0 {
+		theme := m.Catalog.ZoneThemes[m.rng.Intn(len(m.Catalog.ZoneThemes))]
+		candidate := theme.Name
+		if _, exists := state.Zones[candidate]; exists || theme.IsExit {
+			candidate = fmt.Sprintf("%s_%d", theme.Name, len(state.Zones)+1)
+		}
+		newZoneName = candidate
+	}
+
 	state.AddZone(newZoneName, false)
 
 	// Remove old bidirectional connection
@@ -98,14 +133,12 @@ func (m *Mutator) addLockAndKey(state *game.State) {
 			conn.Locked = true
 			conn.LockType = lockType
 
-			// Also reverse connection
 			revKey := fmt.Sprintf("%s->%s", conn.To, conn.From)
-			if rev, has := state.Connections[revKey]; has {
+			if rev, ok := state.Connections[revKey]; ok {
 				rev.Locked = true
 				rev.LockType = lockType
 			}
 
-			// Place key in 'from' zone
 			state.AddItem(keyName, lockType, conn.From)
 			return
 		}
@@ -114,8 +147,8 @@ func (m *Mutator) addLockAndKey(state *game.State) {
 
 func (m *Mutator) addContainer(state *game.State) {
 	var targetZone string
-	for z := range state.Zones {
-		targetZone = z
+	for name := range state.Zones {
+		targetZone = name
 		break
 	}
 	if targetZone == "" {
@@ -123,139 +156,38 @@ func (m *Mutator) addContainer(state *game.State) {
 	}
 
 	contName := fmt.Sprintf("Safe_%d", len(state.Containers)+1)
-	lockType := fmt.Sprintf("code_%d", len(state.Containers)+1)
+	lockType := fmt.Sprintf("safe_dial_%d", len(state.Containers)+1)
+	keyName := fmt.Sprintf("Combination_%d", len(state.Containers)+1)
 
-	keyInside := fmt.Sprintf("Key_%d", len(state.Items)+1)
-	keyInsideUnlocks := fmt.Sprintf("gate_key_%d", len(state.Items)+1)
+	state.AddContainer(contName, lockType, targetZone, true)
 
-	state.AddItem(keyInside, keyInsideUnlocks, "") // Carried by container
-	state.AddContainer(contName, lockType, targetZone, true, keyInside)
+	keyZone := targetZone
+	for name := range state.Zones {
+		if name != targetZone {
+			keyZone = name
+			break
+		}
+	}
 
-	// Add key/code for the container in target zone
-	state.AddItem("SafeCode", lockType, targetZone)
+	state.AddItem(keyName, lockType, keyZone)
 }
 
-// insertTraitPassage creates a specialized conduit (water conduit, vent, or pipe valve)
-// that requires a specific animal trait to traverse or force.
 func (m *Mutator) insertTraitPassage(state *game.State) {
-	if len(state.Animals) == 0 {
-		return
-	}
+	traits := []string{"climber", "aquatic", "heavy", "lockpick", "swimmer"}
+	trait := traits[m.rng.Intn(len(traits))]
 
-	// Pick an animal with a trait
-	var chosenAnimal *game.Animal
-	for _, a := range state.Animals {
-		if a.Trait != "" {
-			chosenAnimal = a
+	var z1, z2 string
+	for name := range state.Zones {
+		if z1 == "" {
+			z1 = name
+		} else if z2 == "" && name != z1 {
+			z2 = name
 			break
 		}
 	}
-	if chosenAnimal == nil {
-		return
-	}
 
-	// Find two zones to connect
-	var zone1, zone2 string
-	for zName := range state.Zones {
-		if zone1 == "" {
-			zone1 = zName
-		} else if zone2 == "" && zName != zone1 {
-			zone2 = zName
-			break
-		}
+	if z1 != "" && z2 != "" {
+		state.AddConnection(z1, z2, false, "", trait)
+		state.AddConnection(z2, z1, false, "", trait)
 	}
-	if zone1 == "" || zone2 == "" {
-		return
-	}
-
-	// If heavy trait, can place a heavy_grate or pipe_valve that heavy animals force
-	if chosenAnimal.Trait == "heavy" {
-		lockType := "pipe_valve"
-		state.AddConnection(zone1, zone2, true, lockType, "")
-		state.AddConnection(zone2, zone1, true, lockType, "")
-		return
-	}
-
-	// Climber or Aquatic trait passages
-	state.AddConnection(zone1, zone2, false, "", chosenAnimal.Trait)
-	state.AddConnection(zone2, zone1, false, "", chosenAnimal.Trait)
-}
-
-// addBarterChain creates an atomic trade dependency between two squad members:
-// Target Animal is given a craving for their species favorite food (Banana, Peanuts, Fish, Apple),
-// and holds a required exit key. The wanted food is placed in Partner Animal's zone.
-// Partner Animal brings food to Target Animal, trades food for the exit key, and unlocks the exit.
-func (m *Mutator) addBarterChain(state *game.State) {
-	if len(state.Animals) < 2 {
-		return
-	}
-
-	// Find an animal without a craving to be the recipient
-	var targetAnimal, partnerAnimal *game.Animal
-	for _, a := range state.Animals {
-		if a.Wants == "" && targetAnimal == nil {
-			targetAnimal = a
-		} else if partnerAnimal == nil && a != targetAnimal {
-			partnerAnimal = a
-		}
-	}
-	if targetAnimal == nil || partnerAnimal == nil {
-		return
-	}
-
-	// 1. Determine favorite food for target animal
-	foodBase := AnimalFavoriteFood(targetAnimal.Species)
-	foodName := foodBase
-	count := 1
-	for {
-		if _, exists := state.Items[foodName]; !exists {
-			break
-		}
-		count++
-		foodName = fmt.Sprintf("%s_%d", foodBase, count)
-	}
-
-	// 2. Lock a connection leading to the exit
-	var chosenConn *game.Connection
-	for _, conn := range state.Connections {
-		if toZone, ok := state.Zones[conn.To]; ok && toZone.IsExit && !conn.Locked {
-			chosenConn = conn
-			break
-		}
-	}
-	// Fallback to an unlocked connection that is not directly partner's starting zone
-	if chosenConn == nil {
-		for _, conn := range state.Connections {
-			if !conn.Locked && conn.From != partnerAnimal.Zone && conn.To != partnerAnimal.Zone {
-				chosenConn = conn
-				break
-			}
-		}
-	}
-	if chosenConn == nil {
-		return
-	}
-
-	lockType := fmt.Sprintf("barter_gate_%d", len(state.Items)+1)
-	keyReward := fmt.Sprintf("Key_Barter_%d", len(state.Items)+1)
-
-	chosenConn.Locked = true
-	chosenConn.LockType = lockType
-	revKey := fmt.Sprintf("%s->%s", chosenConn.To, chosenConn.From)
-	if rev, has := state.Connections[revKey]; has {
-		rev.Locked = true
-		rev.LockType = lockType
-	}
-
-	// 3. Place food in partnerAnimal's starting/current zone (or Main Plaza)
-	foodZone := partnerAnimal.Zone
-	if foodZone == "" {
-		foodZone = "Main Plaza"
-	}
-	state.AddItem(foodName, "", foodZone)
-
-	// 4. Give the reward key to targetAnimal, and set their craving
-	state.AddItem(keyReward, lockType, "") // Initially carried, unzoned
-	targetAnimal.Inventory = append(targetAnimal.Inventory, keyReward)
-	targetAnimal.Wants = foodName
 }

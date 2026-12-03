@@ -51,14 +51,6 @@ var SquadRoster = []SquadMember{
 		AnimalEmoji: "🐙",
 	},
 	{
-		Name:        "Barnaby",
-		Species:     "Elephant",
-		Trait:       "heavy",
-		StartZone:   "Savanna Yard",
-		ZoneEmoji:   "🌾",
-		AnimalEmoji: "🐘",
-	},
-	{
 		Name:        "Bandit",
 		Species:     "Raccoon",
 		Trait:       "lockpick",
@@ -66,17 +58,64 @@ var SquadRoster = []SquadMember{
 		ZoneEmoji:   "🔧",
 		AnimalEmoji: "🦝",
 	},
+	{
+		Name:        "Ellie",
+		Species:     "Elephant",
+		Trait:       "heavy",
+		StartZone:   "Savanna Yard",
+		ZoneEmoji:   "🌾",
+		AnimalEmoji: "🐘",
+	},
+	{
+		Name:        "Waddles",
+		Species:     "Penguin",
+		Trait:       "swimmer",
+		StartZone:   "Penguin Cove",
+		ZoneEmoji:   "🧊",
+		AnimalEmoji: "🐧",
+	},
 }
 
-// CreateSquadSeed creates a procedural starting level with N animals (1 to 4).
-// Each animal begins in their specialized enclosure, all connected to a central Main Plaza,
-// which connects to the Service Exit.
+// CreateSquadSeed creates a procedural starting level with N animals (1 to 5).
 func CreateSquadSeed(levelID, squadSize int) *game.State {
+	return CreateSquadSeedWithCatalog(levelID, squadSize, DefaultCatalog())
+}
+
+// CreateSquadSeedWithCatalog creates a starting level with animals configured from Catalog
+func CreateSquadSeedWithCatalog(levelID, squadSize int, catalog *Catalog) *game.State {
+	roster := SquadRoster
+	if catalog != nil && len(catalog.Animals) > 0 {
+		var catRoster []SquadMember
+		for _, a := range catalog.Animals {
+			zoneName := fmt.Sprintf("%s Enclosure", a.Name)
+			if a.Name == "Inky" {
+				zoneName = "Touch Tank"
+			} else if a.Name == "Bandit" {
+				zoneName = "Maintenance Shed"
+			} else if a.Name == "Ellie" {
+				zoneName = "Savanna Yard"
+			} else if a.Name == "Waddles" {
+				zoneName = "Penguin Cove"
+			}
+			catRoster = append(catRoster, SquadMember{
+				Name:        a.Name,
+				Species:     a.Species,
+				Trait:       a.Trait,
+				StartZone:   zoneName,
+				ZoneEmoji:   "🌿",
+				AnimalEmoji: a.Emoji,
+			})
+		}
+		if len(catRoster) > 0 {
+			roster = catRoster
+		}
+	}
+
 	if squadSize < 1 {
 		squadSize = 1
 	}
-	if squadSize > len(SquadRoster) {
-		squadSize = len(SquadRoster)
+	if squadSize > len(roster) {
+		squadSize = len(roster)
 	}
 
 	title := fmt.Sprintf("Squad %d Infiltration", squadSize)
@@ -94,11 +133,11 @@ func CreateSquadSeed(levelID, squadSize int) *game.State {
 
 	// Add each squad member in their own zone
 	for i := 0; i < squadSize; i++ {
-		member := SquadRoster[i]
+		member := roster[i]
 		state.AddZone(member.StartZone, false)
 		state.AddAnimal(member.Name, member.Species, member.Trait, member.StartZone)
 
-		// Link enclosure to Main Plaza (bidirectional)
+		// Connect animal zone to Main Plaza
 		state.AddConnection(member.StartZone, plaza, false, "", "")
 		state.AddConnection(plaza, member.StartZone, false, "", "")
 	}
@@ -106,11 +145,7 @@ func CreateSquadSeed(levelID, squadSize int) *game.State {
 	return state
 }
 
-// LoadLevelSeed loads an existing level from RelateDB to use as an evolutionary seed.
+// LoadLevelSeed loads an existing level from the Relate database as a generation seed
 func LoadLevelSeed(client *relate.Client, levelID int) (*game.State, error) {
-	st, err := client.LoadLevelState(levelID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to load level %d as seed: %w", levelID, err)
-	}
-	return st, nil
+	return client.LoadLevelState(levelID)
 }

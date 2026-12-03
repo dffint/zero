@@ -21,9 +21,13 @@ type Generator struct {
 }
 
 func NewGenerator(gr *grader.Grader, seed int64, wantsChance float64) *Generator {
+	return NewGeneratorWithCatalog(gr, seed, wantsChance, DefaultCatalog())
+}
+
+func NewGeneratorWithCatalog(gr *grader.Grader, seed int64, wantsChance float64, catalog *Catalog) *Generator {
 	return &Generator{
 		Grader:  gr,
-		Mutator: NewMutator(seed, wantsChance),
+		Mutator: NewMutatorWithCatalog(seed, wantsChance, catalog),
 	}
 }
 

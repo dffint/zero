@@ -28,6 +28,20 @@ func defaultDBPath() string {
 	return candidates[0]
 }
 
+func defaultSeedDBPath() string {
+	candidates := []string{
+		"zoo-web/data/zoo-seed.rl",
+		"../zoo-web/data/zoo-seed.rl",
+		"../../zoo-web/data/zoo-seed.rl",
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			return c
+		}
+	}
+	return candidates[0]
+}
+
 func defaultOutPath() string {
 	candidates := []string{
 		"zoo-web/levels/level-100.cypher",
@@ -77,13 +91,46 @@ func main() {
 func runGrade(args []string) {
 	fs := flag.NewFlagSet("grade", flag.ExitOnError)
 	dbPath := fs.String("db", defaultDBPath(), "Path to .rl database file")
+	filePath := fs.String("file", "", "Path to standalone .cypher level file to grade")
+	cypherStr := fs.String("cypher", "", "Raw Cypher level string to grade")
 	levelID := fs.Int("level", 0, "Specific level ID to grade (0 for all)")
 	jsonOut := fs.Bool("json", false, "Output results as JSON")
 	maxStates := fs.Int("max-states", 100000, "Maximum states to explore in BFS")
 	_ = fs.Parse(args)
 
-	client := relate.NewClient(*dbPath)
 	gr := grader.NewGrader(*maxStates)
+
+	// Standalone file or raw cypher input
+	if *filePath != "" || *cypherStr != "" {
+		var st *game.State
+		var err error
+		if *filePath != "" {
+			st, err = relate.LoadCypherFile(*filePath)
+		} else {
+			st, err = relate.LoadCypherString(*cypherStr)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading Cypher: %v\n", err)
+			os.Exit(1)
+		}
+
+		grade, err := gr.Grade(st)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error grading state: %v\n", err)
+			os.Exit(1)
+		}
+
+		if *jsonOut {
+			data, _ := json.MarshalIndent(grade, "", "  ")
+			fmt.Println(string(data))
+			return
+		}
+
+		printSingleGrade(st, grade)
+		return
+	}
+
+	client := relate.NewClient(*dbPath)
 
 	if *levelID > 0 {
 		st, err := client.LoadLevelState(*levelID)
@@ -103,21 +150,7 @@ func runGrade(args []string) {
 			return
 		}
 
-		fmt.Printf("=== Cognitive Grade: Level %d (%s) ===\n", st.LevelID, st.LevelTitle)
-		fmt.Printf("  Solvable:           %t\n", grade.Solvable)
-		fmt.Printf("  Difficulty Score:   %.1f / 10.0\n", grade.DifficultyScore)
-		fmt.Printf("  Optimal Moves:      %d (Par: %d)\n", grade.MinSolutionMoves, st.ParMoves)
-		fmt.Printf("  Reachable States:   %d\n", grade.ReachableStates)
-		fmt.Printf("  Deadlock States:    %d\n", grade.Deadlocks)
-		fmt.Printf("  Chokepoints:        %d\n", grade.Chokepoints)
-		fmt.Printf("  Max Branching:      %d\n", grade.MaxBranchingFactor)
-		fmt.Printf("  Avg Branching:      %.2f\n", grade.AvgBranchingFactor)
-		if grade.Solvable && len(grade.OptimalPath) > 0 {
-			fmt.Println("\nOptimal Solution Trace:")
-			for i, act := range grade.OptimalPath {
-				fmt.Printf("  %2d. %s\n", i+1, act)
-			}
-		}
+		printSingleGrade(st, grade)
 		return
 	}
 
@@ -171,21 +204,62 @@ func runGrade(args []string) {
 	fmt.Println("=======================================================================================================")
 }
 
+func printSingleGrade(st *game.State, grade *grader.LevelGrade) {
+	fmt.Printf("=== Cognitive Grade: Level %d (%s) ===\n", st.LevelID, st.LevelTitle)
+	fmt.Printf("  Solvable:           %t\n", grade.Solvable)
+	fmt.Printf("  Difficulty Score:   %.1f / 10.0\n", grade.DifficultyScore)
+	fmt.Printf("  Optimal Moves:      %d (Par: %d)\n", grade.MinSolutionMoves, st.ParMoves)
+	fmt.Printf("  Reachable States:   %d\n", grade.ReachableStates)
+	fmt.Printf("  Deadlock States:    %d\n", grade.Deadlocks)
+	fmt.Printf("  Chokepoints:        %d\n", grade.Chokepoints)
+	fmt.Printf("  Max Branching:      %d\n", grade.MaxBranchingFactor)
+	fmt.Printf("  Avg Branching:      %.2f\n", grade.AvgBranchingFactor)
+	if grade.Solvable && len(grade.OptimalPath) > 0 {
+		fmt.Println("\nOptimal Solution Trace:")
+		for i, act := range grade.OptimalPath {
+			fmt.Printf("  %2d. %s\n", i+1, act)
+		}
+	}
+}
+
 func runGenerate(args []string) {
 	fs := flag.NewFlagSet("generate", flag.ExitOnError)
 	dbPath := fs.String("db", defaultDBPath(), "Path to .rl database file")
+	seedDB := fs.String("seed-db", defaultSeedDBPath(), "Path to zoo-seed.rl catalog database")
+	seedFile := fs.String("seed-file", "", "Path to standalone .cypher level file to evolve")
 	target := fs.Float64("target", 4.5, "Target difficulty score (1.0 - 10.0)")
 	generations := fs.Int("generations", 15, "Evolutionary generations")
 	popSize := fs.Int("pop-size", 6, "Population size per generation")
 	levelID := fs.Int("id", 100, "Level ID for generated level")
-	squadSize := fs.Int("seed-squad", 1, "Squad size for seed (1-4 animals)")
+	squadSize := fs.Int("seed-squad", 1, "Squad size for seed (1-5 animals)")
 	seedLevelID := fs.Int("seed-level", 0, "Upscale existing level ID from database")
 	wantsChance := fs.Float64("wants-chance", 0.3, "Probability of barter/craving mutations (0.0 - 1.0)")
 	outFile := fs.String("out", defaultOutPath(), "Export generated level Cypher to file")
+	jsonOut := fs.Bool("json", false, "Output result metadata as JSON")
 	_ = fs.Parse(args)
 
+	// Load motif and archetype catalog from zoo-seed.rl (or default)
+	catalog, err := generate.LoadCatalogFromDatabase(*seedDB)
+	if err != nil {
+		catalog = generate.DefaultCatalog()
+	}
+
 	var seed *game.State
-	if *seedLevelID > 0 {
+	if *seedFile != "" {
+		var err error
+		seed, err = relate.LoadCypherFile(*seedFile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading seed file %s: %v\n", *seedFile, err)
+			os.Exit(1)
+		}
+		if *levelID == 100 {
+			*levelID = seed.LevelID
+		}
+		if !*jsonOut {
+			fmt.Printf("🌱 Loaded seed from Cypher file '%s' (Par: %d, Animals: %d)\n",
+				*seedFile, seed.ParMoves, len(seed.Animals))
+		}
+	} else if *seedLevelID > 0 {
 		client := relate.NewClient(*dbPath)
 		var err error
 		seed, err = generate.LoadLevelSeed(client, *seedLevelID)
@@ -196,16 +270,20 @@ func runGenerate(args []string) {
 		if *levelID == 100 {
 			*levelID = seed.LevelID
 		}
-		fmt.Printf("🌱 Loaded seed from Level %d: '%s' (Par: %d, Animals: %d)\n",
-			seed.LevelID, seed.LevelTitle, seed.ParMoves, len(seed.Animals))
+		if !*jsonOut {
+			fmt.Printf("🌱 Loaded seed from Level %d: '%s' (Par: %d, Animals: %d)\n",
+				seed.LevelID, seed.LevelTitle, seed.ParMoves, len(seed.Animals))
+		}
 	} else {
-		seed = generate.CreateSquadSeed(*levelID, *squadSize)
-		fmt.Printf("🌱 Initialized Squad %d Seed with %d animals\n", *squadSize, len(seed.Animals))
+		seed = generate.CreateSquadSeedWithCatalog(*levelID, *squadSize, catalog)
+		if !*jsonOut {
+			fmt.Printf("🌱 Initialized Squad %d Seed with %d animals from Catalog\n", *squadSize, len(seed.Animals))
+		}
 	}
 
 	gr := grader.NewGrader(25000)
 
-	// If target was left at default (4.5), auto-scale target so multi-animal squads develop rich puzzles
+	// Auto-scale target for rich multi-animal puzzles if target left at default
 	targetScore := *target
 	seedGrade, _ := gr.Grade(seed)
 	if *target == 4.5 && seedGrade != nil && seedGrade.DifficultyScore >= 3.8 {
@@ -215,15 +293,42 @@ func runGenerate(args []string) {
 		}
 	}
 
-	generator := generate.NewGenerator(gr, 42, *wantsChance)
+	generator := generate.NewGeneratorWithCatalog(gr, 42, *wantsChance, catalog)
 
-	fmt.Printf("🧬 Generating level towards Target Difficulty: %.1f (Generations: %d, Pop: %d, Wants: %.0f%%)...\n",
-		targetScore, *generations, *popSize, *wantsChance*100)
+	if !*jsonOut {
+		fmt.Printf("🧬 Generating level towards Target Difficulty: %.1f (Generations: %d, Pop: %d, Wants: %.0f%%)...\n",
+			targetScore, *generations, *popSize, *wantsChance*100)
+	}
 
 	res, err := generator.Generate(seed, targetScore, *generations, *popSize)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Generation failed: %v\n", err)
 		os.Exit(1)
+	}
+
+	cypher := res.ToCypher()
+	if *outFile != "" {
+		if err := os.WriteFile(*outFile, []byte(cypher), 0644); err != nil {
+			fmt.Fprintf(os.Stderr, "Failed to write cypher file: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
+	if *jsonOut {
+		payload := map[string]interface{}{
+			"solvable":         res.Grade.Solvable,
+			"difficulty_score": res.Grade.DifficultyScore,
+			"target_score":     targetScore,
+			"generations":      res.Generations,
+			"par_moves":        res.Grade.MinSolutionMoves,
+			"reachable_states": res.Grade.ReachableStates,
+			"chokepoints":      res.Grade.Chokepoints,
+			"output_file":      *outFile,
+			"cypher":           cypher,
+		}
+		data, _ := json.MarshalIndent(payload, "", "  ")
+		fmt.Println(string(data))
+		return
 	}
 
 	fmt.Printf("\n🎉 Generation Completed in %d generations!\n", res.Generations)
@@ -233,12 +338,7 @@ func runGenerate(args []string) {
 	fmt.Printf("  Reachable States:%d\n", res.Grade.ReachableStates)
 	fmt.Printf("  Chokepoints:     %d\n", res.Grade.Chokepoints)
 
-	cypher := res.ToCypher()
 	if *outFile != "" {
-		if err := os.WriteFile(*outFile, []byte(cypher), 0644); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to write cypher file: %v\n", err)
-			os.Exit(1)
-		}
 		fmt.Printf("\n💾 Saved Cypher level to: %s\n", *outFile)
 	} else {
 		fmt.Println("\nGenerated Cypher Level:")

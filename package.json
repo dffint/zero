@@ -11,6 +11,7 @@
     "levels:verify": "uv run --directory zoo-gen zoo-gen verify ../zoo-web/levels",
     "levels:build-db": "uv run --directory zoo-gen zoo-gen build-db --levels ../zoo-web/levels --out ../zoo-web/data/zoo-escape.rl",
     "levels:inspect": "uv run --directory zoo-gen zoo-gen inspect ../zoo-web/data/zoo-escape.rl",
+    "seed:build-db": "rm -f zoo-web/data/zoo-seed.rl && relate --database zoo-web/data/zoo-seed.rl query < zoo-web/data/seed.cypher",
     "levels:test": "uv run --directory zoo-gen pytest",
     "eval:build": "cd zoo-eval && go build -o bin/zoo-eval ./cmd/zoo-eval",
     "eval:test": "cd zoo-eval && go test -p 1 ./...",

@@ -5,6 +5,11 @@ verify, build, and inspect Zoo Escape levels without shell string formatting.
 """
 
 from typing import Any, Dict, List, Optional
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
 from mcp.server.mcpserver import MCPServer
 
 from zoogen.core.relate_engine import create_session
@@ -166,6 +171,120 @@ def zoo_inspect_database(db_path: str = "../zoo-escape/data/zoo-escape.rl") -> L
         db_path: Path to the .rl database.
     """
     return inspect_persistent_database(db_path)
+
+
+def _find_eval_bin() -> Optional[str]:
+    candidates = [
+        Path(__file__).resolve().parents[3] / "zoo-eval" / "bin" / "zoo-eval",
+        Path.cwd() / "zoo-eval" / "bin" / "zoo-eval",
+        Path.cwd().parent / "zoo-eval" / "bin" / "zoo-eval",
+    ]
+    for c in candidates:
+        if c.exists() and os.access(c, os.X_OK):
+            return str(c)
+    return None
+
+
+def _find_seed_db() -> Optional[str]:
+    candidates = [
+        Path(__file__).resolve().parents[3] / "zoo-web" / "data" / "zoo-seed.rl",
+        Path.cwd() / "zoo-web" / "data" / "zoo-seed.rl",
+        Path.cwd().parent / "zoo-web" / "data" / "zoo-seed.rl",
+    ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return None
+
+
+@server.tool(
+    name="zoo_grade_level",
+    description="Statelessly grade the 4D cognitive difficulty of a Cypher level using zoo-eval (branching factor, coordination depth, spatial dispersion, item dependencies). Returns difficulty score (1.0-10.0), par moves, and reachability metrics."
+)
+def zoo_grade_level(cypher: str) -> Dict[str, Any]:
+    """
+    Args:
+        cypher: The full Cypher script defining the level.
+    """
+    eval_bin = _find_eval_bin()
+    if not eval_bin:
+        return {"error": "zoo-eval binary not found. Run 'bun eval:build' first."}
+
+    with tempfile.NamedTemporaryFile("w", suffix=".cypher", delete=False) as tf:
+        tf.write(cypher)
+        tf_path = tf.name
+
+    try:
+        proc = subprocess.run(
+            [eval_bin, "grade", "-file", tf_path, "-json"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode != 0:
+            return {"error": f"zoo-eval grade failed: {proc.stderr}"}
+        return json.loads(proc.stdout)
+    finally:
+        if os.path.exists(tf_path):
+            os.remove(tf_path)
+
+
+@server.tool(
+    name="zoo_evolve_level",
+    description="Procedurally evolve or synthesize a declarative Cypher level to reach an exact cognitive difficulty target score (1.0-10.0) using genetic algorithms and graph grammar motifs from zoo-seed.rl."
+)
+def zoo_evolve_level(
+    cypher: Optional[str] = None,
+    target_difficulty: float = 5.0,
+    squad_size: int = 1,
+    generations: int = 15,
+    wants_chance: float = 0.3,
+) -> Dict[str, Any]:
+    """
+    Args:
+        cypher: Optional baseline Cypher level to upscale/evolve. If omitted, synthesizes from scratch.
+        target_difficulty: Target cognitive difficulty score (1.0 - 10.0).
+        squad_size: Number of animals (1-5) if generating from scratch.
+        generations: Maximum genetic evolutionary generations.
+        wants_chance: Probability of injecting animal craving barter chains (0.0 - 1.0).
+    """
+    eval_bin = _find_eval_bin()
+    if not eval_bin:
+        return {"error": "zoo-eval binary not found. Run 'bun eval:build' first."}
+
+    seed_db = _find_seed_db()
+    args = [
+        eval_bin, "generate",
+        "-target", str(target_difficulty),
+        "-generations", str(generations),
+        "-wants-chance", str(wants_chance),
+        "-json",
+    ]
+    if seed_db:
+        args.extend(["-seed-db", seed_db])
+
+    tf_path = None
+    if cypher and cypher.strip():
+        with tempfile.NamedTemporaryFile("w", suffix=".cypher", delete=False) as tf:
+            tf.write(cypher)
+            tf_path = tf.name
+        args.extend(["-seed-file", tf_path])
+    else:
+        args.extend(["-seed-squad", str(squad_size)])
+
+    try:
+        proc = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            return {"error": f"zoo-eval generate failed: {proc.stderr}"}
+        return json.loads(proc.stdout)
+    finally:
+        if tf_path and os.path.exists(tf_path):
+            os.remove(tf_path)
 
 
 def run_mcp_server():
