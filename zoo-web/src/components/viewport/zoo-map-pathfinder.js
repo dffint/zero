@@ -264,11 +264,13 @@ export function buildAllCorridorPaths(edges = [], zoneRects = new Map(), rows = 
   }
 
   // Sort corridor groups to route shorter/adjacent corridors first
-  const sorted = Array.from(corridorGroups.entries()).sort((a, b) => {
-    const zA1 = zoneRects.get(a[1].source), zB1 = zoneRects.get(a[1].target);
-    const zA2 = zoneRects.get(b[1].source), zB2 = zoneRects.get(b[1].target);
-    return Math.hypot(zB1.cx - zA1.cx, zB1.cy - zA1.cy) - Math.hypot(zB2.cx - zA2.cx, zB2.cy - zA2.cy);
-  });
+  const sorted = Array.from(corridorGroups.entries())
+    .filter(([_, group]) => zoneRects.has(group.source) && zoneRects.has(group.target))
+    .sort((a, b) => {
+      const zA1 = zoneRects.get(a[1].source), zB1 = zoneRects.get(a[1].target);
+      const zA2 = zoneRects.get(b[1].source), zB2 = zoneRects.get(b[1].target);
+      return Math.hypot(zB1.cx - zA1.cx, zB1.cy - zA1.cy) - Math.hypot(zB2.cx - zA2.cx, zB2.cy - zA2.cy);
+    });
 
   const resultMap = new Map();
   for (const [key, group] of sorted) {

@@ -15,9 +15,7 @@
     "eval:build": "cd zoo-eval && go build -o bin/zoo-eval ./cmd/zoo-eval",
     "eval:test": "cd zoo-eval && go test -p 1 ./...",
     "eval:grade": "cd zoo-eval && go run ./cmd/zoo-eval grade",
-    "eval:rsi": "cd zoo-eval && go run ./cmd/zoo-eval rsi",
-    "eval:compare": "cd zoo-eval && go run ./cmd/zoo-eval compare",
-    "eval:evolve": "cd zoo-eval && go run ./cmd/zoo-eval evolve",
+    "eval:generate": "cd zoo-eval && go run ./cmd/zoo-eval generate",
     "test:all": "bun --cwd zoo-web test && uv run --directory zoo-gen pytest && (cd zoo-eval && go test -p 1 ./...)"
   }
 }

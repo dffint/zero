@@ -60,7 +60,7 @@ function parseArgs() {
       execCommands = args[++i];
     } else if (arg === "-h" || arg === "--help") {
       console.log(`
-Zoo Escape - Terminal Hacker Edition
+Zoo Agent - Terminal Edition
 Usage:
   zoo-cli [options]
 

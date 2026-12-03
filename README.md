@@ -1,9 +1,9 @@
-# Zoo Escape Monorepo Suite: The RelateDB Trifecta
+# Zoo Agent Monorepo Suite: The RelateDB Trifecta
 
 A decoupled, tri-runtime architecture combining a browser/WASM graph-puzzle game engine, a Python-based generative Cypher pipeline & MCP server, and a standalone Golang cognitive evaluation, RSI & evolution engine.
 
 ```
-recomp/
+zoo-agent/
 ├── package.json               # Root monorepo workspace orchestrator
 ├── ARCHITECTURE.md            # Comprehensive architecture specification
 ├── zoo-web/                   # CLIENT: Pure Bun/Vite Browser & Terminal Game (TypeScript)

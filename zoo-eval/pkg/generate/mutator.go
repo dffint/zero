@@ -1,4 +1,4 @@
-package evolve
+package generate
 
 import (
 	"fmt"
@@ -98,22 +98,16 @@ func (m *Mutator) addContainer(state *game.State) {
 		return
 	}
 
-	cName := fmt.Sprintf("Safe_%d", len(state.Containers)+1)
-	kName := fmt.Sprintf("Key_%d", len(state.Items)+1)
+	// Create container and key inside it
+	contName := fmt.Sprintf("Safe_%d", len(state.Containers)+1)
 	lockType := fmt.Sprintf("code_%d", len(state.Containers)+1)
 
-	state.AddItem(kName, lockType, "")
-	state.AddContainer(cName, "safe_dial", targetZone, true, kName)
+	keyInside := fmt.Sprintf("Key_%d", len(state.Items)+1)
+	keyInsideUnlocks := fmt.Sprintf("gate_key_%d", len(state.Items)+1)
 
-	// Ensure there is an animal with lockpick or add keycard
-	foundLockpick := false
-	for _, a := range state.Animals {
-		if a.Trait == "lockpick" {
-			foundLockpick = true
-			break
-		}
-	}
-	if !foundLockpick {
-		state.AddItem("SafeCode", "safe_dial", targetZone)
-	}
+	state.AddItem(keyInside, keyInsideUnlocks, "") // Carried by container
+	state.AddContainer(contName, lockType, targetZone, true, keyInside)
+
+	// Add key/code for the container somewhere
+	state.AddItem("SafeCode", lockType, targetZone)
 }
