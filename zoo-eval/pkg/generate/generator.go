@@ -20,10 +20,10 @@ type Generator struct {
 	Mutator *Mutator
 }
 
-func NewGenerator(gr *grader.Grader, seed int64) *Generator {
+func NewGenerator(gr *grader.Grader, seed int64, wantsChance float64) *Generator {
 	return &Generator{
 		Grader:  gr,
-		Mutator: NewMutator(seed),
+		Mutator: NewMutator(seed, wantsChance),
 	}
 }
 
@@ -105,6 +105,10 @@ func zoneEmoji(name string, isExit bool) string {
 		return "🏛️"
 	case strings.Contains(lower, "courtyard") || strings.Contains(lower, "garden"):
 		return "🌸"
+	case strings.Contains(lower, "savanna") || strings.Contains(lower, "yard"):
+		return "🌾"
+	case strings.Contains(lower, "maintenance") || strings.Contains(lower, "shed"):
+		return "🔧"
 	case strings.Contains(lower, "quarantine") || strings.Contains(lower, "enclosure"):
 		return "🌿"
 	default:
@@ -121,8 +125,8 @@ func animalEmoji(species string) string {
 		return "🐙"
 	case strings.Contains(lower, "elephant"):
 		return "🐘"
-	case strings.Contains(lower, "lion"):
-		return "🦁"
+	case strings.Contains(lower, "raccoon"):
+		return "🦝"
 	case strings.Contains(lower, "penguin"):
 		return "🐧"
 	default:
@@ -132,10 +136,22 @@ func animalEmoji(species string) string {
 
 func itemEmoji(name string) string {
 	lower := strings.ToLower(name)
-	if strings.Contains(lower, "card") || strings.Contains(lower, "pass") {
+	switch {
+	case strings.Contains(lower, "snack") || strings.Contains(lower, "peanut"):
+		return "🥜"
+	case strings.Contains(lower, "banana"):
+		return "🍌"
+	case strings.Contains(lower, "fish"):
+		return "🐟"
+	case strings.Contains(lower, "apple"):
+		return "🍎"
+	case strings.Contains(lower, "cheese"):
+		return "🧀"
+	case strings.Contains(lower, "card") || strings.Contains(lower, "pass"):
 		return "🪪"
+	default:
+		return "🔑"
 	}
-	return "🔑"
 }
 
 func (r *GenerateResult) ToCypher() string {
@@ -154,30 +170,58 @@ func (r *GenerateResult) ToCypher() string {
 	sb.WriteString(fmt.Sprintf("CREATE (l:Level {id: %d, title: '%s', parMoves: %d});\n",
 		lvlID, title, r.Grade.MinSolutionMoves))
 
+	// 1. Zones
 	for _, z := range r.State.Zones {
 		sb.WriteString(fmt.Sprintf("CREATE (z:Zone {name: '%s', emoji: '%s', isExit: %t});\n",
 			z.Name, zoneEmoji(z.Name, z.IsExit), z.IsExit))
 	}
 
+	// 2. Animals
 	for _, a := range r.State.Animals {
 		sb.WriteString(fmt.Sprintf("CREATE (a:Animal {name: '%s', emoji: '%s', species: '%s', trait: '%s', escaped: false});\n",
 			a.Name, animalEmoji(a.Species), a.Species, a.Trait))
-		sb.WriteString(fmt.Sprintf("MATCH (a:Animal {name: '%s'}), (z:Zone {name: '%s'}) CREATE (a)-[:IN_ZONE]->(z);\n",
-			a.Name, a.Zone))
 	}
 
+	// 3. Items
 	for _, it := range r.State.Items {
 		sb.WriteString(fmt.Sprintf("CREATE (i:Item {name: '%s', emoji: '%s', unlocks: '%s'});\n",
 			it.Name, itemEmoji(it.Name), it.Unlocks))
+	}
+
+	// 4. Containers
+	for _, c := range r.State.Containers {
+		emoji := c.Emoji
+		if emoji == "" {
+			emoji = game.DefaultContainerEmoji(c.Name)
+		}
+		sb.WriteString(fmt.Sprintf("CREATE (c:Container {name: '%s', emoji: '%s', lockType: '%s', locked: %t});\n",
+			c.Name, emoji, c.LockType, c.Locked))
+	}
+
+	// 5. Animal placements, inventory & cravings (now that all items & zones exist)
+	for _, a := range r.State.Animals {
+		sb.WriteString(fmt.Sprintf("MATCH (a:Animal {name: '%s'}), (z:Zone {name: '%s'}) CREATE (a)-[:IN_ZONE]->(z);\n",
+			a.Name, a.Zone))
+		for _, carried := range a.Inventory {
+			sb.WriteString(fmt.Sprintf("MATCH (a:Animal {name: '%s'}), (i:Item {name: '%s'}) CREATE (a)-[:CARRIES]->(i);\n",
+				a.Name, carried))
+		}
+		if a.Wants != "" {
+			sb.WriteString(fmt.Sprintf("MATCH (a:Animal {name: '%s'}), (i:Item {name: '%s'}) CREATE (a)-[:WANTS]->(i);\n",
+				a.Name, a.Wants))
+		}
+	}
+
+	// 6. Floor item placements
+	for _, it := range r.State.Items {
 		if it.Zone != "" {
 			sb.WriteString(fmt.Sprintf("MATCH (i:Item {name: '%s'}), (z:Zone {name: '%s'}) CREATE (i)-[:IN_ZONE]->(z);\n",
 				it.Name, it.Zone))
 		}
 	}
 
+	// 7. Container placements & carried items
 	for _, c := range r.State.Containers {
-		sb.WriteString(fmt.Sprintf("CREATE (c:Container {name: '%s', lockType: '%s', locked: %t});\n",
-			c.Name, c.LockType, c.Locked))
 		sb.WriteString(fmt.Sprintf("MATCH (c:Container {name: '%s'}), (z:Zone {name: '%s'}) CREATE (c)-[:IN_ZONE]->(z);\n",
 			c.Name, c.Zone))
 		for _, carried := range c.Carries {
@@ -198,6 +242,11 @@ func (r *GenerateResult) ToCypher() string {
 		icon := "🚪"
 		if !conn.Locked {
 			icon = "🚶"
+			if conn.Trait == "aquatic" {
+				icon = "💧"
+			} else if conn.Trait == "climber" {
+				icon = "🧗"
+			}
 		}
 
 		sb.WriteString(fmt.Sprintf(

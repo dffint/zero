@@ -197,7 +197,7 @@ func (c *Client) LoadLevelState(levelID int) (*game.State, error) {
 	}
 
 	// 5. Fetch Containers
-	cq := fmt.Sprintf("MATCH (c:Container)-[:IN_LEVEL]->(l:Level {id: %d}), (c)-[:IN_ZONE]->(z:Zone) RETURN c.name AS name, c.lockType AS lockType, c.locked AS locked, z.name AS zone", levelID)
+	cq := fmt.Sprintf("MATCH (c:Container)-[:IN_LEVEL]->(l:Level {id: %d}), (c)-[:IN_ZONE]->(z:Zone) RETURN c.name AS name, c.emoji AS emoji, c.lockType AS lockType, c.locked AS locked, z.name AS zone", levelID)
 	cRows, _ := c.Query(cq)
 	for _, r := range cRows {
 		name := r["name"].(string)
@@ -211,6 +211,9 @@ func (c *Client) LoadLevelState(levelID int) (*game.State, error) {
 		}
 		zone := r["zone"].(string)
 		s.AddContainer(name, lockType, zone, locked)
+		if em, ok := r["emoji"].(string); ok && em != "" {
+			s.Containers[name].Emoji = em
+		}
 	}
 
 	// 5b. Fetch Container carried items

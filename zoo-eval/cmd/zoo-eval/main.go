@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
+	"path/filepath"
 	"sort"
 	"zoo-eval/pkg/game"
 	"zoo-eval/pkg/generate"
@@ -17,9 +19,6 @@ func defaultDBPath() string {
 		"zoo-web/data/zoo-escape.rl",
 		"../zoo-web/data/zoo-escape.rl",
 		"../../zoo-web/data/zoo-escape.rl",
-		"zoo-escape/data/zoo-escape.rl",
-		"../zoo-escape/data/zoo-escape.rl",
-		"../../zoo-escape/data/zoo-escape.rl",
 	}
 	for _, c := range candidates {
 		if _, err := os.Stat(c); err == nil {
@@ -27,6 +26,21 @@ func defaultDBPath() string {
 		}
 	}
 	return candidates[0]
+}
+
+func defaultOutPath() string {
+	candidates := []string{
+		"zoo-web/levels/level-100.cypher",
+		"../zoo-web/levels/level-100.cypher",
+		"../../zoo-web/levels/level-100.cypher",
+	}
+	for _, c := range candidates {
+		dir := filepath.Dir(c)
+		if _, err := os.Stat(dir); err == nil {
+			return c
+		}
+	}
+	return ""
 }
 
 func printHelp() {
@@ -159,36 +173,61 @@ func runGrade(args []string) {
 
 func runGenerate(args []string) {
 	fs := flag.NewFlagSet("generate", flag.ExitOnError)
+	dbPath := fs.String("db", defaultDBPath(), "Path to .rl database file")
 	target := fs.Float64("target", 4.5, "Target difficulty score (1.0 - 10.0)")
 	generations := fs.Int("generations", 15, "Evolutionary generations")
 	popSize := fs.Int("pop-size", 6, "Population size per generation")
 	levelID := fs.Int("id", 100, "Level ID for generated level")
-	outFile := fs.String("out", "", "Export generated level Cypher to file")
+	squadSize := fs.Int("seed-squad", 1, "Squad size for seed (1-4 animals)")
+	seedLevelID := fs.Int("seed-level", 0, "Upscale existing level ID from database")
+	wantsChance := fs.Float64("wants-chance", 0.3, "Probability of barter/craving mutations (0.0 - 1.0)")
+	outFile := fs.String("out", defaultOutPath(), "Export generated level Cypher to file")
 	_ = fs.Parse(args)
 
-	// Create seed level
-	seed := game.NewState(*levelID, "Base Enclosure", 4)
-	seed.AddZone("Quarantine", false)
-	seed.AddZone("Courtyard", false)
-	seed.AddZone("Freedom", true)
-	seed.AddAnimal("Milo", "Monkey", "climber", "Quarantine")
-	seed.AddConnection("Quarantine", "Courtyard", false, "", "")
-	seed.AddConnection("Courtyard", "Freedom", false, "", "")
+	var seed *game.State
+	if *seedLevelID > 0 {
+		client := relate.NewClient(*dbPath)
+		var err error
+		seed, err = generate.LoadLevelSeed(client, *seedLevelID)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error loading seed level %d: %v\n", *seedLevelID, err)
+			os.Exit(1)
+		}
+		if *levelID == 100 {
+			*levelID = seed.LevelID
+		}
+		fmt.Printf("🌱 Loaded seed from Level %d: '%s' (Par: %d, Animals: %d)\n",
+			seed.LevelID, seed.LevelTitle, seed.ParMoves, len(seed.Animals))
+	} else {
+		seed = generate.CreateSquadSeed(*levelID, *squadSize)
+		fmt.Printf("🌱 Initialized Squad %d Seed with %d animals\n", *squadSize, len(seed.Animals))
+	}
 
-	gr := grader.NewGrader(20000)
-	generator := generate.NewGenerator(gr, 42)
+	gr := grader.NewGrader(25000)
 
-	fmt.Printf("🧬 Generating level towards Target Difficulty: %.1f (Generations: %d, Pop: %d)...\n",
-		*target, *generations, *popSize)
+	// If target was left at default (4.5), auto-scale target so multi-animal squads develop rich puzzles
+	targetScore := *target
+	seedGrade, _ := gr.Grade(seed)
+	if *target == 4.5 && seedGrade != nil && seedGrade.DifficultyScore >= 3.8 {
+		targetScore = math.Round((seedGrade.DifficultyScore+1.8)*10) / 10
+		if targetScore > 9.5 {
+			targetScore = 9.5
+		}
+	}
 
-	res, err := generator.Generate(seed, *target, *generations, *popSize)
+	generator := generate.NewGenerator(gr, 42, *wantsChance)
+
+	fmt.Printf("🧬 Generating level towards Target Difficulty: %.1f (Generations: %d, Pop: %d, Wants: %.0f%%)...\n",
+		targetScore, *generations, *popSize, *wantsChance*100)
+
+	res, err := generator.Generate(seed, targetScore, *generations, *popSize)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Generation failed: %v\n", err)
 		os.Exit(1)
 	}
 
 	fmt.Printf("\n🎉 Generation Completed in %d generations!\n", res.Generations)
-	fmt.Printf("  Final Score:     %.1f / 10.0 (Target: %.1f)\n", res.Grade.DifficultyScore, *target)
+	fmt.Printf("  Final Score:     %.1f / 10.0 (Target: %.1f)\n", res.Grade.DifficultyScore, targetScore)
 	fmt.Printf("  Solvable:        %t\n", res.Grade.Solvable)
 	fmt.Printf("  Optimal Moves:   %d\n", res.Grade.MinSolutionMoves)
 	fmt.Printf("  Reachable States:%d\n", res.Grade.ReachableStates)

@@ -720,7 +720,10 @@ export class ZooViewport extends HTMLElement {
       this.selectedPassage = null;
       const label = Array.isArray(clicked.labels) ? clicked.labels[0] : "Node";
       const name = clicked.props?.name || clicked.id;
-      const emoji = clicked.props?.emoji || "🐾";
+      const isAnimal = Array.isArray(clicked.labels) ? clicked.labels.includes("Animal") : (clicked.labels === "Animal" || clicked.label === "Animal");
+      const isItem = Array.isArray(clicked.labels) ? clicked.labels.includes("Item") : (clicked.labels === "Item" || clicked.label === "Item");
+      const isContainer = Array.isArray(clicked.labels) ? clicked.labels.includes("Container") : (clicked.labels === "Container" || clicked.label === "Container");
+      const emoji = clicked.props?.emoji || (isAnimal ? "🐾" : (isItem ? "📦" : (isContainer ? "🗄️" : "📍")));
       this._updateIntel(emoji, `Selected: <span style="color:#38bdf8;font-weight:600">${name} (${label})</span> • Actions active in Comms Panel`);
       this.dispatchEvent(new CustomEvent("node-select", {
         detail: {

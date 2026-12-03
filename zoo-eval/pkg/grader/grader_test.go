@@ -13,10 +13,6 @@ func findDatabasePath() string {
 		"../../zoo-web/data/zoo-escape.rl",
 		"../zoo-web/data/zoo-escape.rl",
 		"zoo-web/data/zoo-escape.rl",
-		"../../../zoo-escape/data/zoo-escape.rl",
-		"../../zoo-escape/data/zoo-escape.rl",
-		"../zoo-escape/data/zoo-escape.rl",
-		"zoo-escape/data/zoo-escape.rl",
 	}
 	for _, c := range candidates {
 		if _, err := os.Stat(c); err == nil {

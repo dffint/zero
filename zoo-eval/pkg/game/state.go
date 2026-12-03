@@ -59,6 +59,7 @@ type Item struct {
 
 type Container struct {
 	Name     string   `json:"name"`
+	Emoji    string   `json:"emoji"`
 	LockType string   `json:"lock_type"`
 	Locked   bool     `json:"locked"`
 	Zone     string   `json:"zone"`
@@ -118,9 +119,26 @@ func (s *State) AddItem(name, unlocks, zone string) {
 	s.Items[name] = &Item{Name: name, Unlocks: unlocks, Zone: zone}
 }
 
+func DefaultContainerEmoji(name string) string {
+	lower := strings.ToLower(name)
+	switch {
+	case strings.Contains(lower, "safe"):
+		return "🗄️"
+	case strings.Contains(lower, "fridge") || strings.Contains(lower, "cooler"):
+		return "🧊"
+	case strings.Contains(lower, "crate") || strings.Contains(lower, "box"):
+		return "📦"
+	case strings.Contains(lower, "vending"):
+		return "🎰"
+	default:
+		return "🗄️"
+	}
+}
+
 func (s *State) AddContainer(name, lockType, zone string, locked bool, carries ...string) {
 	s.Containers[name] = &Container{
 		Name:     name,
+		Emoji:    DefaultContainerEmoji(name),
 		LockType: lockType,
 		Locked:   locked,
 		Zone:     zone,
@@ -167,6 +185,7 @@ func (s *State) Clone() *State {
 		copy(carr, v.Carries)
 		cp.Containers[k] = &Container{
 			Name:     v.Name,
+			Emoji:    v.Emoji,
 			LockType: v.LockType,
 			Locked:   v.Locked,
 			Zone:     v.Zone,

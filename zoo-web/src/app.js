@@ -185,11 +185,18 @@ commsPanel.addEventListener("entity-select", (e) => {
   };
   selectedEdge = null;
   if (zooMap) {
-    zooMap.selectedAnimalId = node.id;
+    const isAnimal = selectedNode.label === "Animal" || (Array.isArray(selectedNode.labels) && selectedNode.labels.includes("Animal"));
+    const isItem = selectedNode.label === "Item" || (Array.isArray(selectedNode.labels) && selectedNode.labels.includes("Item"));
+    const isContainer = selectedNode.label === "Container" || (Array.isArray(selectedNode.labels) && selectedNode.labels.includes("Container"));
+    const fallbackEmoji = isAnimal ? "🐾" : (isItem ? "📦" : (isContainer ? "🗄️" : "📍"));
+
+    if (isAnimal) {
+      zooMap.selectedAnimalId = node.id;
+    }
     zooMap.selectedZoneId = null;
     zooMap.selectedBarrier = null;
     if (zooMap.hintEl) {
-      zooMap.hintEl.textContent = `Selected: ${node.props?.emoji || "🐾"} ${node.props?.name || node.id} (Animal)`;
+      zooMap.hintEl.textContent = `Selected: ${node.props?.emoji || fallbackEmoji} ${node.props?.name || node.id} (${selectedNode.label})`;
     }
     if (typeof zooMap._render === "function") zooMap._render();
   }

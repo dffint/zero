@@ -438,9 +438,11 @@ export function drawEntities(ctx, posMap, visualPositions, selectedAnimalId, get
     const bobOffset = isTraveling ? Math.sin(performance.now() * 0.02) * 3.5 : 0;
     const cx = vPos.x, cy = vPos.y + bobOffset;
     const props = node.props || {};
-    const emoji = (props.escaped && !isMoving) ? "🎉" : (props.emoji || "🐾");
-
     const isAnimal = label === "Animal";
+    const isItem = label === "Item";
+    const isContainer = label === "Container";
+    const defaultEmoji = isAnimal ? "🐾" : (isItem ? "📦" : (isContainer ? "🗄️" : "🐾"));
+    const emoji = (props.escaped && !isMoving) ? "🎉" : (props.emoji || defaultEmoji);
     const isHeavy = props.trait === "heavy";
     const emojiSize = isHeavy ? 38 : (isAnimal ? 33 : 26);
     const ringRadius = isHeavy ? 23 : (isAnimal ? 21 : 18);
