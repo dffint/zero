@@ -1,0 +1,10 @@
+Create a zoo escape scenario with species: Elephant, Monkey, Octopus.
+Ellie is a Elephant with the heavy ability starting in Maintenance Plaza.
+Milo is a Monkey with the climber ability starting in Jungle Canopy.
+Inky is a Octopus with the aquatic ability starting in Maintenance Plaza.
+Keycard is in Water Reservoir. It unlocks exit_gate.
+Service Exit is a designated exit zone.
+Jungle Canopy connects to Maintenance Plaza accessible only by climber animals.
+Maintenance Plaza connects to Water Reservoir via a locked gate (lock: pipe_valve).
+Water Reservoir connects to Maintenance Plaza accessible only by aquatic animals.
+Maintenance Plaza connects to Service Exit via a locked gate (lock: exit_gate).

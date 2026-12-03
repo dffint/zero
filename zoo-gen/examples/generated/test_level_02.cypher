@@ -1,0 +1,23 @@
+MATCH (n) DETACH DELETE n;
+CREATE
+  (lvl:Level {id: 4, title: 'Food Court Barter', parMoves: 12}),
+  (bandit:Animal {name: 'Bandit', species: 'Raccoon', trait: 'lockpick', escaped: false, emoji: '🦝'}),
+  (inky:Animal {name: 'Inky', species: 'Octopus', trait: 'aquatic', escaped: false, emoji: '🐙'}),
+  (waddles:Animal {name: 'Waddles', species: 'Penguin', trait: 'swimmer', escaped: false, emoji: '🐧'}),
+  (fridge:Container {name: 'Padlocked Fridge', lockType: 'padlock', locked: true, emoji: '🧊'}),
+  (fish:Item {name: 'Fish', emoji: '🐟', unlocks: 'none'}),
+  (keycard:Item {name: 'Keycard', emoji: '🪪', unlocks: 'exit_gate'}),
+  (kitchen:Zone {name: 'Kitchen', isExit: false, emoji: '🍳'}),
+  (tank:Zone {name: 'Touch Tank', isExit: false, emoji: '💧'}),
+  (foodcourt:Zone {name: 'Food Court', isExit: false, emoji: '🍔'}),
+  (exit:Zone {name: 'Service Exit', isExit: true, emoji: '🚪'}),
+  (bandit)-[:IN_ZONE]->(kitchen),
+  (inky)-[:IN_ZONE]->(tank),
+  (waddles)-[:IN_ZONE]->(foodcourt),
+  (fridge)-[:IN_ZONE]->(kitchen),
+  (fridge)-[:CARRIES]->(fish),
+  (waddles)-[:CARRIES]->(keycard),
+  (waddles)-[:WANTS]->(fish),
+  (kitchen)-[:CONNECTS_TO {locked: false}]->(foodcourt),
+  (tank)-[:CONNECTS_TO {locked: false, trait: 'aquatic'}]->(foodcourt),
+  (foodcourt)-[:CONNECTS_TO {locked: true, lockType: 'exit_gate'}]->(exit);

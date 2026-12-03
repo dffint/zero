@@ -1,0 +1,8 @@
+Create a zoo escape level with:
+- 6 rooms (one is Service Exit)
+- 4 animals; Dog, Cat, Mouse, Duck
+- 3 locked gates
+- 2 trait-restricted passages
+- 3 containers
+- 2 item trades
+

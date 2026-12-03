@@ -1,24 +1,23 @@
 {
-  "name": "zoo-escape",
+  "name": "zoo-suite",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
-  "bin": {
-    "zoo-cli": "./bin/zoo-cli.js"
-  },
   "scripts": {
-    "dev": "vite",
-    "cli": "bun ./bin/zoo-cli.js",
-    "test": "bun test",
-    "test:py": ".venv/bin/pytest",
-    "test:all": "bun test && .venv/bin/pytest",
-    "db:build": ".venv/bin/python tools/build_db.py",
-    "db:inspect": "relate info -d data/zoo-escape.rl",
-    "verify": ".venv/bin/python tools/zoo_cli.py verify"
-  },
-  "dependencies": {
-    "@relate/relate-wasm": "^1.0.1"
-  },
-  "devDependencies": {
-    "vite": "^8.3.8"
+    "game:dev": "bun --cwd zoo-web dev",
+    "game:build": "bun --cwd zoo-web build",
+    "game:cli": "bun --cwd zoo-web cli",
+    "game:test": "bun --cwd zoo-web test",
+    "levels:verify": "uv run --directory zoo-gen zoo-gen verify ../zoo-web/levels",
+    "levels:build-db": "uv run --directory zoo-gen zoo-gen build-db --levels ../zoo-web/levels --out ../zoo-web/data/zoo-escape.rl",
+    "levels:inspect": "uv run --directory zoo-gen zoo-gen inspect ../zoo-web/data/zoo-escape.rl",
+    "levels:test": "uv run --directory zoo-gen pytest",
+    "eval:build": "cd zoo-eval && go build -o bin/zoo-eval ./cmd/zoo-eval",
+    "eval:test": "cd zoo-eval && go test -p 1 ./...",
+    "eval:grade": "cd zoo-eval && go run ./cmd/zoo-eval grade",
+    "eval:rsi": "cd zoo-eval && go run ./cmd/zoo-eval rsi",
+    "eval:compare": "cd zoo-eval && go run ./cmd/zoo-eval compare",
+    "eval:evolve": "cd zoo-eval && go run ./cmd/zoo-eval evolve",
+    "test:all": "bun --cwd zoo-web test && uv run --directory zoo-gen pytest && (cd zoo-eval && go test -p 1 ./...)"
   }
 }

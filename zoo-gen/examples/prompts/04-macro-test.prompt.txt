@@ -1,0 +1,7 @@
+Create a zoo escape level with:
+- 4 rooms (one is Service Exit)
+- 2 animals: Raccoon, Monkey
+- 1 locked gates
+- 1 trait-restricted passages
+- 1 containers
+- Target difficulty par: ~9 moves

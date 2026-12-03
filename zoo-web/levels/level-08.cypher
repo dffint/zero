@@ -1,0 +1,22 @@
+MATCH (n) DETACH DELETE n;
+CREATE
+  (n0:Level {id: 8, title: 'Doghouse Import 8', parMoves: -1}),
+  (n1:Zone {name: 'Hall', isExit: true, emoji: '🏠'}),
+  (n2:Zone {name: 'RoomA', isExit: false, emoji: '🏠'}),
+  (n3:Zone {name: 'RoomB', isExit: true, emoji: '🏠'}),
+  (n4:Animal {name: 'Rex', species: 'Dog', trait: 'standard', escaped: false, emoji: '🐕'}),
+  (n5:Animal {name: 'Luna', species: 'Cat', trait: 'lockpick', escaped: false, emoji: '🐈'}),
+  (n6:Item {name: 'Key', emoji: '🪪', unlocks: 'Key'}),
+  (n7:Item {name: 'Fish', emoji: '🐟', unlocks: null}),
+  (n8:Item {name: 'Bone', emoji: '🦴', unlocks: null}),
+  (n9:Container {name: 'Box', lockType: 'Key', locked: true, emoji: '🗄️'}),
+  (n4)-[:IN_ZONE]->(n2),
+  (n5)-[:IN_ZONE]->(n3),
+  (n6)-[:IN_ZONE]->(n1),
+  (n9)-[:IN_ZONE]->(n3),
+  (n9)-[:CARRIES]->(n7),
+  (n8)-[:IN_ZONE]->(n1),
+  (n2)-[:CONNECTS_TO {locked: false}]->(n1),
+  (n1)-[:CONNECTS_TO {locked: false}]->(n2),
+  (n3)-[:CONNECTS_TO {locked: false}]->(n1),
+  (n1)-[:CONNECTS_TO {locked: false}]->(n3);

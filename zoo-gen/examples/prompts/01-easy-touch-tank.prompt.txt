@@ -1,0 +1,8 @@
+Create a zoo escape scenario with species: Monkey, Octopus.
+Milo is a Monkey with the climber ability starting in Primate Enclosure.
+Inky is a Octopus with the aquatic ability starting in Touch Tank.
+Keycard is in Main Plaza. It unlocks security_gate.
+Service Exit is a designated exit zone.
+Touch Tank connects to Main Plaza accessible only by aquatic animals.
+Primate Enclosure connects to Main Plaza via a locked gate (lock: security_gate).
+Main Plaza connects to Service Exit via a locked gate (lock: security_gate).

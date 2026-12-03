@@ -1,0 +1,11 @@
+Create a zoo escape scenario with species: Octopus, Penguin, Raccoon.
+Bandit is a Raccoon with the lockpick ability starting in Kitchen.
+Inky is a Octopus with the aquatic ability starting in Touch Tank.
+Waddles is a Penguin with the swimmer ability starting in Food Court. Waddles wants Fish.
+Padlocked Fridge is a locked container in Kitchen (lock: padlock).
+Fish is inside Padlocked Fridge.
+Keycard is carried by Waddles. It unlocks exit_gate.
+Service Exit is a designated exit zone.
+Kitchen connects to Food Court.
+Touch Tank connects to Food Court accessible only by aquatic animals.
+Food Court connects to Service Exit via a locked gate (lock: exit_gate).
