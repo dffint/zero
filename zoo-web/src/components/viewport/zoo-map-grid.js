@@ -14,14 +14,18 @@ export const BIOME_PALETTES = {
 };
 
 export const SECTOR_SLOTS = [
-  { c0: 1,  r0: 1,  w: 3, h: 4 },
-  { c0: 1,  r0: 10, w: 3, h: 4 },
-  { c0: 7,  r0: 1,  w: 3, h: 4 },
-  { c0: 7,  r0: 10, w: 3, h: 4 },
-  { c0: 13, r0: 1,  w: 3, h: 4 },
-  { c0: 13, r0: 10, w: 3, h: 4 },
-  { c0: 18, r0: 1,  w: 3, h: 4 },
-  { c0: 18, r0: 6,  w: 3, h: 4 }
+  { c0: 1,  r0: 1,  w: 3, h: 4 },  // 0: Left Top
+  { c0: 1,  r0: 11, w: 3, h: 4 },  // 1: Left Bottom
+  { c0: 7,  r0: 1,  w: 3, h: 4 },  // 2: Mid-Left Top
+  { c0: 7,  r0: 11, w: 3, h: 4 },  // 3: Mid-Left Bottom
+  { c0: 13, r0: 1,  w: 3, h: 4 },  // 4: Mid-Right Top
+  { c0: 13, r0: 11, w: 3, h: 4 },  // 5: Mid-Right Bottom
+  { c0: 1,  r0: 6,  w: 3, h: 4 },  // 6: Left Middle
+  { c0: 7,  r0: 6,  w: 3, h: 4 },  // 7: Mid-Left Middle
+  { c0: 13, r0: 6,  w: 3, h: 4 },  // 8: Mid-Right Middle
+  { c0: 18, r0: 1,  w: 3, h: 4 },  // 9: Right Top
+  { c0: 18, r0: 11, w: 3, h: 4 },  // 10: Right Bottom
+  { c0: 18, r0: 6,  w: 3, h: 4 }   // 11: Right Middle (Primary Exit)
 ];
 
 export function createBaseGroundGrid(rows = ROWS, cols = COLS) {
@@ -62,13 +66,28 @@ export function buildProceduralMap(nodes = []) {
   const exits = zones.filter(z => z.props?.isExit);
   const assignments = [];
 
-  regular.forEach((z, i) => {
-    if (i < SECTOR_SLOTS.length) assignments.push({ zone: z, slot: SECTOR_SLOTS[i] });
-  });
-  exits.forEach((z, i) => {
+  // Exits take slots from the end of SECTOR_SLOTS (11, 10, ...)
+  const exitIndices = new Set();
+  const exitSlots = [];
+  for (let i = 0; i < exits.length; i++) {
     const idx = Math.max(0, SECTOR_SLOTS.length - 1 - i);
-    assignments.push({ zone: z, slot: SECTOR_SLOTS[idx] });
-  });
+    exitIndices.add(idx);
+    exitSlots.push({ zone: exits[i], slot: SECTOR_SLOTS[idx] });
+  }
+
+  // Regular zones take available slots from the beginning, never colliding with exit slots
+  let regularSlotIdx = 0;
+  for (const z of regular) {
+    while (exitIndices.has(regularSlotIdx) && regularSlotIdx < SECTOR_SLOTS.length) {
+      regularSlotIdx++;
+    }
+    if (regularSlotIdx < SECTOR_SLOTS.length) {
+      assignments.push({ zone: z, slot: SECTOR_SLOTS[regularSlotIdx] });
+      regularSlotIdx++;
+    }
+  }
+
+  assignments.push(...exitSlots);
 
   for (const { zone, slot } of assignments) {
     const biome = inferBiome(zone.props);

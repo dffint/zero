@@ -3,6 +3,7 @@ package generate
 import (
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"zoo-eval/pkg/game"
 	"zoo-eval/pkg/grader"
@@ -64,6 +65,7 @@ func (g *Generator) Generate(seed *game.State, targetScore float64, generations,
 			if err != nil {
 				continue
 			}
+			RepairInvariants(candidate)
 
 			grade, err := g.Grader.Grade(candidate)
 			if err != nil || !grade.Solvable {
@@ -77,6 +79,11 @@ func (g *Generator) Generate(seed *game.State, targetScore float64, generations,
 				bestGrade = grade
 			}
 		}
+	}
+
+	RepairInvariants(bestState)
+	if regrade, err := g.Grader.Grade(bestState); err == nil && regrade.Solvable {
+		bestGrade = regrade
 	}
 
 	return &GenerateResult{
@@ -171,93 +178,220 @@ func (r *GenerateResult) ToCypher() string {
 	sb.WriteString(fmt.Sprintf("// Difficulty: %.1f/10.0 | Par: %d moves\n", r.Grade.DifficultyScore, r.Grade.MinSolutionMoves))
 	sb.WriteString(fmt.Sprintf("// ==========================================\n\n"))
 	sb.WriteString("MATCH (n) DETACH DELETE n;\n")
-	sb.WriteString(fmt.Sprintf("CREATE (l:Level {id: %d, title: '%s', parMoves: %d});\n",
+	sb.WriteString("CREATE\n")
+
+	var elements []string
+
+	// Level metadata
+	elements = append(elements, fmt.Sprintf("  (lvl:Level {id: %d, title: '%s', parMoves: %d})",
 		lvlID, title, r.Grade.MinSolutionMoves))
 
-	// 1. Zones
-	for _, z := range r.State.Zones {
-		sb.WriteString(fmt.Sprintf("CREATE (z:Zone {name: '%s', emoji: '%s', isExit: %t});\n",
-			z.Name, zoneEmoji(z.Name, z.IsExit), z.IsExit))
+	// 1. Zones (sorted for determinism)
+	zoneNames := make([]string, 0, len(r.State.Zones))
+	for name := range r.State.Zones {
+		zoneNames = append(zoneNames, name)
+	}
+	sort.Strings(zoneNames)
+
+	zoneAlias := make(map[string]string)
+	for idx, name := range zoneNames {
+		z := r.State.Zones[name]
+		alias := fmt.Sprintf("z%d", idx)
+		zoneAlias[z.Name] = alias
+		elements = append(elements, fmt.Sprintf("  (%s:Zone {name: '%s', emoji: '%s', isExit: %t})",
+			alias, z.Name, zoneEmoji(z.Name, z.IsExit), z.IsExit))
 	}
 
-	// 2. Animals
-	for _, a := range r.State.Animals {
-		sb.WriteString(fmt.Sprintf("CREATE (a:Animal {name: '%s', emoji: '%s', species: '%s', trait: '%s', escaped: false});\n",
-			a.Name, animalEmoji(a.Species), a.Species, a.Trait))
+	// 2. Animals (sorted for determinism)
+	animalNames := make([]string, 0, len(r.State.Animals))
+	for name := range r.State.Animals {
+		animalNames = append(animalNames, name)
+	}
+	sort.Strings(animalNames)
+
+	animalAlias := make(map[string]string)
+	for idx, name := range animalNames {
+		a := r.State.Animals[name]
+		alias := fmt.Sprintf("a%d", idx)
+		animalAlias[a.Name] = alias
+		elements = append(elements, fmt.Sprintf("  (%s:Animal {name: '%s', emoji: '%s', species: '%s', trait: '%s', escaped: false})",
+			alias, a.Name, animalEmoji(a.Species), a.Species, a.Trait))
 	}
 
-	// 3. Items
-	for _, it := range r.State.Items {
-		sb.WriteString(fmt.Sprintf("CREATE (i:Item {name: '%s', emoji: '%s', unlocks: '%s'});\n",
-			it.Name, itemEmoji(it.Name), it.Unlocks))
+	// 3. Items (sorted for determinism)
+	itemNames := make([]string, 0, len(r.State.Items))
+	for name := range r.State.Items {
+		itemNames = append(itemNames, name)
+	}
+	sort.Strings(itemNames)
+
+	itemAlias := make(map[string]string)
+	for idx, name := range itemNames {
+		it := r.State.Items[name]
+		alias := fmt.Sprintf("i%d", idx)
+		itemAlias[it.Name] = alias
+		elements = append(elements, fmt.Sprintf("  (%s:Item {name: '%s', emoji: '%s', unlocks: '%s'})",
+			alias, it.Name, itemEmoji(it.Name), it.Unlocks))
 	}
 
-	// 4. Containers
-	for _, c := range r.State.Containers {
+	// 4. Containers (sorted for determinism)
+	containerNames := make([]string, 0, len(r.State.Containers))
+	for name := range r.State.Containers {
+		containerNames = append(containerNames, name)
+	}
+	sort.Strings(containerNames)
+
+	containerAlias := make(map[string]string)
+	for idx, name := range containerNames {
+		c := r.State.Containers[name]
+		alias := fmt.Sprintf("c%d", idx)
+		containerAlias[c.Name] = alias
 		emoji := c.Emoji
 		if emoji == "" {
 			emoji = game.DefaultContainerEmoji(c.Name)
 		}
-		sb.WriteString(fmt.Sprintf("CREATE (c:Container {name: '%s', emoji: '%s', lockType: '%s', locked: %t});\n",
-			c.Name, emoji, c.LockType, c.Locked))
+		elements = append(elements, fmt.Sprintf("  (%s:Container {name: '%s', emoji: '%s', lockType: '%s', locked: %t})",
+			alias, c.Name, emoji, c.LockType, c.Locked))
 	}
 
-	// 5. Animal placements, inventory & cravings (now that all items & zones exist)
-	for _, a := range r.State.Animals {
-		sb.WriteString(fmt.Sprintf("MATCH (a:Animal {name: '%s'}), (z:Zone {name: '%s'}) CREATE (a)-[:IN_ZONE]->(z);\n",
-			a.Name, a.Zone))
+	// 5. Animal placements, inventory & cravings
+	for _, name := range animalNames {
+		a := r.State.Animals[name]
+		aAlias := animalAlias[a.Name]
+		if zAlias, ok := zoneAlias[a.Zone]; ok {
+			elements = append(elements, fmt.Sprintf("  (%s)-[:IN_ZONE]->(%s)", aAlias, zAlias))
+		}
 		for _, carried := range a.Inventory {
-			sb.WriteString(fmt.Sprintf("MATCH (a:Animal {name: '%s'}), (i:Item {name: '%s'}) CREATE (a)-[:CARRIES]->(i);\n",
-				a.Name, carried))
+			if iAlias, ok := itemAlias[carried]; ok {
+				elements = append(elements, fmt.Sprintf("  (%s)-[:CARRIES]->(%s)", aAlias, iAlias))
+			}
 		}
 		if a.Wants != "" {
-			sb.WriteString(fmt.Sprintf("MATCH (a:Animal {name: '%s'}), (i:Item {name: '%s'}) CREATE (a)-[:WANTS]->(i);\n",
-				a.Name, a.Wants))
+			if iAlias, ok := itemAlias[a.Wants]; ok {
+				elements = append(elements, fmt.Sprintf("  (%s)-[:WANTS]->(%s)", aAlias, iAlias))
+			}
 		}
 	}
 
 	// 6. Floor item placements
-	for _, it := range r.State.Items {
+	for _, name := range itemNames {
+		it := r.State.Items[name]
 		if it.Zone != "" {
-			sb.WriteString(fmt.Sprintf("MATCH (i:Item {name: '%s'}), (z:Zone {name: '%s'}) CREATE (i)-[:IN_ZONE]->(z);\n",
-				it.Name, it.Zone))
+			if iAlias, ok := itemAlias[it.Name]; ok {
+				if zAlias, ok := zoneAlias[it.Zone]; ok {
+					elements = append(elements, fmt.Sprintf("  (%s)-[:IN_ZONE]->(%s)", iAlias, zAlias))
+				}
+			}
 		}
 	}
 
 	// 7. Container placements & carried items
-	for _, c := range r.State.Containers {
-		sb.WriteString(fmt.Sprintf("MATCH (c:Container {name: '%s'}), (z:Zone {name: '%s'}) CREATE (c)-[:IN_ZONE]->(z);\n",
-			c.Name, c.Zone))
+	for _, name := range containerNames {
+		c := r.State.Containers[name]
+		cAlias := containerAlias[c.Name]
+		if zAlias, ok := zoneAlias[c.Zone]; ok {
+			elements = append(elements, fmt.Sprintf("  (%s)-[:IN_ZONE]->(%s)", cAlias, zAlias))
+		}
 		for _, carried := range c.Carries {
-			sb.WriteString(fmt.Sprintf("MATCH (c:Container {name: '%s'}), (i:Item {name: '%s'}) CREATE (c)-[:CARRIES]->(i);\n",
-				c.Name, carried))
+			if iAlias, ok := itemAlias[carried]; ok {
+				elements = append(elements, fmt.Sprintf("  (%s)-[:CARRIES]->(%s)", cAlias, iAlias))
+			}
 		}
 	}
 
-	seenConns := make(map[string]bool)
-	for _, conn := range r.State.Connections {
-		pairKey := fmt.Sprintf("%s--%s", conn.From, conn.To)
-		revKey := fmt.Sprintf("%s--%s", conn.To, conn.From)
-		if seenConns[pairKey] || seenConns[revKey] {
+	// 8. Connections (Corridors and Passages)
+	seenPairs := make(map[string]bool)
+
+	// Sort connection keys for deterministic output
+	connKeys := make([]string, 0, len(r.State.Connections))
+	for k := range r.State.Connections {
+		connKeys = append(connKeys, k)
+	}
+	sort.Strings(connKeys)
+
+	for _, k := range connKeys {
+		conn := r.State.Connections[k]
+		fromAlias, fromOk := zoneAlias[conn.From]
+		toAlias, toOk := zoneAlias[conn.To]
+		if !fromOk || !toOk {
 			continue
 		}
-		seenConns[pairKey] = true
 
-		icon := "🚪"
-		if !conn.Locked {
-			icon = "🚶"
-			if conn.Trait == "aquatic" {
+		revKey := fmt.Sprintf("%s->%s", conn.To, conn.From)
+		revConn, hasRev := r.State.Connections[revKey]
+
+		isOneWay := conn.OneWay || !hasRev || (conn.Trait != "" && (!hasRev || revConn.Trait != conn.Trait))
+		if isOneWay {
+			// Emit directed edge explicitly
+			icon := "➡️"
+			if conn.Locked {
+				icon = "🚪"
+			} else if conn.Trait == "aquatic" {
 				icon = "💧"
 			} else if conn.Trait == "climber" {
 				icon = "🧗"
 			}
+			oneWayProp := ""
+			if conn.OneWay || !hasRev {
+				oneWayProp = ", oneWay: true"
+			}
+			elements = append(elements, fmt.Sprintf(
+				"  (%s)-[:CONNECTS_TO {icon: '%s', locked: %t, lockType: '%s', trait: '%s'%s}]->(%s)",
+				fromAlias, icon, conn.Locked, conn.LockType, conn.Trait, oneWayProp, toAlias,
+			))
+			continue
 		}
 
-		sb.WriteString(fmt.Sprintf(
-			"MATCH (from:Zone {name: '%s'}), (to:Zone {name: '%s'}) CREATE (from)-[:CONNECTS_TO {icon: '%s', locked: %t, lockType: '%s', trait: '%s'}]->(to);\n",
-			conn.From, conn.To, icon, conn.Locked, conn.LockType, conn.Trait,
+		// Bidirectional corridor: deduplicate so we only emit one undirected link
+		pairKey := fmt.Sprintf("%s--%s", minStr(conn.From, conn.To), maxStr(conn.From, conn.To))
+		if seenPairs[pairKey] {
+			continue
+		}
+		seenPairs[pairKey] = true
+
+		// If either direction is locked, synchronize the corridor
+		locked := conn.Locked || revConn.Locked
+		lockType := conn.LockType
+		if lockType == "" && revConn.LockType != "" {
+			lockType = revConn.LockType
+		}
+		trait := conn.Trait
+		if trait == "" {
+			trait = revConn.Trait
+		}
+
+		icon := "🚪"
+		if !locked {
+			icon = "🚶"
+			if trait == "aquatic" {
+				icon = "💧"
+			} else if trait == "climber" {
+				icon = "🧗"
+			}
+		}
+
+		elements = append(elements, fmt.Sprintf(
+			"  (%s)-[:CONNECTS_TO {icon: '%s', locked: %t, lockType: '%s', trait: '%s'}]->(%s)",
+			fromAlias, icon, locked, lockType, trait, toAlias,
 		))
 	}
 
+	sb.WriteString(strings.Join(elements, ",\n"))
+	sb.WriteString(";\n")
+
 	return sb.String()
+}
+
+func minStr(a, b string) string {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func maxStr(a, b string) string {
+	if a > b {
+		return a
+	}
+	return b
 }

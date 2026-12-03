@@ -42,6 +42,38 @@ describe("Zoo Map Grid & Biome Logic", () => {
     expect(rExit.biome).toBe("exit");
   });
 
+  it("assigns distinct non-overlapping slots for levels with 9+ zones (e.g. Level 103)", () => {
+    const nodes = [
+      { id: "z_exit", labels: ["Zone"], props: { name: "Service Exit", isExit: true } },
+      { id: "z1", labels: ["Zone"], props: { name: "Milo Enclosure", isExit: false } },
+      { id: "z2", labels: ["Zone"], props: { name: "Service Exit_9", isExit: false } },
+      { id: "z3", labels: ["Zone"], props: { name: "Food Court", isExit: false } },
+      { id: "z4", labels: ["Zone"], props: { name: "Rooftop Terrace", isExit: false } },
+      { id: "z5", labels: ["Zone"], props: { name: "Touch Tank_7", isExit: false } },
+      { id: "z6", labels: ["Zone"], props: { name: "Touch Tank", isExit: false } },
+      { id: "z7", labels: ["Zone"], props: { name: "Maintenance Shed", isExit: false } },
+      { id: "z8", labels: ["Zone"], props: { name: "Main Plaza", isExit: false } }
+    ];
+
+    const { zoneRects } = buildProceduralMap(nodes);
+    expect(zoneRects.size).toBe(9);
+
+    // Verify all 9 zones have unique non-overlapping coordinate positions
+    const seenSlots = new Set();
+    for (const [id, rect] of zoneRects) {
+      const key = `${rect.c0},${rect.r0}`;
+      expect(seenSlots.has(key)).toBe(false);
+      seenSlots.add(key);
+    }
+
+    // Explicitly verify Main Plaza is distinct from Service Exit
+    const plazaRect = zoneRects.get("z8");
+    const exitRect = zoneRects.get("z_exit");
+    expect(plazaRect).toBeDefined();
+    expect(exitRect).toBeDefined();
+    expect(`${plazaRect.c0},${plazaRect.r0}`).not.toBe(`${exitRect.c0},${exitRect.r0}`);
+  });
+
   it("computes entity positions respecting zone assignments and carried items", () => {
     const nodes = [
       { id: "z1", labels: ["Zone"], props: { name: "Aviary" } },

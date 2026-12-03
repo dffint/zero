@@ -112,8 +112,8 @@ export class ActionResolver {
       const reqTrait = cProps.trait || null;
       const traitOk = !reqTrait || reqTrait === trait;
 
-      // Special pathways (e.g. one-way vents) require specific trait to traverse in direction
-      if (!isOutgoing && reqTrait) continue;
+      // Special pathways (e.g. one-way vents or directional chutes) require specific trait or forward direction
+      if (!isOutgoing && (reqTrait || cProps.oneWay)) continue;
 
       if (!isLocked && traitOk) {
         if (!visitedZones.has(targetZone.id)) {

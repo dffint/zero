@@ -7,7 +7,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"zoo-eval/pkg/game"
 	"zoo-eval/pkg/generate"
 	"zoo-eval/pkg/grader"
@@ -238,6 +240,16 @@ func runGenerate(args []string) {
 	jsonOut := fs.Bool("json", false, "Output result metadata as JSON")
 	_ = fs.Parse(args)
 
+	// If levelID is default 100, try to infer level ID from output filename (e.g. level-103.cypher -> 103)
+	if *levelID == 100 && *outFile != "" {
+		re := regexp.MustCompile(`level-(\d+)`)
+		if m := re.FindStringSubmatch(*outFile); len(m) > 1 {
+			if id, err := strconv.Atoi(m[1]); err == nil {
+				*levelID = id
+			}
+		}
+	}
+
 	// Load motif and archetype catalog from zoo-seed.rl (or default)
 	catalog, err := generate.LoadCatalogFromDatabase(*seedDB)
 	if err != nil {
@@ -306,6 +318,7 @@ func runGenerate(args []string) {
 		os.Exit(1)
 	}
 
+	res.State.LevelID = *levelID
 	cypher := res.ToCypher()
 	if *outFile != "" {
 		if err := os.WriteFile(*outFile, []byte(cypher), 0644); err != nil {

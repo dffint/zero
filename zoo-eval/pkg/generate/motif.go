@@ -46,16 +46,27 @@ func ApplyShortcutTrait(state *game.State, m *Motif, rng *rand.Rand) bool {
 // ApplyLockAndKey intercepts an unlocked connection with a themed lock and places the key
 func ApplyLockAndKey(state *game.State, m *Motif, rng *rand.Rand) bool {
 	var candidates []*game.Connection
+	var bridgeCandidates []*game.Connection
 	for _, conn := range state.Connections {
 		if !conn.Locked {
-			candidates = append(candidates, conn)
+			if z, ok := state.Zones[conn.From]; ok && !z.IsExit {
+				candidates = append(candidates, conn)
+				if IsConnectionBridge(state, conn) {
+					bridgeCandidates = append(bridgeCandidates, conn)
+				}
+			}
 		}
 	}
 	if len(candidates) == 0 {
 		return false
 	}
 
-	conn := candidates[rng.Intn(len(candidates))]
+	targetPool := bridgeCandidates
+	if len(targetPool) == 0 {
+		targetPool = candidates
+	}
+	conn := targetPool[rng.Intn(len(targetPool))]
+
 	lockType := m.LockType
 	if lockType == "" {
 		lockType = fmt.Sprintf("lock_%d", len(state.Items)+1)
@@ -72,20 +83,22 @@ func ApplyLockAndKey(state *game.State, m *Motif, rng *rand.Rand) bool {
 		rev.LockType = lockType
 	}
 
-	// Place key in an upstream or from-zone
-	state.AddItem(keyName, lockType, conn.From)
+	// Place key in an accessible upstream zone
+	spawnZone := FindAccessibleSpawnZone(state, lockType, conn.From, conn.To)
+	state.AddItem(keyName, lockType, spawnZone)
 	return true
 }
 
 // ApplyContainer inserts a themed container holding a key or reward
 func ApplyContainer(state *game.State, m *Motif, catalog *Catalog, rng *rand.Rand) bool {
-	if len(state.Zones) == 0 {
-		return false
-	}
-
 	zoneNames := make([]string, 0, len(state.Zones))
-	for name := range state.Zones {
-		zoneNames = append(zoneNames, name)
+	for name, z := range state.Zones {
+		if !z.IsExit {
+			zoneNames = append(zoneNames, name)
+		}
+	}
+	if len(zoneNames) == 0 {
+		return false
 	}
 	targetZone := zoneNames[rng.Intn(len(zoneNames))]
 
@@ -111,8 +124,9 @@ func ApplyContainer(state *game.State, m *Motif, catalog *Catalog, rng *rand.Ran
 	}
 
 	state.AddContainer(contName, lockType, targetZone, true)
+	cont := state.Containers[contName]
 
-	// Place key in another zone
+	// Place key in an accessible zone
 	otherZone := targetZone
 	for _, z := range zoneNames {
 		if z != targetZone {
@@ -120,8 +134,74 @@ func ApplyContainer(state *game.State, m *Motif, catalog *Catalog, rng *rand.Ran
 			break
 		}
 	}
-	state.AddItem(keyName, lockType, otherZone)
+	spawnZone := FindAccessibleSpawnZone(state, lockType, otherZone, targetZone)
+	state.AddItem(keyName, lockType, spawnZone)
+
+	// Nest a meaningful item inside container (craved food, existing key, or new gate key)
+	nestItemInContainer(state, cont, keyName, rng)
 	return true
+}
+
+// nestItemInContainer ensures every container carries a meaningful progression reward
+func nestItemInContainer(state *game.State, cont *game.Container, containerKeyName string, rng *rand.Rand) {
+	// 1. Try to find loose food on the floor to cache inside container
+	var looseFoods []*game.Item
+	for _, it := range state.Items {
+		if it.Name != containerKeyName && it.Zone != "" && (it.Unlocks == "" || it.Unlocks == "none") {
+			looseFoods = append(looseFoods, it)
+		}
+	}
+	if len(looseFoods) > 0 {
+		food := looseFoods[rng.Intn(len(looseFoods))]
+		cont.Carries = append(cont.Carries, food.Name)
+		food.Zone = "" // moved from floor into container
+		return
+	}
+
+	// 2. Try to nest an existing loose gate/exit key inside container
+	var looseKeys []*game.Item
+	for _, it := range state.Items {
+		if it.Name != containerKeyName && it.Zone != "" && it.Unlocks != "" {
+			looseKeys = append(looseKeys, it)
+		}
+	}
+	if len(looseKeys) > 0 {
+		key := looseKeys[rng.Intn(len(looseKeys))]
+		cont.Carries = append(cont.Carries, key.Name)
+		key.Zone = "" // moved from floor into container
+		return
+	}
+
+	// 3. Intercept an unlocked connection: lock it and put its new key inside container
+	var candidateConns []*game.Connection
+	for _, conn := range state.Connections {
+		if !conn.Locked {
+			candidateConns = append(candidateConns, conn)
+		}
+	}
+	if len(candidateConns) > 0 {
+		conn := candidateConns[rng.Intn(len(candidateConns))]
+		gateLockType := fmt.Sprintf("gate_cache_%d", len(state.Items)+1)
+		gateKeyName := fmt.Sprintf("Gate Key %d", len(state.Items)+1)
+
+		conn.Locked = true
+		conn.LockType = gateLockType
+
+		revKey := fmt.Sprintf("%s->%s", conn.To, conn.From)
+		if rev, ok := state.Connections[revKey]; ok {
+			rev.Locked = true
+			rev.LockType = gateLockType
+		}
+
+		state.AddItem(gateKeyName, gateLockType, "")
+		cont.Carries = append(cont.Carries, gateKeyName)
+		return
+	}
+
+	// 4. Fallback: bonus food
+	bonusFood := fmt.Sprintf("Bonus Snack %d", len(state.Items)+1)
+	state.AddItem(bonusFood, "", "")
+	cont.Carries = append(cont.Carries, bonusFood)
 }
 
 // ApplyBarterTrade assigns an unmet craving to an animal in exchange for a gate key
@@ -177,6 +257,20 @@ func ApplyBarterTrade(state *game.State, catalog *Catalog, rng *rand.Rand) bool 
 	if exitConn != nil {
 		exitConn.Locked = true
 		exitConn.LockType = lockType
+
+		// Synchronize reverse edge if bidirectional
+		revKey := fmt.Sprintf("%s->%s", exitConn.To, exitConn.From)
+		if rev, ok := state.Connections[revKey]; ok {
+			rev.Locked = true
+			rev.LockType = lockType
+		}
+	} else {
+		// If no unlocked connection exists, bind this key to a cache container
+		cacheName := fmt.Sprintf("Barter_Cache_%d", len(state.Containers)+1)
+		state.AddContainer(cacheName, lockType, targetAnimal.Zone, true)
+		cont := state.Containers[cacheName]
+		cont.Carries = append(cont.Carries, "Master Keycard")
+		state.AddItem("Master Keycard", "exit_gate", "")
 	}
 
 	// Place the food in a zone occupied by or accessible to a partner animal

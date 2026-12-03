@@ -36,28 +36,30 @@ func NewMutatorWithCatalog(seed int64, wantsChance float64, catalog *Catalog) *M
 func (m *Mutator) Mutate(state *game.State) (*game.State, error) {
 	cp := state.Clone()
 
-	// If squad >= 2 and wantsChance triggers, prioritize barter chain mutation
-	if len(cp.Animals) >= 2 && m.WantsChance > 0.0 && m.rng.Float64() <= m.WantsChance {
-		needsWant := false
+	// Choose structural mutation operation across all categories:
+	// 0: Insert intermediate zone (from ZoneThemes)
+	// 1: Add lock and key (from LOCK_AND_KEY motifs)
+	// 2: Add container with key & nested reward (from CONTAINER motifs)
+	// 3: Insert trait-gated shortcut (from SHORTCUT_TRAIT motifs)
+	// 4: Barter trade craving (from BARTER motifs, if squad >= 2 and animals need cravings)
+	candidates := []int{0, 1, 2, 3}
+
+	needsWant := false
+	if len(cp.Animals) >= 2 && m.WantsChance > 0.0 {
 		for _, a := range cp.Animals {
 			if a.Wants == "" {
 				needsWant = true
 				break
 			}
 		}
-		if needsWant {
-			if ApplyBarterTrade(cp, m.Catalog, m.rng) {
-				return cp, nil
-			}
-		}
 	}
 
-	// Choose structural mutation operation
-	// 0: Insert intermediate zone (from ZoneThemes)
-	// 1: Add lock and key (from LOCK_AND_KEY motifs)
-	// 2: Add container with key (from CONTAINER motifs)
-	// 3: Insert trait-gated shortcut (from SHORTCUT_TRAIT motifs)
-	op := m.rng.Intn(4)
+	if needsWant && m.rng.Float64() <= m.WantsChance {
+		// Include barter trade as high-priority candidate
+		candidates = append(candidates, 4, 4)
+	}
+
+	op := candidates[m.rng.Intn(len(candidates))]
 	switch op {
 	case 0:
 		m.insertZone(cp)
@@ -82,6 +84,8 @@ func (m *Mutator) Mutate(state *game.State) (*game.State, error) {
 		} else {
 			m.insertTraitPassage(cp)
 		}
+	case 4:
+		ApplyBarterTrade(cp, m.Catalog, m.rng)
 	}
 
 	return cp, nil
@@ -125,31 +129,52 @@ func (m *Mutator) insertZone(state *game.State) {
 }
 
 func (m *Mutator) addLockAndKey(state *game.State) {
+	var candidates []*game.Connection
+	var bridgeCandidates []*game.Connection
 	for _, conn := range state.Connections {
 		if !conn.Locked {
-			lockType := fmt.Sprintf("gate_key_%d", len(state.Items)+1)
-			keyName := fmt.Sprintf("Key_%d", len(state.Items)+1)
-
-			conn.Locked = true
-			conn.LockType = lockType
-
-			revKey := fmt.Sprintf("%s->%s", conn.To, conn.From)
-			if rev, ok := state.Connections[revKey]; ok {
-				rev.Locked = true
-				rev.LockType = lockType
+			if z, ok := state.Zones[conn.From]; ok && z.IsExit {
+				continue
 			}
-
-			state.AddItem(keyName, lockType, conn.From)
-			return
+			candidates = append(candidates, conn)
+			if IsConnectionBridge(state, conn) {
+				bridgeCandidates = append(bridgeCandidates, conn)
+			}
 		}
 	}
+	if len(candidates) == 0 {
+		return
+	}
+
+	targetPool := bridgeCandidates
+	if len(targetPool) == 0 {
+		targetPool = candidates
+	}
+	conn := targetPool[m.rng.Intn(len(targetPool))]
+
+	lockType := fmt.Sprintf("gate_key_%d", len(state.Items)+1)
+	keyName := fmt.Sprintf("Key_%d", len(state.Items)+1)
+
+	conn.Locked = true
+	conn.LockType = lockType
+
+	revKey := fmt.Sprintf("%s->%s", conn.To, conn.From)
+	if rev, ok := state.Connections[revKey]; ok {
+		rev.Locked = true
+		rev.LockType = lockType
+	}
+
+	spawnZone := FindAccessibleSpawnZone(state, lockType, conn.From, conn.To)
+	state.AddItem(keyName, lockType, spawnZone)
 }
 
 func (m *Mutator) addContainer(state *game.State) {
 	var targetZone string
-	for name := range state.Zones {
-		targetZone = name
-		break
+	for name, z := range state.Zones {
+		if !z.IsExit {
+			targetZone = name
+			break
+		}
 	}
 	if targetZone == "" {
 		return
@@ -160,16 +185,19 @@ func (m *Mutator) addContainer(state *game.State) {
 	keyName := fmt.Sprintf("Combination_%d", len(state.Containers)+1)
 
 	state.AddContainer(contName, lockType, targetZone, true)
+	cont := state.Containers[contName]
 
-	keyZone := targetZone
-	for name := range state.Zones {
-		if name != targetZone {
-			keyZone = name
+	preferredZone := targetZone
+	for name, z := range state.Zones {
+		if !z.IsExit && name != targetZone {
+			preferredZone = name
 			break
 		}
 	}
 
+	keyZone := FindAccessibleSpawnZone(state, lockType, preferredZone, targetZone)
 	state.AddItem(keyName, lockType, keyZone)
+	nestItemInContainer(state, cont, keyName, m.rng)
 }
 
 func (m *Mutator) insertTraitPassage(state *game.State) {

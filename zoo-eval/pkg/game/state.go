@@ -72,6 +72,7 @@ type Connection struct {
 	Locked   bool   `json:"locked"`
 	LockType string `json:"lock_type"`
 	Trait    string `json:"trait"`
+	OneWay   bool   `json:"one_way"`
 }
 
 type State struct {
@@ -154,6 +155,19 @@ func (s *State) AddConnection(from, to string, locked bool, lockType, trait stri
 		Locked:   locked,
 		LockType: lockType,
 		Trait:    trait,
+		OneWay:   false,
+	}
+}
+
+func (s *State) AddDirectedConnection(from, to string, locked bool, lockType, trait string, oneWay bool) {
+	key := fmt.Sprintf("%s->%s", from, to)
+	s.Connections[key] = &Connection{
+		From:     from,
+		To:       to,
+		Locked:   locked,
+		LockType: lockType,
+		Trait:    trait,
+		OneWay:   oneWay,
 	}
 }
 
@@ -199,6 +213,7 @@ func (s *State) Clone() *State {
 			Locked:   v.Locked,
 			LockType: v.LockType,
 			Trait:    v.Trait,
+			OneWay:   v.OneWay,
 		}
 	}
 	cp.History = make([]Action, len(s.History))

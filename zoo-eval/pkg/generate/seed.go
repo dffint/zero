@@ -127,9 +127,17 @@ func CreateSquadSeedWithCatalog(levelID, squadSize int, catalog *Catalog) *game.
 	state.AddZone(plaza, false)
 	state.AddZone(exit, true)
 
-	// Central corridor to exit
-	state.AddConnection(plaza, exit, false, "", "")
-	state.AddConnection(exit, plaza, false, "", "")
+	// Central corridor to exit - gated by default
+	exitLockType := "exit_gate"
+	state.AddConnection(plaza, exit, true, exitLockType, "")
+	state.AddConnection(exit, plaza, true, exitLockType, "")
+
+	// Place exit keycard in one of the squad's enclosures so baseline seed is solvable
+	keyZone := roster[0].StartZone
+	if squadSize > 1 {
+		keyZone = roster[squadSize-1].StartZone
+	}
+	state.AddItem("Exit Keycard", exitLockType, keyZone)
 
 	// Add each squad member in their own zone
 	for i := 0; i < squadSize; i++ {
