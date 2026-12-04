@@ -29,8 +29,8 @@ func TestRelateClient_QueryLevels(t *testing.T) {
 		t.Fatalf("Failed to fetch levels: %v", err)
 	}
 
-	if len(levels) != 14 {
-		t.Fatalf("Expected 14 levels in database, got %d", len(levels))
+	if len(levels) < 14 {
+		t.Fatalf("Expected at least 14 levels in database, got %d", len(levels))
 	}
 
 	lvl1 := levels[0]

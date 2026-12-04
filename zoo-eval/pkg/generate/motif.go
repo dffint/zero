@@ -70,6 +70,8 @@ func ApplyLockAndKey(state *game.State, m *Motif, rng *rand.Rand) bool {
 	lockType := m.LockType
 	if lockType == "" {
 		lockType = fmt.Sprintf("lock_%d", len(state.Items)+1)
+	} else if isLockTypeUsed(state, lockType) {
+		lockType = fmt.Sprintf("%s_%d", m.LockType, len(state.Connections)+1)
 	}
 	keyName := fmt.Sprintf("%s Key", lockType)
 
@@ -111,6 +113,9 @@ func ApplyContainer(state *game.State, m *Motif, catalog *Catalog, rng *rand.Ran
 	lockType := m.LockType
 	if lockType == "" {
 		lockType = "padlock"
+	}
+	if isLockTypeUsed(state, lockType) {
+		lockType = fmt.Sprintf("%s_%d", lockType, len(state.Containers)+1)
 	}
 
 	// Lookup container archetype for key name
@@ -160,10 +165,22 @@ func nestItemInContainer(state *game.State, cont *game.Container, containerKeyNa
 
 	// 2. Try to nest an existing loose gate/exit key inside container
 	var looseKeys []*game.Item
+	reachableWithoutContLock := GetReachableZonesWithoutLock(state, cont.LockType)
 	for _, it := range state.Items {
-		if it.Name != containerKeyName && it.Zone != "" && it.Unlocks != "" {
-			looseKeys = append(looseKeys, it)
+		// Key must not unlock this container (anti-reflexive / no self-nesting tautology)
+		if it.Name == containerKeyName || it.Zone == "" || it.Unlocks == "" || it.Unlocks == cont.LockType {
+			continue
 		}
+		// The container's zone must be reachable by operatives without needing it.Unlocks (prevents circular deadlock)
+		reachableWithoutKeyLock := GetReachableZonesWithoutLock(state, it.Unlocks)
+		if !reachableWithoutKeyLock[cont.Zone] {
+			continue
+		}
+		// The key's current zone must also be reachable without container's lock
+		if !reachableWithoutContLock[it.Zone] {
+			continue
+		}
+		looseKeys = append(looseKeys, it)
 	}
 	if len(looseKeys) > 0 {
 		key := looseKeys[rng.Intn(len(looseKeys))]
@@ -176,7 +193,10 @@ func nestItemInContainer(state *game.State, cont *game.Container, containerKeyNa
 	var candidateConns []*game.Connection
 	for _, conn := range state.Connections {
 		if !conn.Locked {
-			candidateConns = append(candidateConns, conn)
+			// Don't lock a connection if doing so prevents operatives from reaching the container
+			if canOperativesReachZoneWithoutConn(state, cont.Zone, conn) {
+				candidateConns = append(candidateConns, conn)
+			}
 		}
 	}
 	if len(candidateConns) > 0 {
@@ -202,6 +222,73 @@ func nestItemInContainer(state *game.State, cont *game.Container, containerKeyNa
 	bonusFood := fmt.Sprintf("Bonus Snack %d", len(state.Items)+1)
 	state.AddItem(bonusFood, "", "")
 	cont.Carries = append(cont.Carries, bonusFood)
+}
+
+func isLockTypeUsed(state *game.State, lockType string) bool {
+	if lockType == "" {
+		return false
+	}
+	for _, conn := range state.Connections {
+		if conn.Locked && conn.LockType == lockType {
+			return true
+		}
+	}
+	for _, c := range state.Containers {
+		if c.Locked && c.LockType == lockType {
+			return true
+		}
+	}
+	return false
+}
+
+// canOperativesReachZoneWithoutConn checks if at least one operative can reach targetZone
+// without traversing conn (or its reverse) and without traversing locked connections.
+func canOperativesReachZoneWithoutConn(state *game.State, targetZone string, connToIgnore *game.Connection) bool {
+	if targetZone == "" {
+		return false
+	}
+	for _, a := range state.Animals {
+		if a.Zone == "" {
+			continue
+		}
+		if a.Zone == targetZone {
+			return true
+		}
+
+		queue := []string{a.Zone}
+		visited := make(map[string]bool)
+		visited[a.Zone] = true
+
+		for len(queue) > 0 {
+			curr := queue[0]
+			queue = queue[1:]
+
+			if curr == targetZone {
+				return true
+			}
+
+			for _, conn := range state.Connections {
+				if conn.From != curr || conn.Locked {
+					continue
+				}
+				if connToIgnore != nil {
+					if (conn.From == connToIgnore.From && conn.To == connToIgnore.To) ||
+						(conn.From == connToIgnore.To && conn.To == connToIgnore.From) {
+						continue
+					}
+				}
+				if conn.Trait != "" && conn.Trait != a.Trait {
+					continue
+				}
+
+				if !visited[conn.To] {
+					visited[conn.To] = true
+					queue = append(queue, conn.To)
+				}
+			}
+		}
+	}
+	return false
 }
 
 // ApplyBarterTrade assigns an unmet craving to an animal in exchange for a gate key

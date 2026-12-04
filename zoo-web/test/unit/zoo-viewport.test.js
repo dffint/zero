@@ -532,4 +532,92 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     expect(requestedEmojis).toContain("🎉");
     expect(requestedEmojis).not.toContain("🐒");
   });
+
+  it("re-traces corridor and routes across chamber when unlocking sequential gates in the same room", () => {
+    const vp = new ZooViewport();
+    const nodes = [
+      { id: 1, labels: ["Zone"], props: { name: "Main Plaza", emoji: "⛲", isExit: false } },
+      { id: 2, labels: ["Zone"], props: { name: "Service Exit", emoji: "🚪", isExit: true } },
+      { id: 3, labels: ["Zone"], props: { name: "Touch Tank", emoji: "💧", isExit: false } },
+      { id: 100, labels: ["Animal"], props: { name: "Milo", emoji: "🐒", trait: "climber" } }
+    ];
+    const edges = [
+      { id: 10, source: 100, target: 1, type: "IN_ZONE" },
+      { id: 20, source: 1, target: 2, type: "CONNECTS_TO", props: { locked: true, lockType: "exit_gate" } },
+      { id: 30, source: 1, target: 3, type: "CONNECTS_TO", props: { locked: true, lockType: "barter_gate" } }
+    ];
+
+    // 1. Initial graph: Milo in Main Plaza
+    vp.setGraph({ nodes, edges });
+    const z1 = vp.zoneRects.get(1);
+    expect(z1).toBeDefined();
+
+    // 2. Milo unlocks Service Exit (Gate 20)
+    const nodesGate1 = JSON.parse(JSON.stringify(nodes));
+    nodesGate1.find(n => n.id === 100).props.atGate = 20;
+    vp.setGraph({ nodes: nodesGate1, edges });
+
+    const queue1 = vp.waypointQueues.get(100);
+    expect(queue1).toBeDefined();
+    expect(queue1.length).toBeGreaterThan(0);
+
+    // Simulate Milo arriving at Gate 1
+    const finalGate1Wp = queue1[queue1.length - 1];
+    vp.visualPositions.set(100, { x: finalGate1Wp.x, y: finalGate1Wp.y, isMoving: false });
+    vp.waypointQueues.delete(100);
+
+    // 3. Milo unlocks Touch Tank (Gate 30) while still in Main Plaza (IN_ZONE -> 1)
+    const nodesGate2 = JSON.parse(JSON.stringify(nodesGate1));
+    nodesGate2.find(n => n.id === 100).props.atGate = 30;
+    vp.setGraph({ nodes: nodesGate2, edges });
+
+    const queue2 = vp.waypointQueues.get(100);
+    expect(queue2).toBeDefined();
+    expect(queue2.length).toBeGreaterThan(0);
+
+    // Verify every single waypoint:
+    // It must either be inside Main Plaza walkable chamber floor or on a ground corridor tile
+    for (const wp of queue2) {
+      const c = Math.floor(wp.x / 46);
+      const r = Math.floor(wp.y / 46);
+      const isInsideMainPlazaFloor = (
+        c >= z1.c0 && c < z1.c0 + z1.w &&
+        r >= z1.r0 + 1 && r < z1.r0 + z1.h
+      );
+      const isGroundCorridor = vp.terrainGrid[r]?.[c]?.biome === "ground";
+      expect(isInsideMainPlazaFloor || isGroundCorridor).toBe(true);
+    }
+
+    // Verify that the path first retraces back towards Main Plaza before heading to Touch Tank
+    const firstWp = queue2[0];
+    const distFromGate1ToPlazaCenter = Math.hypot(finalGate1Wp.x - (z1.cx + 0.5) * 46, finalGate1Wp.y - (z1.cy + 0.5) * 46);
+    const distFromFirstWpToPlazaCenter = Math.hypot(firstWp.x - (z1.cx + 0.5) * 46, firstWp.y - (z1.cy + 0.5) * 46);
+    expect(distFromFirstWpToPlazaCenter).toBeLessThanOrEqual(distFromGate1ToPlazaCenter);
+
+    // 4. Test moving to another room while at a gate:
+    // Milo moves from Main Plaza (Zone 1) to Touch Tank (Zone 3) while still standing at Gate 2 (Touch Tank gate)
+    const finalGate2Wp = queue2[queue2.length - 1];
+    vp.visualPositions.set(100, { x: finalGate2Wp.x, y: finalGate2Wp.y, isMoving: false });
+    vp.waypointQueues.delete(100);
+
+    const edgesMove = JSON.parse(JSON.stringify(edges));
+    edgesMove.find(e => e.id === 10).target = 3; // IN_ZONE -> 3
+    const nodesMove = JSON.parse(JSON.stringify(nodesGate2));
+    nodesMove.find(n => n.id === 100).props.atGate = null;
+    vp.setGraph({ nodes: nodesMove, edges: edgesMove });
+
+    const queue3 = vp.waypointQueues.get(100);
+    expect(queue3).toBeDefined();
+    expect(queue3.length).toBeGreaterThan(0);
+
+    const z3 = vp.zoneRects.get(3);
+    for (const wp of queue3) {
+      const c = Math.floor(wp.x / 46);
+      const r = Math.floor(wp.y / 46);
+      const isInsideZ1 = c >= z1.c0 && c < z1.c0 + z1.w && r >= z1.r0 + 1 && r < z1.r0 + z1.h;
+      const isInsideZ3 = c >= z3.c0 && c < z3.c0 + z3.w && r >= z3.r0 + 1 && r < z3.r0 + z3.h;
+      const isGroundCorridor = vp.terrainGrid[r]?.[c]?.biome === "ground";
+      expect(isInsideZ1 || isInsideZ3 || isGroundCorridor).toBe(true);
+    }
+  });
 });

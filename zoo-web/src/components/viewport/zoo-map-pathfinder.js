@@ -329,3 +329,53 @@ export function buildAllCorridorPaths(edges = [], zoneRects = new Map(), rows = 
 
   return resultMap;
 }
+
+/**
+ * Routes between two tile coordinates strictly within a chamber's walkable floor.
+ * Chamber floor bounds are:
+ *   c in [z.c0 .. z.c0 + z.w - 1]
+ *   r in [z.r0 + 1 .. z.r0 + z.h - 1] (row z.r0 is reserved for title header)
+ */
+export function routeInsideChamber(c1, r1, c2, r2, z) {
+  if (!z) {
+    const steps = [[c1, r1]];
+    let c = c1, r = r1;
+    while (c !== c2) { c += c < c2 ? 1 : -1; steps.push([c, r]); }
+    while (r !== r2) { r += r < r2 ? 1 : -1; steps.push([c, r]); }
+    return steps;
+  }
+  const minC = z.c0, maxC = z.c0 + z.w - 1;
+  const minR = z.r0 + 1, maxR = z.r0 + z.h - 1;
+  const clampC = (c) => Math.max(minC, Math.min(maxC, c));
+  const clampR = (r) => Math.max(minR, Math.min(maxR, r));
+
+  const startC = clampC(c1), startR = clampR(r1);
+  const endC = clampC(c2), endR = clampR(r2);
+
+  const steps = [];
+  if (c1 !== startC || r1 !== startR) {
+    steps.push([c1, r1]);
+  }
+  steps.push([startC, startR]);
+  let c = startC, r = startR;
+  while (c !== endC) {
+    c += c < endC ? 1 : -1;
+    steps.push([c, r]);
+  }
+  while (r !== endR) {
+    r += r < endR ? 1 : -1;
+    steps.push([c, r]);
+  }
+  if (c2 !== endC || r2 !== endR) {
+    steps.push([c2, r2]);
+  }
+
+  const deduped = [];
+  for (const s of steps) {
+    const prev = deduped[deduped.length - 1];
+    if (!prev || prev[0] !== s[0] || prev[1] !== s[1]) {
+      deduped.push(s);
+    }
+  }
+  return deduped;
+}

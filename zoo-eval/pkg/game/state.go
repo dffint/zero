@@ -235,6 +235,10 @@ func (s *State) IsCarrying(animalName, itemName string) bool {
 }
 
 func (s *State) HasMatchingKey(animalName, lockType string) bool {
+	return s.HasMatchingKeyForConnection(animalName, lockType)
+}
+
+func (s *State) HasMatchingKeyForConnection(animalName, lockType string) bool {
 	if lockType == "" {
 		return true
 	}
@@ -242,7 +246,31 @@ func (s *State) HasMatchingKey(animalName, lockType string) bool {
 	if !ok {
 		return false
 	}
-	// Lockpick trait can pick safe_dial, padlock, or cage_lock
+	// Lockpick trait can pick padlock or cage_lock (NOT safe_dial on gates)
+	if a.Trait == "lockpick" && (lockType == "padlock" || lockType == "cage_lock") {
+		return true
+	}
+	// Heavy trait can force pipe_valve or heavy_grate
+	if a.Trait == "heavy" && (lockType == "pipe_valve" || lockType == "heavy_grate") {
+		return true
+	}
+	for _, itemName := range a.Inventory {
+		if item, has := s.Items[itemName]; has && item.Unlocks == lockType {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *State) HasMatchingKeyForContainer(animalName, lockType string) bool {
+	if lockType == "" {
+		return true
+	}
+	a, ok := s.Animals[animalName]
+	if !ok {
+		return false
+	}
+	// Lockpick trait can pick safe_dial, padlock, or cage_lock on containers
 	if a.Trait == "lockpick" && (lockType == "safe_dial" || lockType == "padlock" || lockType == "cage_lock") {
 		return true
 	}
@@ -346,7 +374,7 @@ func (s *State) GetLegalActions() []Action {
 		// 3. UNLOCK_CONTAINER
 		for _, c := range s.Containers {
 			if c.Zone == a.Zone && c.Locked {
-				if s.HasMatchingKey(a.Name, c.LockType) {
+				if s.HasMatchingKeyForContainer(a.Name, c.LockType) {
 					actions = append(actions, Action{
 						Actor:  a.Name,
 						Verb:   VerbUnlockContainer,
@@ -359,7 +387,7 @@ func (s *State) GetLegalActions() []Action {
 		// 4. UNLOCK_GATE
 		for _, conn := range s.Connections {
 			if conn.From == a.Zone && conn.Locked {
-				if s.HasMatchingKey(a.Name, conn.LockType) {
+				if s.HasMatchingKeyForConnection(a.Name, conn.LockType) {
 					actions = append(actions, Action{
 						Actor:  a.Name,
 						Verb:   VerbUnlockGate,
@@ -473,7 +501,7 @@ func (s *State) ApplyAction(act Action) error {
 		if !conn.Locked {
 			return fmt.Errorf("connection %s is already unlocked", connKey)
 		}
-		if !s.HasMatchingKey(a.Name, conn.LockType) {
+		if !s.HasMatchingKeyForConnection(a.Name, conn.LockType) {
 			return fmt.Errorf("actor %s has no key for lock %s", a.Name, conn.LockType)
 		}
 		conn.Locked = false
@@ -492,7 +520,7 @@ func (s *State) ApplyAction(act Action) error {
 		if !c.Locked {
 			return fmt.Errorf("container %s already unlocked", act.Target)
 		}
-		if !s.HasMatchingKey(a.Name, c.LockType) {
+		if !s.HasMatchingKeyForContainer(a.Name, c.LockType) {
 			return fmt.Errorf("actor %s has no key for %s", a.Name, c.LockType)
 		}
 		c.Locked = false

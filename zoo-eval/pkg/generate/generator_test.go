@@ -205,7 +205,7 @@ func TestValidator_KeyWithTrappedOperative(t *testing.T) {
 	}
 }
 
-func TestGenerator_NeverProducesInaccessibleKeys(t *testing.T) {
+func TestValidator_NeverProducesInaccessibleKeys(t *testing.T) {
 	g := grader.NewGrader(15000)
 	for seed := int64(1); seed <= 3; seed++ {
 		gen := NewGenerator(g, seed, 0.75)
@@ -220,5 +220,174 @@ func TestGenerator_NeverProducesInaccessibleKeys(t *testing.T) {
 		if len(violations) != 0 {
 			t.Errorf("Seed %d generated state with invariant violations: %v", seed, violations)
 		}
+	}
+}
+
+func TestValidator_SelfNestingKeyDetectionAndRepair(t *testing.T) {
+	s := game.NewState(304, "Self-Nesting Key Tautology Level", 5)
+	s.AddZone("Start", false)
+	s.AddZone("Exit", true)
+	s.AddAnimal("Milo", "monkey", "climber", "Start")
+	s.AddConnection("Start", "Exit", false, "", "")
+
+	// Container carrying the key that unlocks itself
+	s.AddContainer("Safe_1", "safe_dial", "Start", true)
+	s.AddItem("safe_dial Key", "safe_dial", "")
+	s.Containers["Safe_1"].Carries = append(s.Containers["Safe_1"].Carries, "safe_dial Key")
+
+	violations := ValidateInvariants(s)
+	foundSelfNesting := false
+	for _, v := range violations {
+		if strings.Contains(v, "carries key 'safe_dial Key' that unlocks its own lockType") {
+			foundSelfNesting = true
+			break
+		}
+	}
+	if !foundSelfNesting {
+		t.Fatalf("Expected self-nesting key violation, got: %v", violations)
+	}
+
+	// Repair invariants
+	RepairInvariants(s)
+
+	postViolations := ValidateInvariants(s)
+	for _, v := range postViolations {
+		if strings.Contains(v, "unlocks its own lockType") {
+			t.Errorf("Self-nesting violation still present after repair: %s", v)
+		}
+	}
+
+	// Verify safe no longer carries the self-unlocking key
+	cont := s.Containers["Safe_1"]
+	for _, carried := range cont.Carries {
+		if carried == "safe_dial Key" {
+			t.Errorf("Safe_1 should not carry safe_dial Key after repair")
+		}
+	}
+}
+
+func TestValidator_CircularLockDependencyDetection(t *testing.T) {
+	s := game.NewState(305, "Circular Dependency Level", 5)
+	s.AddZone("Start", false)
+	s.AddZone("ChamberA", false)
+	s.AddZone("ChamberB", false)
+	s.AddZone("Exit", true)
+
+	s.AddAnimal("Milo", "monkey", "climber", "Start")
+	s.AddConnection("Start", "ChamberA", true, "lock_a", "")
+	s.AddConnection("ChamberA", "ChamberB", true, "lock_b", "")
+	s.AddConnection("ChamberB", "Exit", false, "", "")
+
+	// Key A is inside ChamberB (guarded by lock_b, which is guarded by lock_a)
+	s.AddItem("Key A", "lock_a", "ChamberB")
+	// Key B is inside ChamberA (guarded by lock_a)
+	s.AddItem("Key B", "lock_b", "ChamberA")
+
+	cycles := FindLockDependencyCycles(s)
+	if len(cycles) == 0 {
+		t.Fatalf("Expected cycle between lock_a and lock_b, found none")
+	}
+
+	violations := ValidateInvariants(s)
+	foundCycle := false
+	for _, v := range violations {
+		if strings.Contains(v, "circular lock dependency cycle detected") {
+			foundCycle = true
+			break
+		}
+	}
+	if !foundCycle {
+		t.Fatalf("Expected violation about circular lock dependency, got: %v", violations)
+	}
+
+	// Repair invariants
+	RepairInvariants(s)
+
+	postCycles := FindLockDependencyCycles(s)
+	if len(postCycles) != 0 {
+		t.Errorf("Expected 0 cycles after repair, got: %v", postCycles)
+	}
+}
+
+func TestValidator_RedundantKeyDetectionAndRepair(t *testing.T) {
+	s := game.NewState(306, "Redundant Keys Level", 5)
+	s.AddZone("Start", false)
+	s.AddZone("Exit", true)
+	s.AddAnimal("Milo", "monkey", "climber", "Start")
+	s.AddConnection("Start", "Exit", true, "exit_gate", "")
+
+	// Two identical keys for a single gate
+	s.AddItem("Keycard 1", "exit_gate", "Start")
+	s.AddItem("Keycard 2", "exit_gate", "Start")
+
+	violations := ValidateInvariants(s)
+	foundRedundant := false
+	for _, v := range violations {
+		if strings.Contains(v, "redundant keys detected") {
+			foundRedundant = true
+			break
+		}
+	}
+	if !foundRedundant {
+		t.Fatalf("Expected redundant keys violation, got: %v", violations)
+	}
+
+	RepairInvariants(s)
+
+	postViolations := ValidateInvariants(s)
+	for _, v := range postViolations {
+		if strings.Contains(v, "redundant keys detected") {
+			t.Errorf("Redundant keys violation still present after repair: %s", v)
+		}
+	}
+}
+
+func TestValidator_CravingInvariants(t *testing.T) {
+	// 1. Self-craving tautology: animal carries what it craves
+	s1 := game.NewState(307, "Self-Craving Level", 5)
+	s1.AddZone("Start", false)
+	s1.AddZone("Exit", true)
+	s1.AddAnimal("Milo", "monkey", "climber", "Start")
+	s1.AddConnection("Start", "Exit", false, "", "")
+	s1.AddItem("Banana", "", "Start")
+	s1.Animals["Milo"].Wants = "Banana"
+	s1.Animals["Milo"].Inventory = []string{"Banana"}
+
+	v1 := ValidateInvariants(s1)
+	foundSelfCraving := false
+	for _, v := range v1 {
+		if strings.Contains(v, "already carries the item it craves") {
+			foundSelfCraving = true
+			break
+		}
+	}
+	if !foundSelfCraving {
+		t.Fatalf("Expected self-craving violation, got: %v", v1)
+	}
+
+	// 2. Universal craving paralysis: all animals have unmet cravings
+	s2 := game.NewState(308, "Paralysis Level", 5)
+	s2.AddZone("ZoneA", false)
+	s2.AddZone("ZoneB", false)
+	s2.AddZone("Exit", true)
+	s2.AddAnimal("Milo", "monkey", "climber", "ZoneA")
+	s2.AddAnimal("Bandit", "raccoon", "lockpick", "ZoneB")
+	s2.AddConnection("ZoneA", "ZoneB", false, "", "")
+	s2.AddConnection("ZoneB", "Exit", false, "", "")
+	s2.AddItem("Banana", "", "ZoneA")
+	s2.AddItem("Apple", "", "ZoneB")
+	s2.Animals["Milo"].Wants = "Apple"
+	s2.Animals["Bandit"].Wants = "Banana"
+
+	v2 := ValidateInvariants(s2)
+	foundParalysis := false
+	for _, v := range v2 {
+		if strings.Contains(v, "universal craving paralysis") {
+			foundParalysis = true
+			break
+		}
+	}
+	if !foundParalysis {
+		t.Fatalf("Expected universal craving paralysis violation, got: %v", v2)
 	}
 }

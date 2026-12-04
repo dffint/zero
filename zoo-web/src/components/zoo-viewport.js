@@ -1,20 +1,6 @@
 import { TILE_SIZE, COLS, ROWS, buildProceduralMap, computePositions, createBaseGroundGrid } from "./viewport/zoo-map-grid.js";
-import { buildOrthogonalTilePath, buildAllCorridorPaths } from "./viewport/zoo-map-pathfinder.js";
+import { buildOrthogonalTilePath, buildAllCorridorPaths, routeInsideChamber } from "./viewport/zoo-map-pathfinder.js";
 import { drawChunkyPipe, drawPassageDirection, drawGround, drawZoneChambers, drawBarriers, drawBarrierTooltip, drawEntities } from "./viewport/zoo-map-renderer.js";
-
-function connectTilePath(c1, r1, c2, r2) {
-  const steps = [];
-  let c = c1, r = r1;
-  while (c !== c2) {
-    c += c < c2 ? 1 : -1;
-    steps.push([c, r]);
-  }
-  while (r !== r2) {
-    r += r < r2 ? 1 : -1;
-    steps.push([c, r]);
-  }
-  return steps;
-}
 
 export class ZooViewport extends HTMLElement {
   constructor() {
@@ -37,6 +23,7 @@ export class ZooViewport extends HTMLElement {
     this.zoneRects = new Map();
     this.corridorPaths = new Map();
     this.lastAnimalZones = new Map();
+    this.lastAnimalGates = new Map();
     this.terrainGrid = createBaseGroundGrid();
 
     this.visualPositions = new Map();
@@ -134,9 +121,11 @@ export class ZooViewport extends HTMLElement {
       const newGate = currentAnimalGates.get(aid);
 
       if (oldZoneId && oldZoneId !== newZoneId) {
-        this._queueCellByCellPath(aid, oldZoneId, newZoneId);
+        this._queueCellByCellPath(aid, oldZoneId, newZoneId, oldGate);
       } else if (newGate != null && newGate !== oldGate) {
-        this._queuePathToGate(aid, newZoneId, newGate);
+        this._queuePathToGate(aid, newZoneId, newGate, oldGate);
+      } else if (oldGate != null && newGate == null) {
+        this._queueReturnFromGate(aid, newZoneId, oldGate);
       }
     }
     this.lastAnimalZones = currentAnimalZones;
@@ -163,7 +152,83 @@ export class ZooViewport extends HTMLElement {
     return buildOrthogonalTilePath(zA, zB, trait, ROWS, COLS);
   }
 
-  _queuePathToGate(aid, currentZoneId, gateEdgeId) {
+  _getCorridorBacktrack(currentZoneId, gateEdgeId, curr) {
+    const gateEdge = this.edges.find(e => e.id === gateEdgeId);
+    if (!gateEdge) return null;
+    const destZoneId = gateEdge.source === currentZoneId ? gateEdge.target : gateEdge.source;
+    const zA = this.zoneRects.get(currentZoneId);
+    const zB = this.zoneRects.get(destZoneId);
+    if (!zA || !zB) return null;
+
+    const trait = gateEdge.props?.trait || null;
+    const fullPath = this._getCorridorPath(zA, zB, trait, gateEdge.id);
+    if (!fullPath || fullPath.length === 0) return null;
+
+    let closestIdx = -1;
+    if (curr) {
+      let minDist = Infinity;
+      fullPath.forEach(([c, r], idx) => {
+        const d = Math.hypot((c + 0.5) * TILE_SIZE - curr.x, (r + 0.5) * TILE_SIZE - curr.y);
+        if (d < minDist) {
+          minDist = d;
+          closestIdx = idx;
+        }
+      });
+    }
+
+    if (closestIdx < 0) {
+      const corridorTiles = fullPath.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
+      const lockTile = zB.node?.props?.isExit
+        ? corridorTiles[Math.max(0, corridorTiles.length - 2)]
+        : corridorTiles[Math.min(corridorTiles.length - 1, 1)];
+      closestIdx = lockTile ? fullPath.findIndex(([c, r]) => c === lockTile[0] && r === lockTile[1]) : fullPath.length - 1;
+      if (closestIdx < 0) closestIdx = fullPath.length - 1;
+    }
+
+    const backtrackTiles = fullPath.slice(0, closestIdx + 1).reverse();
+    return {
+      tiles: backtrackTiles,
+      mode: trait,
+      doorwayTile: fullPath[0]
+    };
+  }
+
+  _setWaypointQueueFromSegments(aid, segmentList, curr) {
+    const rawWps = [];
+    for (const seg of segmentList) {
+      if (!seg || !seg.tiles || seg.tiles.length === 0) continue;
+      for (const [c, r] of seg.tiles) {
+        if (rawWps.length > 0) {
+          const last = rawWps[rawWps.length - 1];
+          const lastC = Math.floor(last.x / TILE_SIZE);
+          const lastR = Math.floor(last.y / TILE_SIZE);
+          if (lastC === c && lastR === r) {
+            if (seg.mode) last.mode = seg.mode;
+            continue;
+          }
+        }
+        rawWps.push({
+          x: (c + 0.5) * TILE_SIZE,
+          y: (r + 0.5) * TILE_SIZE,
+          mode: seg.mode || null
+        });
+      }
+    }
+
+    let wps = rawWps;
+    if (curr && wps.length > 1) {
+      const d0 = Math.hypot(wps[0].x - curr.x, wps[0].y - curr.y);
+      if (d0 < TILE_SIZE * 0.75) {
+        wps = wps.slice(1);
+      }
+    }
+
+    if (wps.length > 0) {
+      this.waypointQueues.set(aid, wps);
+    }
+  }
+
+  _queuePathToGate(aid, currentZoneId, gateEdgeId, oldGateEdgeId = null) {
     const gateEdge = this.edges.find(e => e.id === gateEdgeId);
     if (!gateEdge) return;
     const destZoneId = gateEdge.source === currentZoneId ? gateEdge.target : gateEdge.source;
@@ -173,30 +238,30 @@ export class ZooViewport extends HTMLElement {
 
     const trait = gateEdge.props?.trait || null;
     const fullPath = this._getCorridorPath(zA, zB, trait, gateEdge.id);
+    if (!fullPath || fullPath.length === 0) return;
+
     const animalNode = this.nodes.find(n => n.id === aid);
     const isAquaticRoute = trait === "aquatic";
     const isAnimalAquatic = animalNode?.props?.trait === "aquatic";
 
-    let targetTile = null;
     let pathToTarget = fullPath;
     let animMode = trait;
 
     if (isAquaticRoute && !isAnimalAquatic) {
-      // Animal cannot enter aquatic route; only approach and stand by the chamber exit
       const isInsideZA = ([c, r]) => (
         c >= zA.c0 && c < zA.c0 + zA.w &&
         r >= zA.r0 && r < zA.r0 + zA.h
       );
       const insideTiles = fullPath.filter(isInsideZA);
-      targetTile = insideTiles.length > 0 ? insideTiles[insideTiles.length - 1] : fullPath[0];
+      const targetTile = insideTiles.length > 0 ? insideTiles[insideTiles.length - 1] : fullPath[0];
       const targetIdx = fullPath.findIndex(([c, r]) => c === targetTile[0] && r === targetTile[1]);
       pathToTarget = targetIdx !== -1 ? fullPath.slice(0, targetIdx + 1) : [targetTile];
-      animMode = null; // Standard walking inside chamber, not swimming
+      animMode = null;
     } else {
       const corridorTiles = fullPath.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
       if (corridorTiles.length === 0) return;
 
-      const lockTile = zB.node.props?.isExit
+      const lockTile = zB.node?.props?.isExit
         ? corridorTiles[Math.max(0, corridorTiles.length - 2)]
         : corridorTiles[Math.min(corridorTiles.length - 1, 1)];
 
@@ -204,58 +269,54 @@ export class ZooViewport extends HTMLElement {
       pathToTarget = lockIdx !== -1 ? fullPath.slice(0, lockIdx + 1) : fullPath;
     }
 
-    let tileCoords = pathToTarget;
     const curr = this.visualPositions.get(aid);
-    if (curr && pathToTarget.length > 0) {
-      const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
-      const firstTile = pathToTarget[0];
-      if (currTile[0] !== firstTile[0] || currTile[1] !== firstTile[1]) {
-        const bridge = connectTilePath(currTile[0], currTile[1], firstTile[0], firstTile[1]);
-        if (bridge.length > 0) {
-          tileCoords = [...bridge.slice(0, -1), ...pathToTarget];
-        }
+    const segments = [];
+
+    if (oldGateEdgeId != null && oldGateEdgeId !== gateEdgeId) {
+      const backtrack = this._getCorridorBacktrack(currentZoneId, oldGateEdgeId, curr);
+      if (backtrack && backtrack.tiles.length > 0) {
+        segments.push({ tiles: backtrack.tiles, mode: backtrack.mode });
+        const fromTile = backtrack.doorwayTile;
+        const toTile = fullPath[0];
+        const chamberCrossing = routeInsideChamber(fromTile[0], fromTile[1], toTile[0], toTile[1], zA);
+        segments.push({ tiles: chamberCrossing, mode: null });
       }
+    } else if (curr) {
+      const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
+      const toTile = fullPath[0];
+      const chamberCrossing = routeInsideChamber(currTile[0], currTile[1], toTile[0], toTile[1], zA);
+      segments.push({ tiles: chamberCrossing, mode: null });
     }
 
-    const wps = tileCoords.map(([c, r]) => ({
-      x: (c + 0.5) * TILE_SIZE,
-      y: (r + 0.5) * TILE_SIZE,
-      mode: animMode
-    }));
-    this.waypointQueues.set(aid, wps);
+    segments.push({ tiles: pathToTarget, mode: animMode });
+    this._setWaypointQueueFromSegments(aid, segments, curr);
   }
 
-  _queueCellByCellPath(aid, fromZoneId, toZoneId) {
+  _queueReturnFromGate(aid, currentZoneId, oldGateEdgeId) {
+    const zA = this.zoneRects.get(currentZoneId);
+    if (!zA) return;
+    const curr = this.visualPositions.get(aid);
+    const backtrack = this._getCorridorBacktrack(currentZoneId, oldGateEdgeId, curr);
+    if (!backtrack) return;
+
+    const segments = [{ tiles: backtrack.tiles, mode: backtrack.mode }];
+    const doorway = backtrack.doorwayTile;
+
+    const posMap = this._computePositions();
+    const targetPos = posMap.get(aid);
+    const targetTile = targetPos ? [targetPos.gx, targetPos.gy] : [zA.cx, zA.cy];
+
+    const chamberWalk = routeInsideChamber(doorway[0], doorway[1], targetTile[0], targetTile[1], zA);
+    segments.push({ tiles: chamberWalk, mode: null });
+
+    this._setWaypointQueueFromSegments(aid, segments, curr);
+  }
+
+  _queueCellByCellPath(aid, fromZoneId, toZoneId, oldGateEdgeId = null) {
     const curr = this.visualPositions.get(aid);
     const animalNode = this.nodes.find(n => n.id === aid);
     const animalTrait = animalNode?.props?.trait || null;
 
-    const bridgeAndFilterWaypoints = (tileCoords, mode) => {
-      if (!tileCoords || tileCoords.length === 0) return [];
-      let coords = tileCoords;
-      if (curr) {
-        let closestIdx = -1, minDist = Infinity;
-        coords.forEach(([c, r], idx) => {
-          const d = Math.hypot((c + 0.5) * TILE_SIZE - curr.x, (r + 0.5) * TILE_SIZE - curr.y);
-          if (d < minDist) { minDist = d; closestIdx = idx; }
-        });
-        if (closestIdx >= 0 && minDist < TILE_SIZE * 0.9) {
-          coords = coords.slice(closestIdx + 1);
-        } else {
-          const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
-          const firstTile = coords[0];
-          if (currTile[0] !== firstTile[0] || currTile[1] !== firstTile[1]) {
-            const bridge = connectTilePath(currTile[0], currTile[1], firstTile[0], firstTile[1]);
-            if (bridge.length > 0) {
-              coords = [...bridge.slice(0, -1), ...coords];
-            }
-          }
-        }
-      }
-      return coords.map(([c, r]) => ({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode }));
-    };
-
-    // Check direct 1-hop first (prefer forward edge matching animal trait, then any forward edge, then matching reverse)
     const connects = this.edges.filter(e => e.type === "CONNECTS_TO");
     const forwardEdges = connects.filter(e => e.source === fromZoneId && e.target === toZoneId);
     const reverseEdges = connects.filter(e => e.source === toZoneId && e.target === fromZoneId);
@@ -266,104 +327,116 @@ export class ZooViewport extends HTMLElement {
       reverseEdges.find(e => animalTrait && e.props?.trait === animalTrait) ||
       reverseEdges[0];
 
+    let hops = [];
     if (directConn) {
-      const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
-      if (!zA || !zB) return;
-      const trait = directConn.props?.trait || null;
-      const tileCoords = this._getCorridorPath(zA, zB, trait, directConn.id);
-      const wps = bridgeAndFilterWaypoints(tileCoords, trait);
-      if (wps.length > 0) this.waypointQueues.set(aid, wps);
-      return;
+      hops = [{ from: fromZoneId, to: toZoneId, edge: directConn }];
+    } else {
+      const queue = [[fromZoneId, []]];
+      const visited = new Set([fromZoneId]);
+      let foundPath = null;
+
+      while (queue.length > 0) {
+        const [currId, pathHops] = queue.shift();
+        if (currId === toZoneId) {
+          foundPath = pathHops;
+          break;
+        }
+        const outgoing = this.edges.filter(
+          e => e.type === "CONNECTS_TO" && (e.source === currId || e.target === currId)
+        );
+        outgoing.sort((a, b) => {
+          const aFwd = a.source === currId ? 1 : 0;
+          const bFwd = b.source === currId ? 1 : 0;
+          const aTrait = animalTrait && a.props?.trait === animalTrait ? 2 : 0;
+          const bTrait = animalTrait && b.props?.trait === animalTrait ? 2 : 0;
+          return (bFwd + bTrait) - (aFwd + aTrait);
+        });
+        for (const e of outgoing) {
+          const nextId = e.source === currId ? e.target : e.source;
+          if (!visited.has(nextId)) {
+            visited.add(nextId);
+            queue.push([nextId, [...pathHops, { from: currId, to: nextId, edge: e }]]);
+          }
+        }
+      }
+      if (foundPath && foundPath.length > 0) {
+        hops = foundPath;
+      } else {
+        hops = [{ from: fromZoneId, to: toZoneId, edge: null }];
+      }
     }
 
-    // Multi-hop BFS to find intermediate zones
-    const queue = [[fromZoneId, []]];
-    const visited = new Set([fromZoneId]);
-    let foundPath = null;
+    if (hops.length === 0) return;
 
-    while (queue.length > 0) {
-      const [currId, hops] = queue.shift();
-      if (currId === toZoneId) {
-        foundPath = hops;
-        break;
+    const segments = [];
+    const firstHop = hops[0];
+    const zStart = this.zoneRects.get(fromZoneId);
+    const zNext = this.zoneRects.get(firstHop.to);
+    if (!zStart || !zNext) return;
+
+    const firstTrait = firstHop.edge?.props?.trait || null;
+    const firstCorridor = this._getCorridorPath(zStart, zNext, firstTrait, firstHop.edge?.id);
+    if (!firstCorridor || firstCorridor.length === 0) return;
+
+    // 1. Initial starting segment (backtrack from old gate, or walk inside start chamber from slot)
+    if (oldGateEdgeId != null) {
+      const backtrack = this._getCorridorBacktrack(fromZoneId, oldGateEdgeId, curr);
+      if (backtrack && backtrack.tiles.length > 0) {
+        segments.push({ tiles: backtrack.tiles, mode: backtrack.mode });
+        const chamberWalk = routeInsideChamber(
+          backtrack.doorwayTile[0], backtrack.doorwayTile[1],
+          firstCorridor[0][0], firstCorridor[0][1],
+          zStart
+        );
+        segments.push({ tiles: chamberWalk, mode: null });
       }
-      const outgoing = this.edges.filter(
-        e => e.type === "CONNECTS_TO" && (e.source === currId || e.target === currId)
+    } else if (curr) {
+      const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
+      const chamberWalk = routeInsideChamber(currTile[0], currTile[1], firstCorridor[0][0], firstCorridor[0][1], zStart);
+      segments.push({ tiles: chamberWalk, mode: null });
+    }
+
+    // 2. Traverse hops (corridor + intermediate chamber crossings)
+    let lastCorridorEnd = null;
+
+    for (let i = 0; i < hops.length; i++) {
+      const hop = hops[i];
+      const zA = this.zoneRects.get(hop.from);
+      const zB = this.zoneRects.get(hop.to);
+      if (!zA || !zB) continue;
+
+      const hopTrait = hop.edge?.props?.trait || null;
+      const hopCorridor = this._getCorridorPath(zA, zB, hopTrait, hop.edge?.id);
+      if (!hopCorridor || hopCorridor.length === 0) continue;
+
+      if (lastCorridorEnd) {
+        const chamberCrossing = routeInsideChamber(
+          lastCorridorEnd[0], lastCorridorEnd[1],
+          hopCorridor[0][0], hopCorridor[0][1],
+          zA
+        );
+        segments.push({ tiles: chamberCrossing, mode: null });
+      }
+
+      segments.push({ tiles: hopCorridor, mode: hopTrait });
+      lastCorridorEnd = hopCorridor[hopCorridor.length - 1];
+    }
+
+    // 3. Final walk inside destination chamber to animal's target position/slot
+    const zFinal = this.zoneRects.get(toZoneId);
+    if (zFinal && lastCorridorEnd) {
+      const posMap = this._computePositions();
+      const targetPos = posMap.get(aid);
+      const targetTile = targetPos ? [targetPos.gx, targetPos.gy] : [zFinal.cx, zFinal.cy];
+      const finalChamberWalk = routeInsideChamber(
+        lastCorridorEnd[0], lastCorridorEnd[1],
+        targetTile[0], targetTile[1],
+        zFinal
       );
-      outgoing.sort((a, b) => {
-        const aFwd = a.source === currId ? 1 : 0;
-        const bFwd = b.source === currId ? 1 : 0;
-        const aTrait = animalTrait && a.props?.trait === animalTrait ? 2 : 0;
-        const bTrait = animalTrait && b.props?.trait === animalTrait ? 2 : 0;
-        return (bFwd + bTrait) - (aFwd + aTrait);
-      });
-      for (const e of outgoing) {
-        const nextId = e.source === currId ? e.target : e.source;
-        if (!visited.has(nextId)) {
-          visited.add(nextId);
-          queue.push([nextId, [...hops, { from: currId, to: nextId, edge: e }]]);
-        }
-      }
+      segments.push({ tiles: finalChamberWalk, mode: null });
     }
 
-    if (foundPath && foundPath.length > 0) {
-      const allCoords = [];
-      for (let i = 0; i < foundPath.length; i++) {
-        const hop = foundPath[i];
-        const zA = this.zoneRects.get(hop.from), zB = this.zoneRects.get(hop.to);
-        if (!zA || !zB) continue;
-        const hopTrait = hop.edge?.props?.trait || null;
-        const hopTiles = this._getCorridorPath(zA, zB, hopTrait, hop.edge?.id);
-
-        if (allCoords.length > 0 && hopTiles.length > 0) {
-          const prevEnd = allCoords[allCoords.length - 1];
-          const nextStart = hopTiles[0];
-          let c = Math.floor(prevEnd.x / TILE_SIZE);
-          let r = Math.floor(prevEnd.y / TILE_SIZE);
-          const targetC = nextStart[0], targetR = nextStart[1];
-          while (c !== targetC) {
-            c += c < targetC ? 1 : -1;
-            if (c !== targetC || r !== targetR) {
-              allCoords.push({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode: hopTrait });
-            }
-          }
-          while (r !== targetR) {
-            r += r < targetR ? 1 : -1;
-            if (c !== targetC || r !== targetR) {
-              allCoords.push({ x: (c + 0.5) * TILE_SIZE, y: (r + 0.5) * TILE_SIZE, mode: hopTrait });
-            }
-          }
-        }
-
-        allCoords.push(...hopTiles.map(([c, r]) => ({
-          x: (c + 0.5) * TILE_SIZE,
-          y: (r + 0.5) * TILE_SIZE,
-          mode: hopTrait
-        })));
-      }
-      if (allCoords.length > 0) {
-        let wps = allCoords;
-        if (curr && wps.length > 1) {
-          let closestIdx = -1, minDist = Infinity;
-          wps.forEach((p, idx) => {
-            const d = Math.hypot(p.x - curr.x, p.y - curr.y);
-            if (d < minDist) { minDist = d; closestIdx = idx; }
-          });
-          if (closestIdx >= 0 && minDist < TILE_SIZE * 0.9) {
-            wps = wps.slice(closestIdx + 1);
-          }
-        }
-        if (wps.length > 0) this.waypointQueues.set(aid, wps);
-        return;
-      }
-    }
-
-    // Fallback direct
-    const zA = this.zoneRects.get(fromZoneId), zB = this.zoneRects.get(toZoneId);
-    if (!zA || !zB) return;
-    const tileCoords = this._getCorridorPath(zA, zB, null);
-    const wps = bridgeAndFilterWaypoints(tileCoords, null);
-    if (wps.length > 0) this.waypointQueues.set(aid, wps);
+    this._setWaypointQueueFromSegments(aid, segments, curr);
   }
 
   hasActiveAnimations() {

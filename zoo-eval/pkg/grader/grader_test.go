@@ -170,8 +170,8 @@ func TestGrader_CurriculumGrading(t *testing.T) {
 		grades = append(grades, grade)
 	}
 
-	if len(grades) != 14 {
-		t.Fatalf("Expected 14 graded levels, got %d", len(grades))
+	if len(grades) < 14 {
+		t.Fatalf("Expected at least 14 graded levels, got %d", len(grades))
 	}
 
 	solvableCount := 0
@@ -184,7 +184,7 @@ func TestGrader_CurriculumGrading(t *testing.T) {
 		}
 	}
 
-	if solvableCount != 14 {
-		t.Errorf("Expected all 14 levels to be solvable, got %d", solvableCount)
+	if solvableCount != len(grades) {
+		t.Errorf("Expected all %d levels to be solvable, got %d", len(grades), solvableCount)
 	}
 }

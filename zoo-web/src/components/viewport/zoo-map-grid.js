@@ -152,8 +152,11 @@ export function computePositions(nodes = [], edges = [], zoneRects = new Map(), 
     if (n.props?.atGate != null && pathFinderFn) {
       const gateEdge = edges.find(e => e.id === n.props.atGate);
       if (gateEdge) {
-        const zA = zoneRects.get(gateEdge.source);
-        const zB = zoneRects.get(gateEdge.target);
+        const inZoneEdge = edges.find(e => e.source === n.id && e.type === "IN_ZONE");
+        const currentZoneId = inZoneEdge ? inZoneEdge.target : gateEdge.source;
+        const destZoneId = gateEdge.source === currentZoneId ? gateEdge.target : gateEdge.source;
+        const zA = zoneRects.get(currentZoneId);
+        const zB = zoneRects.get(destZoneId);
         if (zA && zB) {
           const pathTiles = pathFinderFn(zA, zB, gateEdge.props?.trait || null, gateEdge.id);
           const isAquaticRoute = gateEdge.props?.trait === "aquatic";

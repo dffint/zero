@@ -88,7 +88,7 @@ func DefaultCatalog() *Catalog {
 			{ID: "aquatic_drain_pipe", Name: "Flooded Drainage Pipe", Operator: "SHORTCUT_TRAIT", Trait: "aquatic", Icon: "🌊", Description: "A submerged drainage tunnel linking aquatic chambers."},
 			{ID: "swimmer_waterway", Name: "Deep Water Channel", Operator: "SHORTCUT_TRAIT", Trait: "swimmer", Icon: "🏊", Description: "A water channel navigable by swimming animals."},
 			{ID: "security_padlock_gate", Name: "Padlocked Security Gate", Operator: "LOCK_AND_KEY", LockType: "padlock", Icon: "🔒", Description: "A heavy chain and padlock securing a doorway."},
-			{ID: "high_sec_safe_dial", Name: "Combination Security Door", Operator: "LOCK_AND_KEY", LockType: "safe_dial", Icon: "🔐", Description: "A dial-locked security gate requiring a combination code."},
+			{ID: "high_sec_safe_dial", Name: "Combination Security Door", Operator: "LOCK_AND_KEY", LockType: "security_gate", Icon: "🔐", Description: "A high-security security gate requiring an authorized keycard or code."},
 			{ID: "pipe_valve_barrier", Name: "Pressurized Pipe Valve", Operator: "LOCK_AND_KEY", LockType: "pipe_valve", Icon: "🚰", Description: "A pressurized water valve gate requiring a wrench or heavy force."},
 			{ID: "vending_machine_cache", Name: "Vending Machine Cache", Operator: "CONTAINER", ContainerType: "Vending Machine", Emoji: "🎰", LockType: "coin_slot", RewardCategory: "food", Description: "A coin-operated vending machine stocked with treats."},
 			{ID: "office_wall_safe", Name: "Office Wall Safe", Operator: "CONTAINER", ContainerType: "Safe", Emoji: "🗄️", LockType: "safe_dial", RewardCategory: "key", Description: "A reinforced wall safe holding keys or combinations."},

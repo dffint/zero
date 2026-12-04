@@ -2,6 +2,7 @@ package generate
 
 import (
 	"fmt"
+	"strings"
 	"zoo-eval/pkg/game"
 )
 
@@ -37,14 +38,14 @@ func ValidateInvariants(state *game.State) []string {
 	// 2. Check Lock Solvability
 	for _, conn := range state.Connections {
 		if conn.Locked {
-			if !isLockSolvable(state, conn.LockType) {
+			if !isConnectionLockSolvable(state, conn.LockType) {
 				violations = append(violations, fmt.Sprintf("gate from %s to %s has unsolvable lock '%s'", conn.From, conn.To, conn.LockType))
 			}
 		}
 	}
 	for _, c := range state.Containers {
 		if c.Locked {
-			if !isLockSolvable(state, c.LockType) {
+			if !isContainerLockSolvable(state, c.LockType) {
 				violations = append(violations, fmt.Sprintf("container %s has unsolvable lock '%s'", c.Name, c.LockType))
 			}
 		}
@@ -74,21 +75,106 @@ func ValidateInvariants(state *game.State) []string {
 		}
 	}
 
+	// 5. Check No Self-Nesting Keys (Container must never carry a key to its own lockType)
+	for _, c := range state.Containers {
+		if c.Locked && c.LockType != "" {
+			for _, carriedName := range c.Carries {
+				if it, ok := state.Items[carriedName]; ok {
+					if it.Unlocks == c.LockType {
+						violations = append(violations, fmt.Sprintf("container '%s' with lockType '%s' carries key '%s' that unlocks its own lockType", c.Name, c.LockType, it.Name))
+					}
+				}
+			}
+		}
+	}
+
+	// 6. Check Lock Dependency Acyclicity (Lock-Key DAG Verification)
+	cycles := FindLockDependencyCycles(state)
+	for _, cycle := range cycles {
+		violations = append(violations, fmt.Sprintf("circular lock dependency cycle detected: %s", cycle))
+	}
+
+	// 7. Check No Redundant Keys (No excess duplicate keys for the same lock)
+	keyCounts := make(map[string]int)
+	for _, it := range state.Items {
+		if it.Unlocks != "" && it.Unlocks != "none" {
+			keyCounts[it.Unlocks]++
+		}
+	}
+	lockCounts := make(map[string]int)
+	for _, conn := range state.Connections {
+		if conn.Locked && conn.LockType != "" {
+			lockCounts[conn.LockType]++
+		}
+	}
+	for _, c := range state.Containers {
+		if c.Locked && c.LockType != "" {
+			lockCounts[c.LockType]++
+		}
+	}
+	for lockType, kCount := range keyCounts {
+		lCount := lockCounts[lockType]
+		if lCount > 0 && kCount > lCount {
+			violations = append(violations, fmt.Sprintf("redundant keys detected for lock '%s': %d keys exist for %d locks", lockType, kCount, lCount))
+		}
+	}
+
+	// 8. Check Craving & Barter Solvability (No self-craving tautologies or universal paralysis)
+	hasUnblockedAnimal := false
+	hasCravings := false
+	for _, a := range state.Animals {
+		if !a.Escaped {
+			if a.Wants != "" {
+				hasCravings = true
+				if state.IsCarrying(a.Name, a.Wants) {
+					violations = append(violations, fmt.Sprintf("animal '%s' already carries the item it craves ('%s')", a.Name, a.Wants))
+				}
+			} else {
+				hasUnblockedAnimal = true
+			}
+		}
+	}
+	if hasCravings && !hasUnblockedAnimal {
+		violations = append(violations, "universal craving paralysis: all animals have unmet cravings, preventing any initial movement or trade")
+	}
+
 	return violations
 }
 
 // isLockSolvable returns true if a lock has a matching key item in world or an animal trait bypass
 func isLockSolvable(state *game.State, lockType string) bool {
+	return isConnectionLockSolvable(state, lockType) || isContainerLockSolvable(state, lockType)
+}
+
+func isConnectionLockSolvable(state *game.State, lockType string) bool {
 	if lockType == "" {
 		return true
 	}
-	// Check key item existence anywhere in the world (floor, container, or carried)
 	for _, it := range state.Items {
 		if it.Unlocks == lockType {
 			return true
 		}
 	}
-	// Check trait bypass
+	for _, a := range state.Animals {
+		if a.Trait == "lockpick" && (lockType == "padlock" || lockType == "cage_lock") {
+			return true
+		}
+		if a.Trait == "heavy" && (lockType == "pipe_valve" || lockType == "heavy_grate") {
+			return true
+		}
+	}
+	return false
+}
+
+func isContainerLockSolvable(state *game.State, lockType string) bool {
+	if lockType == "" {
+		return true
+	}
+	for _, it := range state.Items {
+		if it.Unlocks == lockType {
+			return true
+		}
+	}
 	for _, a := range state.Animals {
 		if a.Trait == "lockpick" && (lockType == "safe_dial" || lockType == "padlock" || lockType == "cage_lock") {
 			return true
@@ -190,6 +276,197 @@ func RepairInvariants(state *game.State) {
 			}
 		}
 	}
+
+	// 5. Repair Self-Nesting Keys: Container holding key to its own lockType
+	for _, c := range state.Containers {
+		if c.Locked && c.LockType != "" {
+			var newCarries []string
+			for _, carriedName := range c.Carries {
+				it, ok := state.Items[carriedName]
+				if ok && it.Unlocks == c.LockType {
+					// Check if there is another key for this lockType in world
+					otherKeyExists := false
+					for _, otherIt := range state.Items {
+						if otherIt.Name != it.Name && otherIt.Unlocks == c.LockType {
+							otherKeyExists = true
+							break
+						}
+					}
+					if otherKeyExists {
+						// Redundant self-nesting key: clear unlock tag so it becomes cargo
+						it.Unlocks = ""
+						it.Zone = c.Zone
+					} else {
+						// Unique key: move it to an accessible zone outside the container
+						spawnZone := FindAccessibleSpawnZone(state, c.LockType, c.Zone)
+						if spawnZone != "" {
+							it.Zone = spawnZone
+						} else {
+							it.Zone = c.Zone
+							it.Unlocks = ""
+						}
+					}
+				} else {
+					newCarries = append(newCarries, carriedName)
+				}
+			}
+			c.Carries = newCarries
+			if len(c.Carries) == 0 {
+				rewardName := fmt.Sprintf("Snack_%s", c.Name)
+				state.AddItem(rewardName, "", "")
+				c.Carries = append(c.Carries, rewardName)
+			}
+		}
+	}
+
+	// 6. Repair Redundant Keys: Clear unlock tag on excess duplicate keys
+	keyCounts := make(map[string]int)
+	for _, it := range state.Items {
+		if it.Unlocks != "" && it.Unlocks != "none" {
+			keyCounts[it.Unlocks]++
+		}
+	}
+	lockCounts := make(map[string]int)
+	for _, conn := range state.Connections {
+		if conn.Locked && conn.LockType != "" {
+			lockCounts[conn.LockType]++
+		}
+	}
+	for _, c := range state.Containers {
+		if c.Locked && c.LockType != "" {
+			lockCounts[c.LockType]++
+		}
+	}
+	for lockType, kCount := range keyCounts {
+		lCount := lockCounts[lockType]
+		if lCount > 0 && kCount > lCount {
+			excess := kCount - lCount
+			for _, it := range state.Items {
+				if it.Unlocks == lockType && excess > 0 {
+					it.Unlocks = "" // Clear functional unlock tag
+					excess--
+				}
+			}
+		}
+	}
+
+	// 7. Repair Dependency Cycles: Relocate trapped keys to accessible spawn zones
+	cycles := FindLockDependencyCycles(state)
+	for _, cycleDesc := range cycles {
+		parts := strings.Split(cycleDesc, " -> ")
+		if len(parts) >= 2 {
+			cycleLock := parts[0]
+			for _, it := range state.Items {
+				if it.Unlocks == cycleLock {
+					newZone := FindAccessibleSpawnZone(state, it.Unlocks)
+					if newZone != "" {
+						it.Zone = newZone
+						for _, c := range state.Containers {
+							filtered := c.Carries[:0]
+							for _, carried := range c.Carries {
+								if carried != it.Name {
+									filtered = append(filtered, carried)
+								}
+							}
+							c.Carries = filtered
+						}
+					}
+					break
+				}
+			}
+		}
+	}
+}
+
+// FindLockDependencyCycles detects any circular dependency chains between locks.
+// Returns a slice of cycle descriptions, or empty if the dependency graph is a DAG.
+func FindLockDependencyCycles(state *game.State) []string {
+	activeLocks := make(map[string]bool)
+	for _, conn := range state.Connections {
+		if conn.Locked && conn.LockType != "" {
+			activeLocks[conn.LockType] = true
+		}
+	}
+	for _, c := range state.Containers {
+		if c.Locked && c.LockType != "" {
+			activeLocks[c.LockType] = true
+		}
+	}
+
+	adj := make(map[string]map[string]bool)
+	for l := range activeLocks {
+		adj[l] = make(map[string]bool)
+	}
+
+	for _, it := range state.Items {
+		if it.Unlocks == "" || it.Unlocks == "none" || !activeLocks[it.Unlocks] {
+			continue
+		}
+		depLock := it.Unlocks
+
+		// Check if it is inside a container
+		for _, c := range state.Containers {
+			if c.Locked && c.LockType != "" {
+				for _, carried := range c.Carries {
+					if carried == it.Name {
+						adj[c.LockType][depLock] = true
+					}
+				}
+			}
+		}
+
+		// Check if it is in a zone guarded by gate locks
+		keyZone := GetItemZone(state, it.Name)
+		if keyZone != "" {
+			for guardLock := range activeLocks {
+				if guardLock == depLock {
+					continue
+				}
+				reachable := GetReachableZonesWithoutLock(state, guardLock)
+				if !reachable[keyZone] && !HasOperativeInChamber(state, keyZone, guardLock) {
+					adj[guardLock][depLock] = true
+				}
+			}
+		}
+	}
+
+	visited := make(map[string]int) // 0: unvisited, 1: visiting (stack), 2: visited
+	var cycles []string
+
+	var dfs func(curr string, path []string)
+	dfs = func(curr string, path []string) {
+		visited[curr] = 1
+		path = append(path, curr)
+
+		for next := range adj[curr] {
+			if visited[next] == 1 {
+				cycleStart := -1
+				for i, node := range path {
+					if node == next {
+						cycleStart = i
+						break
+					}
+				}
+				if cycleStart >= 0 {
+					cycleNodes := append([]string{}, path[cycleStart:]...)
+					cycleNodes = append(cycleNodes, next)
+					cycles = append(cycles, strings.Join(cycleNodes, " -> "))
+				}
+			} else if visited[next] == 0 {
+				dfs(next, path)
+			}
+		}
+
+		visited[curr] = 2
+	}
+
+	for l := range activeLocks {
+		if visited[l] == 0 {
+			dfs(l, nil)
+		}
+	}
+
+	return cycles
 }
 
 // GetItemZone returns the zone where an item is currently located (floor, container, or carrier)
@@ -245,7 +522,7 @@ func GetReachableZonesWithoutLock(state *game.State, lockType string) map[string
 				}
 				if conn.Locked {
 					canBypass := false
-					if a.Trait == "lockpick" && (conn.LockType == "safe_dial" || conn.LockType == "padlock" || conn.LockType == "cage_lock") {
+					if a.Trait == "lockpick" && (conn.LockType == "padlock" || conn.LockType == "cage_lock") {
 						canBypass = true
 					} else if a.Trait == "heavy" && (conn.LockType == "pipe_valve" || conn.LockType == "heavy_grate") {
 						canBypass = true
