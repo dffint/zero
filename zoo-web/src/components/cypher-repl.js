@@ -1,47 +1,25 @@
 const PRESETS = [
   {
-    label: "1. Seed Zoo Escape",
-    cypher: `MATCH (n) DETACH DELETE n;
-CREATE
-  (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', stealth: 8}),
-  (ink:Animal {name: 'Inky', species: 'Octopus', emoji: '🐙', stealth: 10}),
-  (guard:Guard {name: 'Bob', emoji: '👮', alert: false}),
-  (key:Item {name: 'Keycard', emoji: '🪪'}),
-  (cage:Zone {name: 'Primate Enclosure', emoji: '🌿', locked: true, gx: 3, gy: 2}),
-  (tank:Zone {name: 'Touch Tank', emoji: '💧', locked: false, gx: 3, gy: 7}),
-  (plaza:Zone {name: 'Main Plaza', emoji: '⛲', locked: false, gx: 9, gy: 5}),
-  (exit:Zone {name: 'Service Exit', emoji: '🚪', locked: true, gx: 13, gy: 5}),
-
-  (milo)-[:IN_ZONE]->(cage),
-  (ink)-[:IN_ZONE]->(tank),
-  (guard)-[:IN_ZONE]->(plaza),
-  (guard)-[:CARRIES]->(key),
-  (tank)-[:PIPE_TO]->(plaza),
-  (cage)-[:GATE_TO {gateId: 'north_gate', locked: true}]->(plaza),
-  (plaza)-[:GATE_TO {gateId: 'exit_gate', locked: true}]->(exit);`
+    label: "1. Inspect Squad & Locations",
+    cypher: `MATCH (a:Animal)-[:IN_ZONE]->(z:Zone)
+OPTIONAL MATCH (a)-[:CARRIES]->(i:Item)
+RETURN a.emoji AS Icon, a.name AS Operative, a.trait AS Trait, z.name AS Zone, i.name AS Carrying;`
   },
   {
-    label: "2. Octopus Steals Key",
-    cypher: `MATCH (guard:Guard {name:'Bob'})-[c:CARRIES]->(key:Item {name:'Keycard'})
-    WITH c, key
-    MATCH (ink:Animal {name:'Inky'})
-    MERGE (ink)-[:CARRIES]->(key)
-    DELETE c
-    RETURN ink.name AS thief, key.name AS stolenItem;`
+    label: "2. Query Locked Barriers",
+    cypher: `MATCH (from:Zone)-[r:CONNECTS_TO]->(to:Zone)
+WHERE r.locked = true
+RETURN from.name AS From, r.lockType AS LockType, to.name AS To;`
   },
   {
-    label: "3. Unlock Escape Route",
-    cypher: `MATCH (ink:Animal {name: 'Inky'})-[:CARRIES]->(key:Item),
-      (milo:Animal {name: 'Milo'})-[:IN_ZONE]->(cage)-[g1:GATE_TO]->(plaza)-[g2:GATE_TO]->(exit:Zone {name: 'Service Exit'})
-SET g1.locked = false, g2.locked = false, exit.locked = false
-CREATE (ink)-[:ALLIED_WITH]->(milo)
-RETURN milo.name AS ally, exit.name AS escapeTarget, exit.locked AS isLocked;`
+    label: "3. Containers & Hidden Loot",
+    cypher: `MATCH (c:Container)-[:CARRIES]->(i:Item), (c)-[:IN_ZONE]->(z:Zone)
+RETURN c.name AS Container, c.lockType AS Lock, i.name AS CarriedItem, i.unlocks AS Unlocks, z.name AS Zone;`
   },
   {
-    label: "4. Check Valid Escapes",
-    cypher: `MATCH path = (a:Animal)-[:IN_ZONE]->(start)-[r*1..3]->(exit:Zone {name: 'Service Exit'})
-WHERE exit.locked = false
-RETURN a.name AS escapee, a.emoji AS icon, length(path) AS hops;`
+    label: "4. Graph Distance to Exit",
+    cypher: `MATCH path = (a:Animal)-[:IN_ZONE]->(start:Zone)-[:CONNECTS_TO*1..4]->(exit:Zone {isExit: true})
+RETURN a.name AS Operative, length(path) AS Hops, exit.name AS Exit;`
   }
 ];
 

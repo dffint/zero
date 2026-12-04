@@ -69,16 +69,66 @@ export class ZooCommsPanel extends HTMLElement {
           0%, 100% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
           50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.8); }
         }
+        .telemetry-bar {
+          padding: 6px 12px;
+          background: #020617;
+          border-top: 1px solid #1e293b;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 11px;
+          flex-shrink: 0;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        .telemetry-tag {
+          color: #38bdf8;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+        }
+        .telemetry-time {
+          background: #0f172a;
+          border: 1px solid #334155;
+          color: #4ade80;
+          border-radius: 4px;
+          padding: 1px 5px;
+          font-weight: 600;
+        }
+        .telemetry-query {
+          color: #94a3b8;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          flex: 1;
+        }
       </style>
       <div class="header"><div class="avatar" id="avatar">📻</div><div class="header-info"><div class="char-name" id="charName">Heist Comms</div><div class="char-sub" id="charSub">Tap any animal, item, or container on the map</div></div></div>
       <div class="inv-section" id="invSection" style="display:none"></div>
       <div class="chat-stream" id="chatStream"><div class="bubble">👋 Welcome to the breakout! Click any animal (🐒, 🐙, 🐘, 🦝), item (🥜, 🐟, 🪙), or container (🗄️, 🧊, 🎰) on the map to inspect them.</div></div>
+      <div class="telemetry-bar">
+        <span class="telemetry-tag">⚡ Relate WASM</span>
+        <span class="telemetry-time" id="telemetryTime">0.00ms</span>
+        <span class="telemetry-query" id="telemetryQuery">READY</span>
+      </div>
     `;
     this.avatarEl = this.shadowRoot.querySelector("#avatar");
     this.nameEl = this.shadowRoot.querySelector("#charName");
     this.subEl = this.shadowRoot.querySelector("#charSub");
     this.invEl = this.shadowRoot.querySelector("#invSection");
     this.streamEl = this.shadowRoot.querySelector("#chatStream");
+    this.telemetryTimeEl = this.shadowRoot.querySelector("#telemetryTime");
+    this.telemetryQueryEl = this.shadowRoot.querySelector("#telemetryQuery");
+  }
+
+  setCypherTelemetry(cypher, durationMs = 0) {
+    if (this.telemetryTimeEl) {
+      this.telemetryTimeEl.textContent = `${Number(durationMs).toFixed(2)}ms`;
+    }
+    if (this.telemetryQueryEl) {
+      const clean = (cypher || "").replace(/\s+/g, " ").trim();
+      this.telemetryQueryEl.textContent = clean || "READY";
+      this.telemetryQueryEl.title = cypher || "";
+    }
   }
 
   appendDialogue(text, isBlocked = false) {

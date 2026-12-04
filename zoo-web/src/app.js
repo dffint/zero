@@ -82,7 +82,8 @@ async function loadLevel(index) {
   zooMap.selectedZoneId = null;
   zooMap.selectedBarrier = null;
   commsPanel.reset(level.title);
-  await executeStatements(level.cypherSeed);
+  const loadRes = await executeStatements(level.cypherSeed);
+  commsPanel.setCypherTelemetry(`LOAD: ${level.title}`, loadRes.durationMs);
   await refreshAll(level);
   studioDrawer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
 }
@@ -248,6 +249,7 @@ commsPanel.addEventListener("execute-action", async (e) => {
   }
   heistSession.recordMove();
   const res = await executeStatements(cypher);
+  commsPanel.setCypherTelemetry(cypher, res.durationMs);
   studioDrawer.repl.showResult(res);
   await refreshAll();
 });
