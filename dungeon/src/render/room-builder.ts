@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { RoomState } from "../db/queries";
 import type { RoomMaterials } from "./materials";
 
+const TILE_SIZE = 2.0;
 const WALL_HEIGHT = 4.0;
 const WALL_THICKNESS = 0.4;
 const DOOR_WIDTH = 2.2;
@@ -33,20 +34,61 @@ export function resolveSlotPosition(
   }
 }
 
+// Deterministic micro-jitter per grid coordinate so flagstones look hand-laid
+function tileJitter(ix: number, iz: number): number {
+  const n = Math.sin(ix * 12.9898 + iz * 78.233) * 43758.5453;
+  return ((n - Math.floor(n)) - 0.5) * 0.025;
+}
+
 export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Group {
   const { width, depth } = state.zone;
   const group = new THREE.Group();
   group.name = `zone_${state.zone.id}`;
 
-  // 1. Floor
-  const floorGeo = new THREE.BoxGeometry(width, 0.2, depth);
-  const floorMesh = new THREE.Mesh(floorGeo, mats.floorMat);
-  floorMesh.name = "floor";
-  floorMesh.position.y = -0.1;
-  floorMesh.receiveShadow = true;
-  group.add(floorMesh);
+  // 1. Modular 2x2 Stone Floor Tiles
+  const cols = Math.max(1, Math.round(width / TILE_SIZE));
+  const rows = Math.max(1, Math.round(depth / TILE_SIZE));
+  const tileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.04, 0.2, TILE_SIZE - 0.04);
 
-  // 2. Four Cardinal Walls (with procedural doorway cutouts where exits exist)
+  for (let ix = 0; ix < cols; ix++) {
+    for (let iz = 0; iz < rows; iz++) {
+      const tile = new THREE.Mesh(tileGeo, mats.floorMat);
+      tile.name = `floor_tile_${ix}_${iz}`;
+      const wx = -width / 2 + TILE_SIZE / 2 + ix * TILE_SIZE;
+      const wz = -depth / 2 + TILE_SIZE / 2 + iz * TILE_SIZE;
+      tile.position.set(wx, -0.1 + tileJitter(ix, iz), wz);
+      tile.receiveShadow = true;
+      group.add(tile);
+    }
+  }
+
+  // 2. Ceiling Slab
+  const ceilingMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(width + WALL_THICKNESS, 0.2, depth + WALL_THICKNESS),
+    mats.wallMat
+  );
+  ceilingMesh.name = "ceiling";
+  ceilingMesh.position.y = WALL_HEIGHT + 0.1;
+  group.add(ceilingMesh);
+
+  // 3. Four Corner Stone Pillars
+  const pillarGeo = new THREE.BoxGeometry(0.55, WALL_HEIGHT, 0.55);
+  const corners = [
+    { name: "pillar_NW", x: -width / 2, z: -depth / 2 },
+    { name: "pillar_NE", x: width / 2, z: -depth / 2 },
+    { name: "pillar_SW", x: -width / 2, z: depth / 2 },
+    { name: "pillar_SE", x: width / 2, z: depth / 2 },
+  ];
+  for (const c of corners) {
+    const pillar = new THREE.Mesh(pillarGeo, mats.wallMat);
+    pillar.name = c.name;
+    pillar.position.set(c.x, WALL_HEIGHT / 2, c.z);
+    group.add(pillar);
+  }
+
+  // 4. Four Cardinal Walls (solid or doorway cutout + jamb pillars)
+  const jambPillarGeo = new THREE.BoxGeometry(0.32, DOOR_HEIGHT, 0.52);
+
   for (const wall of CARDINAL_WALLS) {
     const isNS = wall.code === "N" || wall.code === "S";
     const span = isNS ? width : depth;
@@ -59,18 +101,16 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
     const exit = state.exits.find((e) => e.dx === wall.dx && e.dy === wall.dy);
 
     if (!exit) {
-      const solidGeo = new THREE.BoxGeometry(span, WALL_HEIGHT, WALL_THICKNESS);
-      const solidMesh = new THREE.Mesh(solidGeo, mats.wallMat);
+      const solidMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(span, WALL_HEIGHT, WALL_THICKNESS),
+        mats.wallMat
+      );
       solidMesh.name = `wall_${wall.code}_solid`;
       solidMesh.position.y = WALL_HEIGHT / 2;
-      solidMesh.castShadow = true;
-      solidMesh.receiveShadow = true;
-      group.attach(solidMesh);
       wallContainer.add(solidMesh);
     } else {
       const sideWidth = Math.max(0.5, (span - DOOR_WIDTH) / 2);
 
-      // Left jamb
       const leftMesh = new THREE.Mesh(
         new THREE.BoxGeometry(sideWidth, WALL_HEIGHT, WALL_THICKNESS),
         mats.wallMat
@@ -79,7 +119,6 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
       leftMesh.position.set(-(DOOR_WIDTH / 2 + sideWidth / 2), WALL_HEIGHT / 2, 0);
       wallContainer.add(leftMesh);
 
-      // Right jamb
       const rightMesh = new THREE.Mesh(
         new THREE.BoxGeometry(sideWidth, WALL_HEIGHT, WALL_THICKNESS),
         mats.wallMat
@@ -88,7 +127,6 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
       rightMesh.position.set(DOOR_WIDTH / 2 + sideWidth / 2, WALL_HEIGHT / 2, 0);
       wallContainer.add(rightMesh);
 
-      // Top lintel above doorway
       const lintelHeight = WALL_HEIGHT - DOOR_HEIGHT;
       const lintelMesh = new THREE.Mesh(
         new THREE.BoxGeometry(DOOR_WIDTH, lintelHeight, WALL_THICKNESS),
@@ -97,9 +135,19 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
       lintelMesh.name = `wall_${wall.code}_lintel`;
       lintelMesh.position.set(0, DOOR_HEIGHT + lintelHeight / 2, 0);
       wallContainer.add(lintelMesh);
+
+      // Doorway frame jamb pillars
+      const leftJamb = new THREE.Mesh(jambPillarGeo, mats.wallMat);
+      leftJamb.name = `jamb_${wall.code}_left`;
+      leftJamb.position.set(-DOOR_WIDTH / 2, DOOR_HEIGHT / 2, 0);
+      wallContainer.add(leftJamb);
+
+      const rightJamb = new THREE.Mesh(jambPillarGeo, mats.wallMat);
+      rightJamb.name = `jamb_${wall.code}_right`;
+      rightJamb.position.set(DOOR_WIDTH / 2, DOOR_HEIGHT / 2, 0);
+      wallContainer.add(rightJamb);
     }
 
-    // Reparent wall parts directly into root group so names are easily queryable
     while (wallContainer.children.length > 0) {
       group.attach(wallContainer.children[0]!);
     }
@@ -109,8 +157,10 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
 }
 
 export function disposeRoomGroup(group: THREE.Group) {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
   group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
+    if (obj instanceof THREE.Mesh && !disposedGeos.has(obj.geometry)) {
+      disposedGeos.add(obj.geometry);
       obj.geometry.dispose();
     }
   });
