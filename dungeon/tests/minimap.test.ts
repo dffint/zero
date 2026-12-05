@@ -17,8 +17,8 @@ describe("Phase 5: Optional <dungeon-minimap> Web Component", () => {
     const cypher = dungeonToCypher(layout);
 
     const z0 = layout.zones[0]!;
-    expect(cypher).toContain(`CREATE (z0:Zone {id: 'z0', name: 'Entry Chamber', x: 0, y: 0, width: ${z0.width}, depth: ${z0.depth}, biome: '${z0.biome}', visited: true})`);
-    expect(cypher).toContain(`visited: false})`);
+    expect(cypher).toContain(`CREATE (z0:Zone {id: 'z0', name: 'Entry Chamber', x: 0, y: 0, width: ${z0.width}, depth: ${z0.depth}, biome: '${z0.biome}', visited: true, isExit: false})`);
+    expect(cypher).toContain(`z1:Zone {id: 'z1', name: 'Crypt Room 1', x: -1, y: 0, width: 10, depth: 12, biome: 'crypt', visited: false, isExit: false}`);
   });
 
   test("renders SVG rects for visited zones and highlights the current zone", async () => {

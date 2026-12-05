@@ -16,7 +16,7 @@ export function dungeonToCypher(layout: DungeonLayout): string {
   for (const z of layout.zones) {
     const visited = startingZoneIds.has(z.id);
     lines.push(
-      `CREATE (${z.id}:Zone {id: '${esc(z.id)}', name: '${esc(z.name)}', x: ${z.x}, y: ${z.y}, width: ${z.width}, depth: ${z.depth}, biome: '${esc(z.biome)}', visited: ${visited}})`
+      `CREATE (${z.id}:Zone {id: '${esc(z.id)}', name: '${esc(z.name)}', x: ${z.x}, y: ${z.y}, width: ${z.width}, depth: ${z.depth}, biome: '${esc(z.biome)}', visited: ${visited}, isExit: ${z.isExit}})`
     );
   }
 
@@ -43,6 +43,13 @@ export function dungeonToCypher(layout: DungeonLayout): string {
     lines.push(
       `CREATE (${e.id})-[:IN_ZONE {slot: '${esc(e.slot)}'}]->(${e.zoneId})`
     );
+  }
+
+  // 5. Create WANTS dependencies
+  if (layout.wants && layout.wants.length > 0) {
+    for (const w of layout.wants) {
+      lines.push(`CREATE (${w.heroId})-[:WANTS]->(${w.itemId})`);
+    }
   }
 
   return lines.join("\n") + ";\n";

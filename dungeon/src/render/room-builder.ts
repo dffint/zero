@@ -163,6 +163,23 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
     }
   }
 
+  // 5. Glowing Exit Portal Dais (if this Zone is the level exit)
+  if (state.zone.isExit) {
+    const portalMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.75,
+      roughness: 0.3,
+    });
+    const dais = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.5, 0.14, 24),
+      portalMat
+    );
+    dais.name = "exit_portal_dais";
+    dais.position.set(0, 0.07, 0);
+    group.add(dais);
+  }
+
   return group;
 }
 

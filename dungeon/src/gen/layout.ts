@@ -6,6 +6,7 @@ export interface Zone {
   width: number;
   depth: number;
   biome: string;
+  isExit: boolean;
 }
 
 export interface Connection {
@@ -43,6 +44,7 @@ export interface DungeonLayout {
   zones: Zone[];
   connections: Connection[];
   entities: Entity[];
+  wants: Array<{ heroId: string; itemId: string }>;
 }
 
 // Fast deterministic PRNG (Mulberry32)
@@ -91,6 +93,7 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
       width: 8 + Math.floor(rng() * 3) * 2, // 8, 10, or 12
       depth: 8 + Math.floor(rng() * 3) * 2,
       biome: biomeForCoords(x, y),
+      isExit: false,
     };
     zones.push(zone);
     grid.set(`${x},${y}`, zone);
@@ -191,6 +194,25 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
     connections[connections.length - 1]!.locked = true;
   }
 
+  // Mark the deepest zone as the level exit
+  const exitZone = zones[zones.length - 1]!;
+  exitZone.isExit = true;
+  exitZone.name = "Exit Sanctum";
+
+  const wants: Array<{ heroId: string; itemId: string }> = [];
+  if (zones.length > 2) {
+    entities.push({
+      id: "item_potion",
+      name: "Healing Potion",
+      kind: "item",
+      glb: "potion.glb",
+      zoneId: zones[2]!.id,
+      slot: "south_west",
+      state: "floor",
+    });
+    wants.push({ heroId: "h0", itemId: "item_potion" });
+  }
+
   return {
     seed,
     activeHeroId: heroes[0]!.id,
@@ -198,5 +220,6 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
     zones,
     connections,
     entities,
+    wants,
   };
 }

@@ -105,6 +105,30 @@
       team-roster button[aria-pressed="true"] {
         outline: 2px solid #8ee86b;
       }
+      victory-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 12, 16, 0.82);
+        place-items: center;
+        z-index: 50;
+      }
+      victory-overlay[open] {
+        display: grid;
+      }
+      .victory-card {
+        background: #181a20;
+        border: 1px solid #facc15;
+        border-radius: 8px;
+        padding: 1.5rem 2rem;
+        max-width: 380px;
+        text-align: center;
+      }
+      .victory-card ul {
+        list-style: none;
+        padding: 0;
+        margin: 1rem 0;
+      }
     </style>
   </head>
   <body>
@@ -113,6 +137,7 @@
     <inventory-drawer></inventory-drawer>
     <team-roster></team-roster>
     <action-palette></action-palette>
+    <victory-overlay></victory-overlay>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

@@ -8,6 +8,7 @@ import { ActionPalette } from "./ui/action-palette";
 import { DungeonMinimap } from "./ui/minimap";
 import { InventoryDrawer } from "./ui/inventory-drawer";
 import { TeamRoster } from "./ui/team-roster";
+import { VictoryOverlay } from "./ui/victory-overlay";
 
 // 1. Register Web Components
 customElements.define("dungeon-viewport", DungeonViewport);
@@ -15,6 +16,7 @@ customElements.define("action-palette", ActionPalette);
 customElements.define("dungeon-minimap", DungeonMinimap);
 customElements.define("inventory-drawer", InventoryDrawer);
 customElements.define("team-roster", TeamRoster);
+customElements.define("victory-overlay", VictoryOverlay);
 
 async function loadBootstrapCypher(seed = "seed-01"): Promise<string> {
   try {
@@ -45,6 +47,7 @@ async function bootstrap() {
   const minimap = document.querySelector<DungeonMinimap>("dungeon-minimap");
   const drawer = document.querySelector<InventoryDrawer>("inventory-drawer");
   const rosterEl = document.querySelector<TeamRoster>("team-roster");
+  const victory = document.querySelector<VictoryOverlay>("victory-overlay");
 
   if (!viewport || !palette) {
     throw new Error("Missing <dungeon-viewport> or <action-palette> in index.html");
@@ -61,6 +64,11 @@ async function bootstrap() {
   if (rosterEl) {
     rosterEl.init(repo, bus);
   }
+  if (victory) {
+    victory.init(repo, bus, () => {
+      void bootstrap(`seed-${Math.floor(Math.random()*1000)}`, 1);
+    });
+  }
 
   // Trigger initial render for both 3D viewport and action buttons
   await Promise.all([
@@ -69,6 +77,7 @@ async function bootstrap() {
     minimap?.refresh(),
     drawer?.refresh(),
     rosterEl?.refresh(),
+    victory?.refresh(),
   ]);
 }
 

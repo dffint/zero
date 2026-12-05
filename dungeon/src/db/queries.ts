@@ -95,6 +95,7 @@ export class DungeonRepository {
       OPTIONAL MATCH (z)-[exit:CONNECTS_TO]-(next:Zone)
       OPTIONAL MATCH (e:Entity)-[loc:IN_ZONE]->(z)
       OPTIONAL MATCH (ally:Hero)-[allyLoc:IN_ZONE]->(z) WHERE ally.id <> $heroId
+      OPTIONAL MATCH (h)-[:WANTS]->(req:Entity) WHERE NOT (h)-[:CARRIES]->(req)
       RETURN z.id AS id,
              z.name AS name,
              z.x AS x,
@@ -102,6 +103,7 @@ export class DungeonRepository {
              z.width AS width,
              z.depth AS depth,
              z.biome AS biome,
+             z.isExit AS isExit,
              collect(DISTINCT {
                targetId: next.id,
                type: exit.type,
@@ -124,7 +126,8 @@ export class DungeonRepository {
                glb: ally.glb,
                state: ally.role,
                slot: allyLoc.slot
-             }) AS teammates
+             }) AS teammates,
+             collect(DISTINCT req.name) AS unmetWants
     `;
 
     const rows = await this.driver.query<Record<string, unknown>>(cypher, {
@@ -145,6 +148,7 @@ export class DungeonRepository {
           width: Number(row[4]),
           depth: Number(row[5]),
           biome: String(row[6] ?? "stone"),
+          isExit: Boolean(row[7]),
         }
       : {
           id: String(row.id),
@@ -154,11 +158,14 @@ export class DungeonRepository {
           width: Number(row.width),
           depth: Number(row.depth),
           biome: String(row.biome ?? "stone"),
+          isExit: Boolean(row.isExit),
         };
 
-    const rawExits = (isArr ? row[7] : row.exits) as RoomExit[] | undefined;
-    const rawEntities = (isArr ? row[8] : row.entities) as RoomEntity[] | undefined;
-    const rawTeammates = (isArr ? row[9] : row.teammates) as RoomEntity[] | undefined;
+    const rawExits = (isArr ? row[8] : row.exits) as RoomExit[] | undefined;
+    const rawEntities = (isArr ? row[9] : row.entities) as RoomEntity[] | undefined;
+    const rawTeammates = (isArr ? row[10] : row.teammates) as RoomEntity[] | undefined;
+    const rawUnmetWants = (isArr ? row[11] : row.unmetWants) as string[] | undefined;
+    const unmetWants = (rawUnmetWants ?? []).filter(Boolean);
 
     const inventory = await this.getInventory(heroId);
 
@@ -173,7 +180,6 @@ export class DungeonRepository {
     const hasKey = inventory.some((i) => i.kind === "item");
     for (const exit of (rawExits ?? [])) {
       if (!exit || !exit.targetId) continue;
-      const dir = `Move ${exit.dx},${exit.dy}`;
       if (exit.locked) {
         commands.push({
           type: "UNLOCK",
@@ -183,12 +189,14 @@ export class DungeonRepository {
           disabled: !hasKey,
         });
       } else {
+        const disabled = unmetWants.length > 0;
         commands.push({
           type: "MOVE",
-          label: `Move ${exit.targetId}`,
+          label: disabled ? `Move ${exit.targetId} [Needs ${unmetWants.join(", ")}]` : `Move ${exit.targetId}`,
           actorId: heroId,
           targetId: exit.targetId,
           payload: { dx: exit.dx, dy: exit.dy },
+          disabled,
         });
       }
     }
@@ -294,16 +302,20 @@ export class DungeonRepository {
     this.bus.emitStateChanged("item-taken");
   }
 
-  async unlockExit(targetZoneId: string): Promise<void> {
-    const heroId = this.activeHeroId;
+  async unlockExit(heroId: string, targetZoneId: string): Promise<void> {
+    console.log("[DEBUG] unlockExit called:", { heroId, targetZoneId });
+
     const cypher = `
       MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(z:Zone)-[exit:CONNECTS_TO]-(target:Zone {id: $targetZoneId})
-      MATCH (h)-[:CARRIES]->(key:Entity {kind: 'item'})
-      WITH exit, key LIMIT 1
+      MATCH (h)-[:CARRIES]->(key:Entity)
+      WHERE key.kind = 'item' OR key.glb = 'key.glb'
       SET exit.locked = false
       DETACH DELETE key
+      RETURN count(exit) AS unlocked
     `;
-    await this.driver.query(cypher, { heroId, targetZoneId });
+
+    const res = await this.driver.query(cypher, { heroId, targetZoneId });
+    console.log("[DEBUG] unlockExit result:", res);
     this.bus.emitStateChanged("door-unlocked");
   }
 
@@ -406,5 +418,21 @@ export class DungeonRepository {
     `;
     await this.driver.query(cypher, { heroId, itemId, recipientId });
     this.bus.emitStateChanged("item-traded");
+  }
+
+  async checkLevelEscaped(): Promise<boolean> {
+    const cypher = `
+      MATCH (h:Hero)-[:IN_ZONE]->(z:Zone)
+      RETURN count(h) AS totalHeroes,
+             sum(CASE WHEN z.isExit = true THEN 1 ELSE 0 END) AS escapedHeroes
+    `;
+    const rows = await this.driver.query<Record<string, unknown>>(cypher);
+    const row = rows[0];
+    if (!row) return false;
+
+    const isArr = Array.isArray(row);
+    const total = Number(isArr ? row[0] : row.totalHeroes);
+    const escaped = Number(isArr ? row[1] : row.escapedHeroes);
+    return total > 0 && total === escaped;
   }
 }
