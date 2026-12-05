@@ -43,7 +43,7 @@ export interface HeroRoster {
   isActive: boolean;
 }
 
-export type CommandType = "MOVE" | "UNLOCK" | "TAKE" | "INTERACT";
+export type CommandType = "MOVE" | "UNLOCK" | "TAKE" | "INTERACT" | "DROP" | "TRADE";
 
 export interface DungeonCommand {
   type: CommandType;
@@ -360,6 +360,16 @@ export class DungeonRepository {
       case "INTERACT":
         await this.interactEntity(cmd.targetId);
         break;
+      case "DROP":
+        await this.dropItem(cmd.actorId, cmd.targetId);
+        break;
+      case "TRADE":
+        await this.tradeItem(
+          cmd.actorId,
+          cmd.targetId,
+          String(cmd.payload?.recipientId ?? "")
+        );
+        break;
     }
   }
 
@@ -373,5 +383,28 @@ export class DungeonRepository {
     `;
     await this.driver.query(cypher, { heroId, targetZoneId });
     this.bus.emitStateChanged("player-moved", moveDir);
+  }
+
+  async dropItem(heroId: string, itemId: string): Promise<void> {
+    const cypher = `
+      MATCH (h:Hero {id: $heroId})-[rel:CARRIES]->(item:Entity {id: $itemId})
+      MATCH (h)-[:IN_ZONE]->(z:Zone)
+      DELETE rel
+      CREATE (item)-[:IN_ZONE {slot: 'south_west'}]->(z)
+      SET item.state = 'floor'
+    `;
+    await this.driver.query(cypher, { heroId, itemId });
+    this.bus.emitStateChanged("item-dropped");
+  }
+
+  async tradeItem(heroId: string, itemId: string, recipientId: string): Promise<void> {
+    const cypher = `
+      MATCH (h:Hero {id: $heroId})-[rel:CARRIES]->(item:Entity {id: $itemId})
+      MATCH (h)-[:IN_ZONE]->(z:Zone)<-[:IN_ZONE]-(recipient:Hero {id: $recipientId})
+      DELETE rel
+      CREATE (recipient)-[:CARRIES]->(item)
+    `;
+    await this.driver.query(cypher, { heroId, itemId, recipientId });
+    this.bus.emitStateChanged("item-traded");
   }
 }

@@ -105,9 +105,18 @@ describe("Keys, Locked Doors & <inventory-drawer>", () => {
 
   test("<inventory-drawer> renders carried items and toggles open/closed", async () => {
     const mockRepo = {
+      getActiveHeroId: () => "h0",
       getInventory: async () => [
         { id: "k0", name: "Rusty Key", kind: "item", glb: "key.glb", state: "carried", slot: "" },
       ],
+      getRoomState: async () => ({
+        zone: { id: "z0", name: "Entry", x: 0, y: 0, width: 8, depth: 8, biome: "crypt" },
+        exits: [],
+        entities: [],
+        teammates: [],
+        inventory: [],
+        commands: [],
+      }),
     } as unknown as DungeonRepository;
 
     const bus = new DungeonBus();

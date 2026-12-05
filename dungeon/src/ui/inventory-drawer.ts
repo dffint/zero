@@ -13,7 +13,12 @@ export class InventoryDrawer extends HTMLElement {
 
   async refresh() {
     if (!this.repo) return;
-    const items = await this.repo.getInventory();
+    const [items, roomState] = await Promise.all([
+      this.repo.getInventory(),
+      this.repo.getRoomState(),
+    ]);
+    const actorId = this.repo.getActiveHeroId();
+    const teammates = roomState.teammates ?? [];
     const isOpen = this.hasAttribute("open");
 
     this.innerHTML = "";
@@ -36,7 +41,40 @@ export class InventoryDrawer extends HTMLElement {
     } else {
       for (const item of items) {
         const li = document.createElement("li");
-        li.textContent = item.name;
+
+        const label = document.createElement("span");
+        label.textContent = `${item.name} `;
+        li.appendChild(label);
+
+        // DROP Command
+        const dropBtn = document.createElement("button");
+        dropBtn.type = "button";
+        dropBtn.textContent = "Drop";
+        dropBtn.onclick = () =>
+          void this.repo.executeCommand({
+            type: "DROP",
+            label: `Drop ${item.name}`,
+            actorId,
+            targetId: item.id,
+          });
+        li.appendChild(dropBtn);
+
+        // TRADE Commands for each teammate
+        for (const ally of teammates) {
+          const giveBtn = document.createElement("button");
+          giveBtn.type = "button";
+          giveBtn.textContent = `Give → ${ally.name}`;
+          giveBtn.onclick = () =>
+            void this.repo.executeCommand({
+              type: "TRADE",
+              label: `Give → ${ally.name}`,
+              actorId,
+              targetId: item.id,
+              payload: { recipientId: ally.id },
+            });
+          li.appendChild(giveBtn);
+        }
+
         list.appendChild(li);
       }
     }
