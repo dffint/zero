@@ -43,7 +43,13 @@ export class DungeonRepository {
       MATCH (p:Player {id: $playerId})-[:IN_ZONE]->(z:Zone)
       OPTIONAL MATCH (z)-[exit:CONNECTS_TO]-(next:Zone)
       OPTIONAL MATCH (e:Entity)-[loc:IN_ZONE]->(z)
-      RETURN z AS zone,
+      RETURN z.id AS id,
+             z.name AS name,
+             z.x AS x,
+             z.y AS y,
+             z.width AS width,
+             z.depth AS depth,
+             z.biome AS biome,
              collect(DISTINCT {
                targetId: next.id,
                type: exit.type,
@@ -61,20 +67,42 @@ export class DungeonRepository {
              }) AS entities
     `;
 
-    const rows = await this.driver.query<{
-      zone: Zone;
-      exits: RoomExit[];
-      entities: RoomEntity[];
-    }>(cypher, { playerId: this.playerId });
+    const rows = await this.driver.query<Record<string, unknown>>(cypher, {
+      playerId: this.playerId,
+    });
 
     const row = rows[0];
     if (!row) throw new Error(`Player '${this.playerId}' not found in any Zone`);
 
+    // Support both keyed object rows ({ id, name, ... }) and positional array rows ([id, name, ...])
+    const isArr = Array.isArray(row);
+    const zone: Zone = isArr
+      ? {
+          id: String(row[0]),
+          name: String(row[1]),
+          x: Number(row[2]),
+          y: Number(row[3]),
+          width: Number(row[4]),
+          depth: Number(row[5]),
+          biome: String(row[6] ?? "stone"),
+        }
+      : {
+          id: String(row.id),
+          name: String(row.name),
+          x: Number(row.x),
+          y: Number(row.y),
+          width: Number(row.width),
+          depth: Number(row.depth),
+          biome: String(row.biome ?? "stone"),
+        };
+
+    const rawExits = (isArr ? row[7] : row.exits) as RoomExit[] | undefined;
+    const rawEntities = (isArr ? row[8] : row.entities) as RoomEntity[] | undefined;
+
     return {
-      zone: row.zone,
-      // Filter out null records produced by OPTIONAL MATCH when a room has 0 exits/entities
-      exits: (row.exits ?? []).filter((x) => x.targetId != null),
-      entities: (row.entities ?? []).filter((e) => e.id != null),
+      zone,
+      exits: (rawExits ?? []).filter((x) => x && x.targetId != null),
+      entities: (rawEntities ?? []).filter((e) => e && e.id != null),
     };
   }
 

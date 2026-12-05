@@ -1,6 +1,9 @@
 // src/render/viewport.ts
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+
 import type { DungeonBus } from "../bus";
 import type { DungeonRepository } from "../db/queries";
 import { createDungeonMaterials, type RoomMaterials } from "./materials";
@@ -16,6 +19,11 @@ export class DungeonViewport extends HTMLElement {
   private glbCache = new Map<string, THREE.Group>();
   private currentRoomGroup: THREE.Group | null = null;
   private materialsByBiome = new Map<string, RoomMaterials>();
+
+  constructor() {
+    super();
+    this.loader.setMeshoptDecoder(MeshoptDecoder);
+  }
 
   init(repo: DungeonRepository, bus: DungeonBus) {
     this.repo = repo;
@@ -58,9 +66,23 @@ export class DungeonViewport extends HTMLElement {
   private async loadGlb(filename: string): Promise<THREE.Object3D> {
     if (!this.glbCache.has(filename)) {
       const gltf = await this.loader.loadAsync(`/assets/${filename}`);
-      this.glbCache.set(filename, gltf.scene);
+      const model = gltf.scene;
+
+      // Auto-normalize height to ~1.8 units and sit feet flush on y = 0
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      if (size.y > 0) {
+        const scale = 1.8 / size.y;
+        model.scale.setScalar(scale);
+        model.position.y = -box.min.y * scale;
+      }
+
+      this.glbCache.set(filename, model);
     }
-    return this.glbCache.get(filename)!.clone();
+
+    // SkeletonUtils.clone preserves bone rigs on animated/rigged .glb characters
+    return SkeletonUtils.clone(this.glbCache.get(filename)!);
   }
 
   async renderCurrentRoom() {
@@ -83,12 +105,12 @@ export class DungeonViewport extends HTMLElement {
     for (const entity of state.entities) {
       try {
         const model = await this.loadGlb(entity.glb);
-        model.position.copy(
-          resolveSlotPosition(entity.slot, state.zone.width, state.zone.depth)
-        );
+        const pos = resolveSlotPosition(entity.slot, state.zone.width, state.zone.depth);
+        model.position.x += pos.x;
+        model.position.z += pos.z;
         roomGroup.add(model);
-      } catch {
-        // Fallback placeholder mesh if a .glb isn't placed in /public/assets yet
+      } catch (err) {
+        console.warn(`Failed to load /assets/${entity.glb}:`, err);
         const placeholder = new THREE.Mesh(
           new THREE.CapsuleGeometry(0.35, 1.0),
           new THREE.MeshStandardMaterial({ color: 0xc97b42 })

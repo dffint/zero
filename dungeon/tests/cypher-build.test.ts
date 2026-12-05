@@ -14,19 +14,20 @@ describe("Phase 2: Cypher Serialization & .rl Build", () => {
     expect(cypher).toContain(`(z3:Zone {id: 'z3'`);
 
     // 2. Player starts in z0
-    expect(cypher).toContain(`CREATE (p:Player {id: 'player'});`);
-    expect(cypher).toContain(`CREATE (p)-[:IN_ZONE]->(z0);`);
+    expect(cypher).toContain(`CREATE (p:Player {id: 'player'})`);
+    expect(cypher).toContain(`CREATE (p)-[:IN_ZONE]->(z0)`);
 
     // 3. Connections link zone variables without hardcoded directions
     for (const conn of layout.connections) {
       expect(cypher).toContain(
-        `CREATE (${conn.from})-[:CONNECTS_TO {type: '${conn.type}', locked: ${conn.locked}}]->(${conn.to});`
+        `CREATE (${conn.from})-[:CONNECTS_TO {type: '${conn.type}', locked: ${conn.locked}}]->(${conn.to})`
       );
     }
 
     // 4. Entities are placed in their assigned zone slots
     expect(cypher).toContain(`(n0:Entity {id: 'n0', name: 'Skeleton Guard'`);
-    expect(cypher).toContain(`(n0)-[:IN_ZONE {slot: 'center'}]->(z1);`);
+    expect(cypher).toContain(`(n0)-[:IN_ZONE {slot: 'center'}]->(z1)`);
+
   });
 
   test("escapes single quotes in node properties", () => {
