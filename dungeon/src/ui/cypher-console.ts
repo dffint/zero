@@ -208,6 +208,42 @@ export class CypherConsole extends HTMLElement {
         }
 
         if (verb === ":help") {
+          if (tokens[0]) {
+            const targetVerb = tokens[0].startsWith(":") ? tokens[0] : `:${tokens[0]}`;
+            if (targetVerb === ":help") {
+              this.appendLog(`:help [verb]\nShow detailed help for a specific macro, including its Cypher query if applicable.\n\nUsage: :help <verb>\nExample: :help :move`);
+              return;
+            }
+            const rows = await this.driver.query<Record<string, unknown>>(
+              `MATCH (m:Macro {verb: $verb}) OPTIONAL MATCH (m)-[r:HAS_ARG]->(a:Arg) RETURN m.usage AS usage, m.description AS description, m.mode AS mode, m.commandType AS commandType, m.systemAction AS systemAction, m.cypher AS cypher, collect({pos:r.pos,name:a.name,kind:a.kind}) AS args`,
+              { verb: targetVerb }
+            );
+            const r = rows[0];
+            if (!r) {
+              this.appendLog(`Unknown macro '${targetVerb}'.`, "error");
+              return;
+            }
+            const row = Array.isArray(r) ? r : r;
+            const usage = Array.isArray(r) ? r[0] : r.usage;
+            const description = Array.isArray(r) ? r[1] : r.description;
+            const mode = Array.isArray(r) ? r[2] : r.mode;
+            const commandType = Array.isArray(r) ? r[3] : r.commandType;
+            const systemAction = Array.isArray(r) ? r[4] : r.systemAction;
+            const cypher = Array.isArray(r) ? r[5] : r.cypher;
+            const args = Array.isArray(r) ? r[6] : r.args;
+            let out = `${usage}\n${description}\nMode: ${mode}`;
+            if (commandType) out += ` | commandType: ${commandType}`;
+            if (systemAction) out += ` | systemAction: ${systemAction}`;
+            if (args && Array.isArray(args) && args.length) {
+              const argList = args.filter((a:any)=>a && a.name).map((a:any)=>`${a.name} <${a.kind}>`).join(", ");
+              out += `\nArgs: ${argList}`;
+            }
+            if (cypher) {
+              out += `\n\nCypher:\n${cypher}`;
+            }
+            this.appendLog(out);
+            return;
+          }
           const rows = await this.driver.query<Record<string, unknown>>(
             "MATCH (m:Macro) RETURN m.usage AS usage, m.description AS description ORDER BY m.verb"
           );

@@ -122,17 +122,59 @@ for await (const line of console) {
 
     // Dynamic :help queried live from :Macro AST nodes in RelateDB
     if (verb === ":help") {
-      const res = await rpc({
-        type: "CYPHER",
-        cypher: "MATCH (m:Macro) RETURN m.usage AS usage, m.description AS description ORDER BY m.verb",
-      });
-      console.log("\nLoaded Graph DSL Macros (plus :use <heroId> / :h0 / :h1):");
-      for (const r of res.rows ?? []) {
-        const usage = Array.isArray(r) ? r[0] : r.usage;
-        const desc = Array.isArray(r) ? r[1] : r.description;
-        console.log(`  ${String(usage).padEnd(32)} ${desc}`);
+      if (tokens[0]) {
+        const targetVerb = tokens[0].startsWith(":") ? tokens[0] : `:${tokens[0]}`;
+        if (targetVerb === ":help") {
+          console.log(`\n:help [verb]`);
+          console.log("Show detailed help for a specific macro, including its Cypher query if applicable.");
+          console.log("\nUsage: :help <verb>");
+          console.log("Example: :help :move");
+          console.log("");
+          process.stdout.write(`${activeHero}> `);
+          continue;
+        }
+        const res = await rpc({
+          type: "CYPHER",
+          cypher: `MATCH (m:Macro {verb:$verb}) OPTIONAL MATCH (m)-[r:HAS_ARG]->(a:Arg) RETURN m.usage AS usage,m.description AS description,m.mode AS mode,m.commandType AS commandType,m.systemAction AS systemAction,m.cypher AS cypher, collect({pos:r.pos,name:a.name,kind:a.kind}) AS args`,
+          params: { verb: targetVerb },
+        });
+        const r = res.rows?.[0];
+        if (!r) {
+          console.log(`Unknown macro '${targetVerb}'.`);
+        } else {
+          const row = Array.isArray(r) ? r : r;
+          const usage = Array.isArray(r) ? r[0] : r.usage;
+          const description = Array.isArray(r) ? r[1] : r.description;
+          const mode = Array.isArray(r) ? r[2] : r.mode;
+          const commandType = Array.isArray(r) ? r[3] : r.commandType;
+          const systemAction = Array.isArray(r) ? r[4] : r.systemAction;
+          const cypher = Array.isArray(r) ? r[5] : r.cypher;
+          const args = Array.isArray(r) ? r[6] : r.args;
+          console.log(`\n${usage}`);
+          console.log(description);
+          console.log(`Mode: ${mode}${commandType ? ` | commandType: ${commandType}` : ""}${systemAction ? ` | systemAction: ${systemAction}` : ""}`);
+          if (args && args.length) {
+            const argList = args.filter((a:any)=>a && a.name).map((a:any)=>`${a.name} <${a.kind}>`).join(", ");
+            console.log(`Args: ${argList}`);
+          }
+          if (cypher) {
+            console.log(`\nCypher:\n${cypher}`);
+          }
+          console.log("");
+        }
+      } else {
+        const res = await rpc({
+          type: "CYPHER",
+          cypher: "MATCH (m:Macro) RETURN m.usage AS usage, m.description AS description ORDER BY m.verb",
+        });
+        console.log("\nLoaded Graph DSL Macros (plus :use <heroId> / :h0 / :h1):");
+        for (const r of res.rows ?? []) {
+          const usage = Array.isArray(r) ? r[0] : r.usage;
+          const desc = Array.isArray(r) ? r[1] : r.description;
+          console.log(`  ${String(usage).padEnd(32)} ${desc}`);
+        }
+        console.log("");
       }
-      console.log("");
       process.stdout.write(`${activeHero}> `);
       continue;
     }
