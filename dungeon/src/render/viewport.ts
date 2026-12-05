@@ -39,7 +39,7 @@ export class DungeonViewport extends HTMLElement {
     this.scene.background = new THREE.Color(0x111215);
     this.scene.fog = new THREE.FogExp2(0x111215, 0.045);
 
-    this.camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 100);
+    this.camera = new THREE.PerspectiveCamera(72, width / height, 0.1, 100);
     // Elevated "blobber" perspective looking into the room
     this.camera.position.set(0, 5.2, 6.2);
     this.camera.lookAt(0, 1.0, -1.0);
@@ -85,6 +85,29 @@ export class DungeonViewport extends HTMLElement {
     return SkeletonUtils.clone(this.glbCache.get(filename)!);
   }
 
+  private updateCameraForRoom(width: number, depth: number, dx = 0, dy = -1) {
+    const eyeY = 1.75;
+    const inset = 1.2; // Stand 1.2 units inside the doorway you just entered
+
+    if (dx === 1 && dy === 0) {
+      // Entered heading East -> stand at West wall, look East
+      this.camera.position.set(-width / 2 + inset, eyeY, 0);
+      this.camera.lookAt(width / 2, 1.5, 0);
+    } else if (dx === 0 && dy === 1) {
+      // Entered heading South -> stand at North wall, look South
+      this.camera.position.set(0, eyeY, -depth / 2 + inset);
+      this.camera.lookAt(0, 1.5, depth / 2);
+    } else if (dx === -1 && dy === 0) {
+      // Entered heading West -> stand at East wall, look West
+      this.camera.position.set(width / 2 - inset, eyeY, 0);
+      this.camera.lookAt(-width / 2, 1.5, 0);
+    } else {
+      // Default / Entered heading North -> stand at South wall, look North
+      this.camera.position.set(0, eyeY, depth / 2 - inset);
+      this.camera.lookAt(0, 1.5, -depth / 2);
+    }
+  }
+
   async renderCurrentRoom() {
     const state = await this.repo.getRoomState();
 
@@ -123,5 +146,6 @@ export class DungeonViewport extends HTMLElement {
 
     this.currentRoomGroup = roomGroup;
     this.scene.add(roomGroup);
+    this.updateCameraForRoom(state.zone.width, state.zone.depth);
   }
 }
