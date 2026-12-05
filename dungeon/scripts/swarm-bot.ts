@@ -191,26 +191,54 @@ export async function runHeroAgent(wsUrl: string, heroId: string, stepDelayMs = 
 
 if (import.meta.main) {
   const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:4000";
+  const seed = Bun.env.SEED;
+  const rooms = Bun.env.ROOMS ? Number(Bun.env.ROOMS) : undefined;
+  const cypherFile = Bun.env.CYPHER_FILE;
   const explicitIds = Bun.env.HERO_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
 
-  let heroIds = explicitIds ?? [];
-  if (heroIds.length === 0) {
-    // Auto-discover active heroes from the server's loaded level
-    const probe = new WebSocket(wsUrl);
-    await new Promise<void>((res) => (probe.onopen = () => res()));
-    heroIds = await new Promise<string[]>((resolve) => {
-      probe.onmessage = (ev) => {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.type === "CYPHER_RESULT") {
-          resolve(msg.rows.map((r: any) => (Array.isArray(r) ? r[0] : r.id)));
-        }
-      };
-      probe.send(JSON.stringify({ type: "CYPHER", cypher: "MATCH (h:Hero) RETURN h.id AS id ORDER BY h.id" }));
+  const setupWs = new WebSocket(wsUrl);
+  const pending = new Map<string, (msg: any) => void>();
+  setupWs.onmessage = (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.reqId && pending.has(msg.reqId)) {
+      pending.get(msg.reqId)!(msg);
+      pending.delete(msg.reqId);
+    }
+  };
+  await new Promise<void>((res) => (setupWs.onopen = () => res()));
+
+  const setupRpc = (payload: Record<string, unknown>): Promise<any> => {
+    const reqId = `setup-${Math.random().toString(36).slice(2, 8)}`;
+    return new Promise((resolve, reject) => {
+      pending.set(reqId, (msg) =>
+        msg.type === "ERROR" ? reject(new Error(msg.message)) : resolve(msg)
+      );
+      setupWs.send(JSON.stringify({ ...payload, reqId }));
     });
-    probe.close();
+  };
+
+  // 1. Optional: reset/load a specific level on the server before running
+  if (seed || cypherFile) {
+    const fs = await import("node:fs");
+    const cypher = cypherFile ? fs.readFileSync(cypherFile, "utf-8") : undefined;
+    const loaded = await setupRpc({ type: "LOAD_LEVEL", seed, rooms, cypher });
+    console.log(`Loaded level (${loaded.roster?.length ?? 0} heroes)`);
   }
 
-  console.log(`Launching swarm for heroes: [${heroIds.join(", ")}] -> ${wsUrl}`);
+  // 2. Discover hero IDs if not explicitly provided
+  let heroIds = explicitIds ?? [];
+  if (heroIds.length === 0) {
+    const res = await setupRpc({
+      type: "CYPHER",
+      cypher: "MATCH (h:Hero) RETURN h.id AS id ORDER BY h.id",
+    });
+    heroIds = res.rows.map((r: any) => (Array.isArray(r) ? r[0] : r.id));
+  }
+
+  setupWs.close();
+
+  // 3. Launch the autonomous swarm
+  console.log(`Launching swarm for [${heroIds.join(", ")}] -> ${wsUrl}`);
   await Promise.all(heroIds.map((id) => runHeroAgent(wsUrl, id, 120)));
   console.log("All swarm agents escaped!");
 }
