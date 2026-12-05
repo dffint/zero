@@ -1,6 +1,7 @@
 import { DungeonBus } from "./bus";
 import { DungeonRepository } from "./db/queries";
 import { RelateWasmDriver } from "./db/relate-driver";
+import { WsGraphDriver } from "./db/ws-driver";
 import { generateDungeon } from "./gen/layout";
 import { dungeonToCypher } from "./gen/to-cypher";
 import { DungeonViewport } from "./render/viewport";
@@ -10,6 +11,7 @@ import { InventoryDrawer } from "./ui/inventory-drawer";
 import { TeamRoster } from "./ui/team-roster";
 import { VictoryOverlay } from "./ui/victory-overlay";
 import { LevelSelect, type LevelManifestEntry } from "./ui/level-select";
+import { CypherConsole } from "./ui/cypher-console";
 
 // 1. Register Web Components
 customElements.define("dungeon-viewport", DungeonViewport);
@@ -19,6 +21,7 @@ customElements.define("inventory-drawer", InventoryDrawer);
 customElements.define("team-roster", TeamRoster);
 customElements.define("victory-overlay", VictoryOverlay);
 customElements.define("level-select", LevelSelect);
+customElements.define("cypher-console", CypherConsole);
 
 async function loadBootstrapCypher(seed = "seed-01"): Promise<string> {
   try {
@@ -36,12 +39,23 @@ async function loadLevel(level: LevelManifestEntry, repo: DungeonRepository, lev
   const cypherScript = await loadBootstrapCypher(seed);
   const driver = await RelateWasmDriver.create(cypherScript);
   repo.setDriver(driver, level.party?.[0]?.id ?? "h0");
+  const consoleEl = document.querySelector<CypherConsole>("cypher-console");
+  consoleEl?.setDriver(driver);
   if (levelSelect) levelSelect.setSelectedId(seed);
 }
 
 async function bootstrap() {
+  const config = await fetch("/api/config").then(r => r.json()).catch(() => ({ wsEnabled: false }));
+  const wsEnabled = config.wsEnabled;
+
   const bus = new DungeonBus();
-  const repo = new DungeonRepository(await RelateWasmDriver.create(await loadBootstrapCypher("floor-01")), bus);
+  let driver: any;
+  if (wsEnabled) {
+    driver = await WsGraphDriver.connect(`ws://${location.host}/ws`, bus);
+  } else {
+    driver = await RelateWasmDriver.create(await loadBootstrapCypher("floor-01"));
+  }
+  const repo = new DungeonRepository(driver, bus);
 
   const levelSelect = document.querySelector<LevelSelect>("level-select");
   const viewport = document.querySelector<DungeonViewport>("dungeon-viewport");
@@ -50,6 +64,7 @@ async function bootstrap() {
   const drawer = document.querySelector<InventoryDrawer>("inventory-drawer");
   const rosterEl = document.querySelector<TeamRoster>("team-roster");
   const victory = document.querySelector<VictoryOverlay>("victory-overlay");
+  const cypherConsole = document.querySelector<CypherConsole>("cypher-console");
 
   if (!viewport || !palette) {
     throw new Error("Missing <dungeon-viewport> or <action-palette> in index.html");
@@ -63,6 +78,19 @@ async function bootstrap() {
   if (victory) {
     victory.init(repo, bus, async () => {
       await loadLevel({ id: `floor-${Math.floor(Math.random()*1000)}`, title: "Next", roomCount: 8 }, repo, levelSelect);
+    });
+  }
+  if (cypherConsole) {
+    cypherConsole.init(repo, driver, bus, async (seed, rooms) => {
+      // In ws mode, send LOAD_LEVEL via driver
+      if (wsEnabled) {
+        await (driver as WsGraphDriver).sendEnvelope({ type: "LOAD_LEVEL", seed, rooms });
+      } else {
+        const layout = generateDungeon(seed, rooms);
+        const newDriver = await RelateWasmDriver.create(dungeonToCypher(layout));
+        repo.setDriver(newDriver, repo.getActiveHeroId());
+        cypherConsole.setDriver(newDriver);
+      }
     });
   }
 

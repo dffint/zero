@@ -1,15 +1,40 @@
 // server.ts
 import homepage from "./index.html";
+import { DungeonBus } from "./src/bus";
+import { DungeonRepository } from "./src/db/queries";
+import { RelateWasmDriver } from "./src/db/relate-driver";
+import { generateDungeon } from "./src/gen/layout";
+import { dungeonToCypher } from "./src/gen/to-cypher";
+import { AgentBridge } from "./src/net/agent-bridge";
+
+const wsEnabled = Bun.argv.includes("--ws") || Bun.env.WS_MODE === "1";
+
+let bridge: AgentBridge | null = null;
+let serverBus: DungeonBus | null = null;
+
+if (wsEnabled) {
+  const initialCypher = dungeonToCypher(generateDungeon("floor-01", 6));
+  const driver = await RelateWasmDriver.create(initialCypher);
+  serverBus = new DungeonBus();
+  const repo = new DungeonRepository(driver, serverBus);
+  bridge = new AgentBridge(repo, driver, serverBus);
+}
 
 const server = Bun.serve({
   port: 3000,
   routes: {
     "/": homepage,
+    "/api/config": () => Response.json({ wsEnabled }),
   },
-  // Serve static assets from ./public (for /dungeons/*.cypher and /assets/*.glb)
-  async fetch(req) {
+  async fetch(req, srv) {
     const url = new URL(req.url);
-    const file = Bun.file(`./public${url.pathname}`);
+
+    // Upgrade WebSocket connections when --ws flag is enabled
+    if (wsEnabled && url.pathname === "/ws") {
+      if (srv.upgrade(req)) return;
+      return new Response("WebSocket upgrade failed", { status: 400 });
+    }
+
     if (url.pathname.startsWith("/assets/")) {
       const assetFile = Bun.file(`.${url.pathname}`);
       if (await assetFile.exists()) {
@@ -19,10 +44,23 @@ const server = Bun.serve({
         return new Response(assetFile, { headers });
       }
     }
-    if (await file.exists()) {
-      return new Response(file);
+
+    const publicFile = Bun.file(`./public${url.pathname}`);
+    if (await publicFile.exists()) {
+      return new Response(publicFile);
     }
+
     return new Response("Not Found", { status: 404 });
+  },
+  websocket: {
+    open(ws) {
+      ws.subscribe("dungeon-events");
+    },
+    async message(ws, message) {
+      if (!bridge) return;
+      const reply = await bridge.handleMessage(String(message));
+      ws.send(reply);
+    },
   },
   development: {
     hmr: true,
@@ -30,4 +68,13 @@ const server = Bun.serve({
   },
 });
 
-console.log(`Dungeon server running at ${server.url}`);
+if (serverBus) {
+  serverBus.addEventListener("state-changed", (ev) => {
+    const reason = (ev as CustomEvent<{ reason: string }>).detail.reason;
+    server.publish("dungeon-events", JSON.stringify({ type: "EVENT", reason }));
+  });
+}
+
+console.log(
+  `Dungeon server running at ${server.url} (mode: ${wsEnabled ? "authoritative-ws" : "offline-wasm"})`
+);
