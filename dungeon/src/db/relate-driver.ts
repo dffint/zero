@@ -1,7 +1,6 @@
 import init, { RelateDb } from "@relate/relate-wasm";
 import wasmUrl from "@relate/relate-wasm/relate_bg.wasm" with { type: "file" };
 import type { GraphDriver } from "./queries";
-import path from "path";
 
 interface RelateWireEnvelope<T> {
   columns: string[];
@@ -13,11 +12,15 @@ export class RelateWasmDriver implements GraphDriver {
   private constructor(private db: RelateDb) {}
 
   static async create(bootstrapCypher?: string): Promise<RelateWasmDriver> {
-    // Pass the bundled HTTP asset path directly so wasm-bindgen doesn't fetch file://
-    const wasmPath = typeof window === "undefined"
-      ? Bun.file(path.resolve(import.meta.dirname, '../../node_modules/@relate/relate-wasm/relate_bg.wasm')).path
-      : wasmUrl;
-    await init({ module_or_path: wasmPath });
+    if (typeof Bun !== "undefined") {
+      // Headless Bun CLI / Test environment: load WASM bytes directly from disk
+      const wasmPath = new URL("../../node_modules/@relate/relate-wasm/relate_bg.wasm", import.meta.url);
+      const wasmBytes = await Bun.file(wasmPath).arrayBuffer();
+      await init({ module_or_path: wasmBytes });
+    } else {
+      // Browser environment: import bundled asset URL
+      await init({ module_or_path: wasmUrl });
+    }
     const db = new RelateDb();
     const driver = new RelateWasmDriver(db);
 
