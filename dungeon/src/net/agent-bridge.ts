@@ -3,6 +3,7 @@ import type { DungeonCommand, DungeonRepository, GraphDriver } from "../db/queri
 import { RelateWasmDriver } from "../db/relate-driver";
 import { generateDungeon } from "../gen/layout";
 import { dungeonToCypher } from "../gen/to-cypher";
+import { kernelToCypher } from "../gen/kernel";
 
 export type AgentIncomingMessage =
   | { type: "OBSERVE"; heroId: string; reqId?: string }
@@ -31,11 +32,14 @@ export class AgentBridge {
 
       switch (msg.type) {
         case "LOAD_LEVEL": {
-          const cypherScript = msg.cypher ?? dungeonToCypher(generateDungeon(msg.seed ?? "ws-arena-01", msg.rooms ?? 8));
-          const newDriver = await RelateWasmDriver.create(cypherScript);
-          // Update repository driver in-place
-          (this.repo as any).setDriver(newDriver);
-          // Also update the bridge's driver reference for CYPHER queries
+          const script = msg.cypher ?? dungeonToCypher(generateDungeon(msg.seed ?? "ws-arena-01", msg.rooms ?? 8));
+          const newDriver = await RelateWasmDriver.create(script);
+          newDriver.runScript(kernelToCypher("core"));
+          // Query first hero before switching driver so setDriver gets a valid initial hero
+          const heroRows = await newDriver.query<Record<string, unknown>>("MATCH (h:Hero) RETURN h.id AS id ORDER BY h.id LIMIT 1");
+          const firstRow = heroRows[0];
+          const firstHeroId = firstRow ? String(Array.isArray(firstRow) ? firstRow[0] : firstRow.id) : "h0";
+          (this.repo as any).setDriver(newDriver, firstHeroId);
           (this as any).driver = newDriver;
           const roster = await this.repo.getTeamRoster();
           this.bus.emitStateChanged("level-loaded");
@@ -77,8 +81,10 @@ export class AgentBridge {
 
         case "CYPHER": {
           const rows = await this.driver.query(msg.cypher, msg.params);
-          // Notify listeners in case the raw Cypher mutated the graph
-          this.bus.emitStateChanged("agent-raw-cypher");
+          const trimmed = (msg.cypher ?? "").trim();
+          if (/^(CREATE|MERGE|DELETE|DETACH|SET|REMOVE)\b/i.test(trimmed)) {
+            this.bus.emitStateChanged("agent-raw-cypher");
+          }
           return JSON.stringify({ type: "CYPHER_RESULT", rows, ...(msg.reqId ? { reqId: msg.reqId } : {}) });
         }
 
@@ -89,6 +95,7 @@ export class AgentBridge {
       return JSON.stringify({
         type: "ERROR",
         message: err instanceof Error ? err.message : String(err),
+        ...(msg?.reqId ? { reqId: msg.reqId } : {}),
       });
     }
   }

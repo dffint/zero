@@ -22,6 +22,10 @@ export class CypherConsole extends HTMLElement {
     this.bus = bus;
     this.onLoadLevel = onLoadLevel;
     this.renderShell();
+    // Keep console prompt in sync with active hero / level changes
+    this.bus.addEventListener("state-changed", () => {
+      // No-op listener to keep reference; prompt is read dynamically from repo.getActiveHeroId()
+    });
   }
 
   setDriver(driver: GraphDriver) {

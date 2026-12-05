@@ -154,6 +154,26 @@
         padding: 0;
         margin: 1rem 0;
       }
+      #swarm-toast {
+        position: fixed;
+        top: 1rem;
+        left: 50%;
+        transform: translateX(-50%) translateY(-10px);
+        background: rgba(15, 17, 23, 0.9);
+        border: 1px solid #facc15;
+        color: #fef08a;
+        padding: 0.45rem 1rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+        z-index: 40;
+      }
+      #swarm-toast.visible {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
       cypher-console {
         position: fixed;
         top: 1rem;
@@ -243,6 +263,7 @@
     <team-roster></team-roster>
     <action-palette></action-palette>
     <victory-overlay></victory-overlay>
+    <div id="swarm-toast"></div>
     <cypher-console></cypher-console>
     <script type="module" src="./src/main.ts"></script>
   </body>

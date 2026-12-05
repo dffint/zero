@@ -240,6 +240,7 @@ if (import.meta.main) {
 
   // 3. Launch the autonomous swarm
   console.log(`Launching swarm for [${heroIds.join(", ")}] -> ${wsUrl}`);
-  await Promise.all(heroIds.map((id) => runHeroAgent(wsUrl, id, 120)));
+  const stepDelay = Bun.env.STEP_DELAY_MS ? Number(Bun.env.STEP_DELAY_MS) : 650;
+  await Promise.all(heroIds.map((id) => runHeroAgent(wsUrl, id, stepDelay)));
   console.log("All swarm agents escaped!");
 }

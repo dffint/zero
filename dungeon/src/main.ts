@@ -1,20 +1,19 @@
 import { DungeonBus } from "./bus";
-import { DungeonRepository } from "./db/queries";
+import { DungeonRepository, type GraphDriver } from "./db/queries";
 import { RelateWasmDriver } from "./db/relate-driver";
 import { WsGraphDriver } from "./db/ws-driver";
+import { kernelToCypher } from "./gen/kernel";
 import { generateDungeon } from "./gen/layout";
 import { dungeonToCypher } from "./gen/to-cypher";
-import { kernelToCypher } from "./gen/kernel";
 import { DungeonViewport } from "./render/viewport";
 import { ActionPalette } from "./ui/action-palette";
-import { DungeonMinimap } from "./ui/minimap";
+import { CypherConsole } from "./ui/cypher-console";
 import { InventoryDrawer } from "./ui/inventory-drawer";
+import { LevelSelect, type LevelManifestEntry } from "./ui/level-select";
+import { DungeonMinimap } from "./ui/minimap";
 import { TeamRoster } from "./ui/team-roster";
 import { VictoryOverlay } from "./ui/victory-overlay";
-import { LevelSelect, type LevelManifestEntry } from "./ui/level-select";
-import { CypherConsole } from "./ui/cypher-console";
 
-// 1. Register Web Components
 customElements.define("dungeon-viewport", DungeonViewport);
 customElements.define("action-palette", ActionPalette);
 customElements.define("dungeon-minimap", DungeonMinimap);
@@ -24,108 +23,124 @@ customElements.define("victory-overlay", VictoryOverlay);
 customElements.define("level-select", LevelSelect);
 customElements.define("cypher-console", CypherConsole);
 
-async function loadBootstrapCypher(seed = "seed-01"): Promise<string> {
-  try {
-    const res = await fetch(`/dungeons/${seed}.cypher`);
-    if (res.ok) return await res.text();
-  } catch {
-    // Fallback to client-side generation if prebuilt seed isn't present
-  }
-  const layout = generateDungeon(seed, 8);
-  return dungeonToCypher(layout);
-}
-
-async function loadLevel(level: LevelManifestEntry, repo: DungeonRepository, levelSelect?: LevelSelect) {
-  const seed = level.id;
-  const cypherScript = await loadBootstrapCypher(seed);
-  const driver = await RelateWasmDriver.create(cypherScript);
-  // Load core kernel pack on boot so :help/:move/etc are always available
-  driver.runScript(kernelToCypher("core"));
-  repo.setDriver(driver, level.party?.[0]?.id ?? "h0");
-  const consoleEl = document.querySelector<CypherConsole>("cypher-console");
-  consoleEl?.setDriver(driver);
-  if (levelSelect) levelSelect.setSelectedId(seed);
-}
-
 async function bootstrap() {
-  const config = await fetch("/api/config").then(r => r.json()).catch(() => ({ wsEnabled: false }));
-  const wsEnabled = config.wsEnabled;
-
   const bus = new DungeonBus();
-  let driver: any;
-  if (wsEnabled) {
-    driver = await WsGraphDriver.connect(`ws://${location.host}/ws`, bus);
-  } else {
-    driver = await RelateWasmDriver.create(await loadBootstrapCypher("floor-01"));
-    driver.runScript(kernelToCypher("core"));
-  }
-  const repo = new DungeonRepository(driver, bus);
 
-  const levelSelect = document.querySelector<LevelSelect>("level-select");
+  const cfg = await fetch("/api/config")
+    .then((r) => r.json())
+    .catch(() => ({ wsEnabled: false }));
+
+  let wsDriver: WsGraphDriver | null = null;
+  let activeDriver: GraphDriver;
+
+  if (cfg.wsEnabled) {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    wsDriver = await WsGraphDriver.connect(`${proto}//${location.host}/ws`, bus);
+    activeDriver = wsDriver;
+  } else {
+    const initialCypher = `${dungeonToCypher(generateDungeon("floor-01", 6))}\n${kernelToCypher("core")}`;
+    activeDriver = await RelateWasmDriver.create(initialCypher);
+  }
+
+  const repo = new DungeonRepository(activeDriver, bus);
+
   const viewport = document.querySelector<DungeonViewport>("dungeon-viewport");
   const palette = document.querySelector<ActionPalette>("action-palette");
   const minimap = document.querySelector<DungeonMinimap>("dungeon-minimap");
   const drawer = document.querySelector<InventoryDrawer>("inventory-drawer");
-  const rosterEl = document.querySelector<TeamRoster>("team-roster");
+  const teamRoster = document.querySelector<TeamRoster>("team-roster");
   const victory = document.querySelector<VictoryOverlay>("victory-overlay");
+  const levelSelect = document.querySelector<LevelSelect>("level-select");
   const cypherConsole = document.querySelector<CypherConsole>("cypher-console");
 
-  if (!viewport || !palette) {
-    throw new Error("Missing <dungeon-viewport> or <action-palette> in index.html");
-  }
+  const loadLevel = async (entry: LevelManifestEntry) => {
+    let cypherScript: string | null = null;
+    if (entry.cypherUrl) {
+      try {
+        const res = await fetch(entry.cypherUrl);
+        if (res.ok) cypherScript = await res.text();
+      } catch {}
+    }
+    if (!cypherScript) {
+      cypherScript = dungeonToCypher(generateDungeon(entry.id, entry.roomCount, entry.party));
+    }
 
-  viewport.init(repo, bus);
-  palette.init(repo, bus);
-  if (minimap) minimap.init(repo, bus);
-  if (drawer) drawer.init(repo, bus);
-  if (rosterEl) rosterEl.init(repo, bus);
-  if (victory) {
-    victory.init(repo, bus, async () => {
-      await loadLevel({ id: `floor-${Math.floor(Math.random()*1000)}`, title: "Next", roomCount: 8 }, repo, levelSelect);
-    });
-  }
-  if (cypherConsole) {
-    cypherConsole.init(repo, driver, bus, async (seed, rooms) => {
-      // In ws mode, send LOAD_LEVEL via driver
-      if (wsEnabled) {
-        await (driver as WsGraphDriver).sendEnvelope({ type: "LOAD_LEVEL", seed, rooms });
-      } else {
-        const layout = generateDungeon(seed, rooms);
-        const newDriver = await RelateWasmDriver.create(dungeonToCypher(layout));
-        newDriver.runScript(kernelToCypher("core"));
-        repo.setDriver(newDriver, repo.getActiveHeroId());
-        cypherConsole.setDriver(newDriver);
+    if (wsDriver) {
+      const res = await wsDriver.sendEnvelope({ type: "LOAD_LEVEL", cypher: cypherScript });
+      const nextHeroId = res.roster?.[0]?.id ?? entry.party?.[0]?.id ?? "h0";
+      repo.setActiveHero(nextHeroId);
+    } else {
+      const localDriver = await RelateWasmDriver.create(`${cypherScript}\n${kernelToCypher("core")}`);
+      repo.setDriver(localDriver, entry.party?.[0]?.id ?? "h0");
+      cypherConsole?.setDriver(localDriver);
+      const roster = await repo.getTeamRoster();
+      if (roster.length > 0) {
+        repo.setActiveHero(roster[0]!.id);
       }
-    });
-  }
+    }
 
-  await levelSelect?.init(async (chosen) => {
-    await loadLevel(chosen, repo, levelSelect);
-    await Promise.all([
-      viewport.renderCurrentRoom(),
-      palette.refresh(),
-      minimap?.refresh(),
-      drawer?.refresh(),
-      rosterEl?.refresh(),
-      victory?.refresh(),
-    ]);
+    levelSelect?.setSelectedId(entry.id);
+  };
+
+  const toastEl = document.getElementById("swarm-toast");
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  bus.addEventListener("state-changed", (ev) => {
+    const detail = (ev as CustomEvent<{ reason: string; actorId?: string; summary?: string }>).detail;
+    if (detail?.reason === "level-loaded") {
+      // Ensure active hero is valid for the new floor before any UI refresh
+      repo.getTeamRoster().then(roster => {
+        if (roster.length > 0 && roster[0]!.id !== repo.getActiveHeroId()) {
+          repo.setActiveHero(roster[0]!.id, true);
+        }
+      }).catch(() => {});
+    }
+    if (detail?.summary && toastEl) {
+      toastEl.textContent = `🤖 ${detail.summary}`;
+      toastEl.classList.add("visible");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("visible"), 2200);
+    }
+    if (detail?.reason === "command-executed" && detail.actorId && detail.actorId !== repo.getActiveHeroId()) {
+      // Update activeHeroId silently so the existing 'command-executed' refresh renders the new hero once
+      repo.setActiveHero(detail.actorId, true);
+    }
   });
 
-  const initialLevel: LevelManifestEntry = levelSelect?.getLevels()[0] ?? {
-    id: "floor-01",
-    title: "Floor 1: Sunken Crypt",
-    roomCount: 6,
-  };
-  await loadLevel(initialLevel, repo, levelSelect);
+  viewport?.init(repo, bus);
+  palette?.init(repo, bus);
+  minimap?.init(repo, bus);
+  drawer?.init(repo, bus);
+  teamRoster?.init(repo, bus);
+  cypherConsole?.init(repo, activeDriver, bus, async (seed, rooms) => {
+    await loadLevel({ id: seed, title: seed, roomCount: rooms });
+  });
 
-  // Trigger initial render
+  await levelSelect?.init((chosen) => void loadLevel(chosen));
+  victory?.init(repo, bus, () => {
+    const levels = levelSelect?.getLevels() ?? [];
+    const next = levels[1] ?? { id: `endless-${Date.now()}`, title: "Endless Floor", roomCount: 10 };
+    void loadLevel(next);
+  });
+
+  const firstLevel = levelSelect?.getLevels()[0] ?? { id: "floor-01", title: "Floor 1", roomCount: 6 };
+
+  if (wsDriver) {
+    const existingRoster = await repo.getTeamRoster();
+    if (existingRoster.length > 0) {
+      repo.setActiveHero(existingRoster[0]!.id);
+    } else {
+      await loadLevel(firstLevel);
+    }
+  } else {
+    await loadLevel(firstLevel);
+  }
+
   await Promise.all([
-    viewport.renderCurrentRoom(),
-    palette.refresh(),
+    viewport?.renderCurrentRoom(),
+    palette?.refresh(),
     minimap?.refresh(),
     drawer?.refresh(),
-    rosterEl?.refresh(),
-    victory?.refresh(),
+    teamRoster?.refresh(),
   ]);
 }
 

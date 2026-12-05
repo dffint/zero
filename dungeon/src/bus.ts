@@ -1,13 +1,18 @@
 export interface StateChangeDetail {
   reason: string;
   moveDir?: { dx: number; dy: number };
+  actorId?: string;
+  summary?: string;
 }
 
 export class DungeonBus extends EventTarget {
-  emitStateChanged(reason: string, moveDir?: { dx: number; dy: number }) {
+  emitStateChanged(
+    reason: string,
+    extra?: { moveDir?: { dx: number; dy: number }; actorId?: string; summary?: string }
+  ) {
     this.dispatchEvent(
       new CustomEvent<StateChangeDetail>("state-changed", {
-        detail: { reason, moveDir },
+        detail: { reason, ...extra },
       })
     );
   }

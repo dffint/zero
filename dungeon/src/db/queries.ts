@@ -90,9 +90,11 @@ export class DungeonRepository {
     this.bus.emitStateChanged("level-loaded");
   }
 
-  setActiveHero(heroId: string): void {
+  setActiveHero(heroId: string, silent = false): void {
     this.activeHeroId = heroId;
-    this.bus.emitStateChanged("hero-switched");
+    if (!silent) {
+      this.bus.emitStateChanged("hero-switched");
+    }
   }
 
   async getRoomState(heroId = this.activeHeroId): Promise<RoomState> {
@@ -140,8 +142,15 @@ export class DungeonRepository {
       heroId,
     });
 
-    const row = rows[0];
-    if (!row) throw new Error(`Hero '${heroId}' not found in any Zone`);
+    let row = rows[0];
+    if (!row) {
+      const roster = await this.getTeamRoster();
+      if (roster.length > 0 && roster[0]!.id !== heroId) {
+        this.activeHeroId = roster[0]!.id;
+        return this.getRoomState(this.activeHeroId);
+      }
+      throw new Error(`Hero '${heroId}' not found in any Zone`);
+    }
 
     // Support both keyed object rows ({ id, name, ... }) and positional array rows ([id, name, ...])
     const isArr = Array.isArray(row);
@@ -265,8 +274,15 @@ export class DungeonRepository {
       heroId,
     });
 
-    const row = rows[0];
-    if (!row) throw new Error(`Minimap state unavailable for '${heroId}'`);
+    let row = rows[0];
+    if (!row) {
+      const roster = await this.getTeamRoster();
+      if (roster.length > 0 && roster[0]!.id !== heroId) {
+        this.activeHeroId = roster[0]!.id;
+        return this.getMinimapState(this.activeHeroId);
+      }
+      throw new Error(`Minimap state unavailable for '${heroId}'`);
+    }
 
     const isArr = Array.isArray(row);
     const currentId = String(isArr ? row[0] : row.currentId);
@@ -389,6 +405,10 @@ export class DungeonRepository {
         );
         break;
     }
+    this.bus.emitStateChanged("command-executed", {
+      actorId: cmd.actorId,
+      summary: `[${cmd.actorId}] ${cmd.label}`,
+    });
   }
 
   private async moveHero(heroId: string, targetZoneId: string, moveDir?: { dx: number; dy: number }): Promise<void> {

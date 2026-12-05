@@ -73,8 +73,16 @@ const server = Bun.serve({
 
 if (serverBus) {
   serverBus.addEventListener("state-changed", (ev) => {
-    const reason = (ev as CustomEvent<{ reason: string }>).detail.reason;
-    server.publish("dungeon-events", JSON.stringify({ type: "EVENT", reason }));
+    const detail = (ev as CustomEvent<{ reason: string; actorId?: string; summary?: string }>).detail;
+    server.publish(
+      "dungeon-events",
+      JSON.stringify({
+        type: "EVENT",
+        reason: detail.reason,
+        actorId: detail.actorId,
+        summary: detail.summary,
+      })
+    );
   });
 }
 

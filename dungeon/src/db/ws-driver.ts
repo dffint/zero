@@ -21,7 +21,10 @@ export class WsGraphDriver implements GraphDriver {
 
       // Broadcast from another client (swarm bot or CLI REPL)
       if (msg.type === "EVENT") {
-        this.bus.emitStateChanged(msg.reason ?? "remote-event");
+        this.bus.emitStateChanged(msg.reason ?? "remote-event", {
+          actorId: msg.actorId,
+          summary: msg.summary,
+        });
       }
     };
   }
@@ -38,7 +41,14 @@ export class WsGraphDriver implements GraphDriver {
   async sendEnvelope(payload: Record<string, unknown>): Promise<any> {
     const reqId = `browser-${++this.reqSeq}`;
     return new Promise((resolve, reject) => {
-      this.pending.set(reqId, { resolve, reject });
+      const timer = setTimeout(() => {
+        this.pending.delete(reqId);
+        reject(new Error(`WsGraphDriver timeout waiting for ${payload.type} (${reqId})`));
+      }, 3000);
+      this.pending.set(reqId, {
+        resolve: (val) => { clearTimeout(timer); resolve(val); },
+        reject: (err) => { clearTimeout(timer); reject(err); },
+      });
       this.ws.send(JSON.stringify({ ...payload, reqId }));
     });
   }
