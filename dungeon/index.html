@@ -45,10 +45,21 @@
         opacity: 0.45;
         cursor: not-allowed;
       }
+      dungeon-minimap {
+        position: fixed;
+        top: 1rem;
+        right: 1rem;
+        background: rgba(15, 17, 23, 0.85);
+        border: 1px solid #2b2f3a;
+        border-radius: 6px;
+        padding: 0.4rem;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
     <dungeon-viewport></dungeon-viewport>
+    <dungeon-minimap></dungeon-minimap>
     <action-palette></action-palette>
     <script type="module" src="./src/main.ts"></script>
   </body>

@@ -12,8 +12,9 @@ export function dungeonToCypher(layout: DungeonLayout): string {
 
   // 1. Create Zone nodes (no semicolons so variables stay bound in one query)
   for (const z of layout.zones) {
+    const visited = z.id === layout.playerZoneId;
     lines.push(
-      `CREATE (${z.id}:Zone {id: '${esc(z.id)}', name: '${esc(z.name)}', x: ${z.x}, y: ${z.y}, width: ${z.width}, depth: ${z.depth}, biome: '${esc(z.biome)}'})`
+      `CREATE (${z.id}:Zone {id: '${esc(z.id)}', name: '${esc(z.name)}', x: ${z.x}, y: ${z.y}, width: ${z.width}, depth: ${z.depth}, biome: '${esc(z.biome)}', visited: ${visited}})`
     );
   }
 

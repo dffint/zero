@@ -5,10 +5,12 @@ import { generateDungeon } from "./gen/layout";
 import { dungeonToCypher } from "./gen/to-cypher";
 import { DungeonViewport } from "./render/viewport";
 import { ActionPalette } from "./ui/action-palette";
+import { DungeonMinimap } from "./ui/minimap";
 
 // 1. Register Web Components
 customElements.define("dungeon-viewport", DungeonViewport);
 customElements.define("action-palette", ActionPalette);
+customElements.define("dungeon-minimap", DungeonMinimap);
 
 async function loadBootstrapCypher(seed = "seed-01"): Promise<string> {
   try {
@@ -30,6 +32,7 @@ async function bootstrap() {
 
   const viewport = document.querySelector<DungeonViewport>("dungeon-viewport");
   const palette = document.querySelector<ActionPalette>("action-palette");
+  const minimap = document.querySelector<DungeonMinimap>("dungeon-minimap");
 
   if (!viewport || !palette) {
     throw new Error("Missing <dungeon-viewport> or <action-palette> in index.html");
@@ -37,9 +40,16 @@ async function bootstrap() {
 
   viewport.init(repo, bus);
   palette.init(repo, bus);
+  if (minimap) {
+    minimap.init(repo, bus);
+  }
 
   // Trigger initial render for both 3D viewport and action buttons
-  await Promise.all([viewport.renderCurrentRoom(), palette.refresh()]);
+  await Promise.all([
+    viewport.renderCurrentRoom(),
+    palette.refresh(),
+    minimap?.refresh(),
+  ]);
 }
 
 bootstrap().catch(console.error);

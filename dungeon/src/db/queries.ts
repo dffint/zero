@@ -31,6 +31,12 @@ export interface RoomState {
   entities: RoomEntity[];
 }
 
+export interface MinimapState {
+  currentId: string;
+  zones: Array<{ id: string; x: number; y: number }>;
+  links: Array<{ x1: number; y1: number; x2: number; y2: number; locked: boolean }>;
+}
+
 export class DungeonRepository {
   constructor(
     private driver: GraphDriver,
@@ -112,6 +118,7 @@ export class DungeonRepository {
       MATCH (target:Zone {id: $targetZoneId})
       DELETE rel
       CREATE (p)-[:IN_ZONE]->(target)
+      SET target.visited = true
     `;
 
     await this.driver.query(cypher, {
@@ -119,6 +126,35 @@ export class DungeonRepository {
       targetZoneId,
     });
     this.bus.emitStateChanged("player-moved");
+  }
+
+  async getMinimapState(): Promise<MinimapState> {
+    const cypher = `
+      MATCH (p:Player {id: $playerId})-[:IN_ZONE]->(current:Zone)
+      MATCH (z:Zone) WHERE z.visited = true
+      OPTIONAL MATCH (z)-[c:CONNECTS_TO]-(neighbor:Zone) WHERE neighbor.visited = true
+      RETURN current.id AS currentId,
+             collect(DISTINCT { id: z.id, x: z.x, y: z.y }) AS zones,
+             collect(DISTINCT { x1: z.x, y1: z.y, x2: neighbor.x, y2: neighbor.y, locked: c.locked }) AS links
+    `;
+
+    const rows = await this.driver.query<Record<string, unknown>>(cypher, {
+      playerId: this.playerId,
+    });
+
+    const row = rows[0];
+    if (!row) throw new Error(`Minimap state unavailable for '${this.playerId}'`);
+
+    const isArr = Array.isArray(row);
+    const currentId = String(isArr ? row[0] : row.currentId);
+    const rawZones = (isArr ? row[1] : row.zones) as MinimapState["zones"] | undefined;
+    const rawLinks = (isArr ? row[2] : row.links) as MinimapState["links"] | undefined;
+
+    return {
+      currentId,
+      zones: (rawZones ?? []).filter((z) => z && z.id != null),
+      links: (rawLinks ?? []).filter((l) => l && l.x2 != null),
+    };
   }
 
   async interactEntity(entityId: string): Promise<void> {

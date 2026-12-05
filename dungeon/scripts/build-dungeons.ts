@@ -11,7 +11,8 @@ export interface BuildOptions {
 }
 
 async function defaultRelateCompiler(cypherPath: string, rlPath: string) {
-  const proc = Bun.spawn(["relate", "build", "--input", cypherPath, "--output", rlPath], {
+  const proc = Bun.spawn(["relate", "--database", rlPath, "query"], {
+    stdin: Bun.file(cypherPath),
     stdout: "inherit",
     stderr: "inherit",
   });
