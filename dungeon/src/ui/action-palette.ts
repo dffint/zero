@@ -62,10 +62,25 @@ export class ActionPalette extends HTMLElement {
         btn.dataset.locked = "true";
       } else {
         btn.textContent = `Move ${dir} (${exit.type})`;
-        btn.onclick = () => this.runAction(() => this.repo.movePlayer(exit.targetId));
+        btn.onclick = () =>
+          this.runAction(() =>
+            this.repo.movePlayer(exit.targetId, { dx: exit.dx, dy: exit.dy })
+          );
       }
       this.appendChild(btn);
     }
+
+    // Camera Turn Controls
+    const turnLeftBtn = document.createElement("button");
+    turnLeftBtn.textContent = "↺ Turn Left";
+    turnLeftBtn.onclick = () => this.bus.emitCameraTurn(Math.PI / 2);
+
+    const turnRightBtn = document.createElement("button");
+    turnRightBtn.textContent = "↻ Turn Right";
+    turnRightBtn.onclick = () => this.bus.emitCameraTurn(-Math.PI / 2);
+
+    this.appendChild(turnLeftBtn);
+    this.appendChild(turnRightBtn);
 
     // 2. Render Entity Interaction Actions
     for (const entity of state.entities) {

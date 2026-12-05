@@ -19,6 +19,9 @@ export class DungeonViewport extends HTMLElement {
   private glbCache = new Map<string, THREE.Group>();
   private currentRoomGroup: THREE.Group | null = null;
   private materialsByBiome = new Map<string, RoomMaterials>();
+  private targetPos = new THREE.Vector3(0, 1.75, 2.7);
+  private targetYaw = 0; // 0 = North (-Z), -PI/2 = East (+X), PI = South (+Z), PI/2 = West (-X)
+  private lastMoveDir: { dx: number; dy: number } = { dx: 0, dy: -1 };
 
   constructor() {
     super();
@@ -29,7 +32,19 @@ export class DungeonViewport extends HTMLElement {
     this.repo = repo;
     this.bus = bus;
     this.setupThree();
-    this.bus.addEventListener("state-changed", () => void this.renderCurrentRoom());
+
+    this.bus.addEventListener("state-changed", (ev) => {
+      const detail = (ev as CustomEvent<{ moveDir?: { dx: number; dy: number } }>).detail;
+      if (detail?.moveDir) {
+        this.lastMoveDir = detail.moveDir;
+      }
+      void this.renderCurrentRoom();
+    });
+
+    this.bus.addEventListener("camera-turn", (ev) => {
+      const detail = (ev as CustomEvent<{ deltaYaw: number }>).detail;
+      this.targetYaw += detail.deltaYaw;
+    });
   }
 
   private setupThree() {
@@ -40,9 +55,8 @@ export class DungeonViewport extends HTMLElement {
     this.scene.fog = new THREE.FogExp2(0x111215, 0.045);
 
     this.camera = new THREE.PerspectiveCamera(72, width / height, 0.1, 100);
-    // Elevated "blobber" perspective looking into the room
-    this.camera.position.set(0, 5.2, 6.2);
-    this.camera.lookAt(0, 1.0, -1.0);
+    this.camera.rotation.order = "YXZ";
+    this.camera.position.copy(this.targetPos);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setSize(width, height);
@@ -56,11 +70,24 @@ export class DungeonViewport extends HTMLElement {
     torch.position.set(0, 3.2, 0);
     this.scene.add(torch);
 
-    const animate = () => {
+    let lastTime = performance.now();
+    const targetQuat = new THREE.Quaternion();
+    const euler = new THREE.Euler(0, 0, 0, "YXZ");
+
+    const animate = (now: number) => {
       requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      // Smoothly glide position and yaw rotation
+      this.camera.position.lerp(this.targetPos, 1 - Math.exp(-10 * dt));
+      euler.set(-0.06, this.targetYaw, 0); // Slight downward tilt (-0.06 rad) to frame floor + NPCs
+      targetQuat.setFromEuler(euler);
+      this.camera.quaternion.slerp(targetQuat, 1 - Math.exp(-12 * dt));
+
       this.renderer.render(this.scene, this.camera);
     };
-    animate();
+    requestAnimationFrame(animate);
   }
 
   private async loadGlb(filename: string): Promise<THREE.Object3D> {
@@ -85,27 +112,24 @@ export class DungeonViewport extends HTMLElement {
     return SkeletonUtils.clone(this.glbCache.get(filename)!);
   }
 
-  private updateCameraForRoom(width: number, depth: number, dx = 0, dy = -1) {
+  private computeEntryPose(width: number, depth: number, dx: number, dy: number) {
     const eyeY = 1.75;
-    const inset = 1.2; // Stand 1.2 units inside the doorway you just entered
+    const inset = 1.3;
 
     if (dx === 1 && dy === 0) {
-      // Entered heading East -> stand at West wall, look East
-      this.camera.position.set(-width / 2 + inset, eyeY, 0);
-      this.camera.lookAt(width / 2, 1.5, 0);
-    } else if (dx === 0 && dy === 1) {
-      // Entered heading South -> stand at North wall, look South
-      this.camera.position.set(0, eyeY, -depth / 2 + inset);
-      this.camera.lookAt(0, 1.5, depth / 2);
-    } else if (dx === -1 && dy === 0) {
-      // Entered heading West -> stand at East wall, look West
-      this.camera.position.set(width / 2 - inset, eyeY, 0);
-      this.camera.lookAt(-width / 2, 1.5, 0);
-    } else {
-      // Default / Entered heading North -> stand at South wall, look North
-      this.camera.position.set(0, eyeY, depth / 2 - inset);
-      this.camera.lookAt(0, 1.5, -depth / 2);
+      // Walked East -> stand inside West entrance facing East
+      return { pos: new THREE.Vector3(-width / 2 + inset, eyeY, 0), yaw: -Math.PI / 2 };
     }
+    if (dx === 0 && dy === 1) {
+      // Walked South -> stand inside North entrance facing South
+      return { pos: new THREE.Vector3(0, eyeY, -depth / 2 + inset), yaw: Math.PI };
+    }
+    if (dx === -1 && dy === 0) {
+      // Walked West -> stand inside East entrance facing West
+      return { pos: new THREE.Vector3(width / 2 - inset, eyeY, 0), yaw: Math.PI / 2 };
+    }
+    // Default / Walked North -> stand inside South entrance facing North
+    return { pos: new THREE.Vector3(0, eyeY, depth / 2 - inset), yaw: 0 };
   }
 
   async renderCurrentRoom() {
@@ -131,6 +155,7 @@ export class DungeonViewport extends HTMLElement {
         const pos = resolveSlotPosition(entity.slot, state.zone.width, state.zone.depth);
         model.position.x += pos.x;
         model.position.z += pos.z;
+        model.lookAt(0, model.position.y, 0);
         roomGroup.add(model);
       } catch (err) {
         console.warn(`Failed to load /assets/${entity.glb}:`, err);
@@ -146,6 +171,15 @@ export class DungeonViewport extends HTMLElement {
 
     this.currentRoomGroup = roomGroup;
     this.scene.add(roomGroup);
-    this.updateCameraForRoom(state.zone.width, state.zone.depth);
+
+    const pose = this.computeEntryPose(
+      state.zone.width,
+      state.zone.depth,
+      this.lastMoveDir.dx,
+      this.lastMoveDir.dy
+    );
+    this.targetPos.copy(pose.pos);
+    this.targetYaw = pose.yaw;
+    this.camera.position.copy(pose.pos);
   }
 }

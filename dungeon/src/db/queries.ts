@@ -112,7 +112,7 @@ export class DungeonRepository {
     };
   }
 
-  async movePlayer(targetZoneId: string): Promise<void> {
+  async movePlayer(targetZoneId: string, moveDir?: { dx: number; dy: number }): Promise<void> {
     const cypher = `
       MATCH (p:Player {id: $playerId})-[rel:IN_ZONE]->(:Zone)
       MATCH (target:Zone {id: $targetZoneId})
@@ -125,7 +125,7 @@ export class DungeonRepository {
       playerId: this.playerId,
       targetZoneId,
     });
-    this.bus.emitStateChanged("player-moved");
+    this.bus.emitStateChanged("player-moved", moveDir);
   }
 
   async getMinimapState(): Promise<MinimapState> {
