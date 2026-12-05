@@ -6,11 +6,13 @@ import { dungeonToCypher } from "./gen/to-cypher";
 import { DungeonViewport } from "./render/viewport";
 import { ActionPalette } from "./ui/action-palette";
 import { DungeonMinimap } from "./ui/minimap";
+import { InventoryDrawer } from "./ui/inventory-drawer";
 
 // 1. Register Web Components
 customElements.define("dungeon-viewport", DungeonViewport);
 customElements.define("action-palette", ActionPalette);
 customElements.define("dungeon-minimap", DungeonMinimap);
+customElements.define("inventory-drawer", InventoryDrawer);
 
 async function loadBootstrapCypher(seed = "seed-01"): Promise<string> {
   try {
@@ -33,6 +35,7 @@ async function bootstrap() {
   const viewport = document.querySelector<DungeonViewport>("dungeon-viewport");
   const palette = document.querySelector<ActionPalette>("action-palette");
   const minimap = document.querySelector<DungeonMinimap>("dungeon-minimap");
+  const drawer = document.querySelector<InventoryDrawer>("inventory-drawer");
 
   if (!viewport || !palette) {
     throw new Error("Missing <dungeon-viewport> or <action-palette> in index.html");
@@ -43,12 +46,16 @@ async function bootstrap() {
   if (minimap) {
     minimap.init(repo, bus);
   }
+  if (drawer) {
+    drawer.init(repo, bus);
+  }
 
   // Trigger initial render for both 3D viewport and action buttons
   await Promise.all([
     viewport.renderCurrentRoom(),
     palette.refresh(),
     minimap?.refresh(),
+    drawer?.refresh(),
   ]);
 }
 

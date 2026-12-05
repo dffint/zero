@@ -146,6 +146,16 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
       rightJamb.name = `jamb_${wall.code}_right`;
       rightJamb.position.set(DOOR_WIDTH / 2, DOOR_HEIGHT / 2, 0);
       wallContainer.add(rightJamb);
+
+      if (exit.locked) {
+        const doorMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(DOOR_WIDTH - 0.1, DOOR_HEIGHT - 0.05, 0.18),
+          new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.85 })
+        );
+        doorMesh.name = `door_${wall.code}_locked`;
+        doorMesh.position.set(0, DOOR_HEIGHT / 2, 0);
+        wallContainer.add(doorMesh);
+      }
     }
 
     while (wallContainer.children.length > 0) {

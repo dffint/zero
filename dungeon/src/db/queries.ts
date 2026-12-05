@@ -19,7 +19,7 @@ export interface RoomExit {
 export interface RoomEntity {
   id: string;
   name: string;
-  kind: "npc" | "prop";
+  kind: "npc" | "prop" | "item";
   glb: string;
   state: string;
   slot: string;
@@ -29,6 +29,7 @@ export interface RoomState {
   zone: Zone;
   exits: RoomExit[];
   entities: RoomEntity[];
+  inventory?: RoomEntity[];
 }
 
 export interface MinimapState {
@@ -105,10 +106,13 @@ export class DungeonRepository {
     const rawExits = (isArr ? row[7] : row.exits) as RoomExit[] | undefined;
     const rawEntities = (isArr ? row[8] : row.entities) as RoomEntity[] | undefined;
 
+    const inventory = await this.getInventory();
+
     return {
       zone,
       exits: (rawExits ?? []).filter((x) => x && x.targetId != null),
       entities: (rawEntities ?? []).filter((e) => e && e.id != null),
+      inventory,
     };
   }
 
@@ -155,6 +159,46 @@ export class DungeonRepository {
       zones: (rawZones ?? []).filter((z) => z && z.id != null),
       links: (rawLinks ?? []).filter((l) => l && l.x2 != null),
     };
+  }
+
+  async getInventory(): Promise<RoomEntity[]> {
+    const cypher = `
+      MATCH (p:Player {id: $playerId})-[:CARRIES]->(item:Entity)
+      RETURN item.id AS id, item.name AS name, item.kind AS kind, item.glb AS glb, item.state AS state
+    `;
+    const rows = await this.driver.query<Record<string, unknown>>(cypher, {
+      playerId: this.playerId,
+    });
+
+    return rows.map((row) =>
+      Array.isArray(row)
+        ? { id: String(row[0]), name: String(row[1]), kind: row[2] as RoomEntity["kind"], glb: String(row[3]), state: String(row[4]), slot: "" }
+        : { id: String(row.id), name: String(row.name), kind: row.kind as RoomEntity["kind"], glb: String(row.glb), state: String(row.state), slot: "" }
+    );
+  }
+
+  async takeItem(itemId: string): Promise<void> {
+    const cypher = `
+      MATCH (p:Player {id: $playerId})
+      MATCH (item:Entity {id: $itemId})-[rel:IN_ZONE]->(:Zone)
+      DELETE rel
+      CREATE (p)-[:CARRIES]->(item)
+      SET item.state = 'carried'
+    `;
+    await this.driver.query(cypher, { playerId: this.playerId, itemId });
+    this.bus.emitStateChanged("item-taken");
+  }
+
+  async unlockExit(targetZoneId: string): Promise<void> {
+    const cypher = `
+      MATCH (p:Player {id: $playerId})-[:IN_ZONE]->(z:Zone)-[exit:CONNECTS_TO]-(target:Zone {id: $targetZoneId})
+      MATCH (p)-[:CARRIES]->(key:Entity {kind: 'item'})
+      WITH exit, key LIMIT 1
+      SET exit.locked = false
+      DETACH DELETE key
+    `;
+    await this.driver.query(cypher, { playerId: this.playerId, targetZoneId });
+    this.bus.emitStateChanged("door-unlocked");
   }
 
   async interactEntity(entityId: string): Promise<void> {

@@ -18,7 +18,7 @@ export interface Connection {
 export interface Entity {
   id: string;
   name: string;
-  kind: "npc" | "prop";
+  kind: "npc" | "prop" | "item";
   glb: string;
   zoneId: string;
   slot: "center" | "north_east" | "south_west";
@@ -115,6 +115,16 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
 
   // Seed a couple of starter entities for MVP interaction
   const entities: Entity[] = [];
+  // Spawn a starter key in z0
+  entities.push({
+    id: "k0",
+    name: "Rusty Key",
+    kind: "item",
+    glb: "key.glb",
+    zoneId: "z0",
+    slot: "south_west",
+    state: "floor",
+  });
   if (zones.length > 1) {
     entities.push({
       id: "n0",
@@ -136,6 +146,11 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
       slot: "north_east",
       state: "closed",
     });
+  }
+
+  // Lock the deepest doorway
+  if (connections.length > 0) {
+    connections[connections.length - 1]!.locked = true;
   }
 
   return {
