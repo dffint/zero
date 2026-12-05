@@ -64,6 +64,10 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
 
   const addZone = (x: number, y: number): Zone => {
     const id = `z${zones.length}`;
+    const dist = Math.abs(x) + Math.abs(y);
+    let biome = "crypt";
+    if (dist === 2) biome = "mossy_ruins";
+    else if (dist >= 3) biome = "obsidian_sanctum";
     const zone: Zone = {
       id,
       name: id === "z0" ? "Entry Chamber" : `Crypt Room ${zones.length}`,
@@ -71,7 +75,7 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
       y,
       width: 8 + Math.floor(rng() * 3) * 2, // 8, 10, or 12
       depth: 8 + Math.floor(rng() * 3) * 2,
-      biome: "stone",
+      biome,
     };
     zones.push(zone);
     grid.set(`${x},${y}`, zone);

@@ -65,7 +65,7 @@ export function buildRoomGroup(state: RoomState, mats: RoomMaterials): THREE.Gro
   // 2. Ceiling Slab
   const ceilingMesh = new THREE.Mesh(
     new THREE.BoxGeometry(width + WALL_THICKNESS, 0.2, depth + WALL_THICKNESS),
-    mats.wallMat
+    mats.ceilingMat
   );
   ceilingMesh.name = "ceiling";
   ceilingMesh.position.y = WALL_HEIGHT + 0.1;

@@ -1,8 +1,50 @@
 import * as THREE from "three";
 
+export interface BiomeTheme {
+  wallBase: string;
+  wallMortar: string;
+  floorBase: string;
+  floorMortar: string;
+  ceilingBase: string;
+  torchColor: number;
+  pattern: "brick" | "cavern";
+}
+
+export const BIOME_THEMES: Record<string, BiomeTheme> = {
+  crypt: {
+    wallBase: "#4b4e54",
+    wallMortar: "#222428",
+    floorBase: "#34373c",
+    floorMortar: "#1b1d20",
+    ceilingBase: "#25272c",
+    torchColor: 0xff944d,
+    pattern: "brick",
+  },
+  mossy_ruins: {
+    wallBase: "#495448",
+    wallMortar: "#253324",
+    floorBase: "#364035",
+    floorMortar: "#1d261c",
+    ceilingBase: "#242b23",
+    torchColor: 0x9be564,
+    pattern: "cavern",
+  },
+  obsidian_sanctum: {
+    wallBase: "#2d2836",
+    wallMortar: "#14111a",
+    floorBase: "#221e29",
+    floorMortar: "#3b1d2a",
+    ceilingBase: "#17141d",
+    torchColor: 0xff5733,
+    pattern: "brick",
+  },
+};
+
 export interface RoomMaterials {
   floorMat: THREE.Material;
   wallMat: THREE.Material;
+  ceilingMat: THREE.Material;
+  torchColor: number;
 }
 
 function createProceduralStoneTexture(baseHex: string, mortarHex: string): THREE.Texture | null {
@@ -14,11 +56,9 @@ function createProceduralStoneTexture(baseHex: string, mortarHex: string): THREE
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  // Base stone fill
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle stone grain noise
   for (let i = 0; i < 3500; i++) {
     const x = Math.random() * 256;
     const y = Math.random() * 256;
@@ -27,7 +67,6 @@ function createProceduralStoneTexture(baseHex: string, mortarHex: string): THREE
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Running-bond stone block mortar lines
   ctx.strokeStyle = mortarHex;
   ctx.lineWidth = 3;
   const rows = 4;
@@ -56,28 +95,29 @@ function createProceduralStoneTexture(baseHex: string, mortarHex: string): THREE
   return tex;
 }
 
-export function createDungeonMaterials(biome = "stone"): RoomMaterials {
-  const isCrypt = biome === "stone";
-  const wallTex = createProceduralStoneTexture(isCrypt ? "#4b4e54" : "#5a4d41", "#222428");
-  const floorTex = createProceduralStoneTexture("#34373c", "#1b1d20");
-
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: wallTex ? 0xffffff : 0x555860,
-    map: wallTex,
-    bumpMap: wallTex,
+function makeMaterial(baseHex: string, mortarHex: string): THREE.Material {
+  const tex = createProceduralStoneTexture(baseHex, mortarHex);
+  return new THREE.MeshStandardMaterial({
+    color: tex ? 0xffffff : 0x555860,
+    map: tex,
+    bumpMap: tex,
     bumpScale: 0.04,
     roughness: 0.85,
     metalness: 0.05,
   });
+}
 
-  const floorMat = new THREE.MeshStandardMaterial({
-    color: floorTex ? 0xffffff : 0x383b40,
-    map: floorTex,
-    bumpMap: floorTex,
-    bumpScale: 0.03,
-    roughness: 0.9,
-    metalness: 0.05,
-  });
+export function createDungeonMaterials(biome = "crypt"): RoomMaterials {
+  const theme = BIOME_THEMES[biome] ?? BIOME_THEMES.crypt;
 
-  return { floorMat, wallMat };
+  const wallMat = makeMaterial(theme.wallBase, theme.wallMortar);
+  const floorMat = makeMaterial(theme.floorBase, theme.floorMortar);
+  const ceilingMat = makeMaterial(theme.ceilingBase, theme.wallMortar);
+
+  return {
+    floorMat,
+    wallMat,
+    ceilingMat,
+    torchColor: theme.torchColor,
+  };
 }

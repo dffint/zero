@@ -19,6 +19,7 @@ export class DungeonViewport extends HTMLElement {
   private glbCache = new Map<string, THREE.Group>();
   private currentRoomGroup: THREE.Group | null = null;
   private materialsByBiome = new Map<string, RoomMaterials>();
+  private torchLight!: THREE.PointLight;
   private targetPos = new THREE.Vector3(0, 1.75, 2.7);
   private targetYaw = 0; // 0 = North (-Z), -PI/2 = East (+X), PI = South (+Z), PI/2 = West (-X)
   private lastMoveDir: { dx: number; dy: number } = { dx: 0, dy: -1 };
@@ -66,9 +67,9 @@ export class DungeonViewport extends HTMLElement {
     const hemi = new THREE.HemisphereLight(0x8fa8c8, 0x2b241d, 0.8);
     this.scene.add(hemi);
 
-    const torch = new THREE.PointLight(0xff944d, 18, 18);
-    torch.position.set(0, 3.2, 0);
-    this.scene.add(torch);
+    this.torchLight = new THREE.PointLight(0xff944d, 18, 18);
+    this.torchLight.position.set(0, 3.2, 0);
+    this.scene.add(this.torchLight);
 
     let lastTime = performance.now();
     const targetQuat = new THREE.Quaternion();
@@ -145,6 +146,8 @@ export class DungeonViewport extends HTMLElement {
       mats = createDungeonMaterials(state.zone.biome);
       this.materialsByBiome.set(state.zone.biome, mats);
     }
+
+    this.torchLight.color.setHex(mats.torchColor);
 
     const roomGroup = buildRoomGroup(state, mats);
 

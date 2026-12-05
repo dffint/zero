@@ -16,7 +16,8 @@ describe("Phase 5: Optional <dungeon-minimap> Web Component", () => {
     const layout = generateDungeon("minimap-seed", 3);
     const cypher = dungeonToCypher(layout);
 
-    expect(cypher).toContain(`CREATE (z0:Zone {id: 'z0', name: 'Entry Chamber', x: 0, y: 0, width: ${layout.zones[0]!.width}, depth: ${layout.zones[0]!.depth}, biome: 'stone', visited: true})`);
+    const z0 = layout.zones[0]!;
+    expect(cypher).toContain(`CREATE (z0:Zone {id: 'z0', name: 'Entry Chamber', x: 0, y: 0, width: ${z0.width}, depth: ${z0.depth}, biome: '${z0.biome}', visited: true})`);
     expect(cypher).toContain(`visited: false})`);
   });
 
