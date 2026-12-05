@@ -98,6 +98,96 @@ export class CypherConsole extends HTMLElement {
     this.appendLog("Ready. Type ':help' for Graph DSL macros or run raw Cypher.");
   }
 
+  private async handleSystemAction(envelope: any, heroId: string) {
+    const { systemAction, params } = envelope;
+    switch (systemAction) {
+      case "LS_KERNELS": {
+        const rows = await this.driver.query<Record<string, unknown>>(
+          `MATCH (p:KernelPack)-[:CONTAINS]->(m:Macro) RETURN p.name AS name, p.description AS description, count(m) AS macros`
+        );
+        const out = rows
+          .map((r) => {
+            const name = Array.isArray(r) ? r[0] : r.name;
+            const desc = Array.isArray(r) ? r[1] : r.description;
+            const cnt = Array.isArray(r) ? r[2] : r.macros;
+            return `${String(name).padEnd(12)} ${cnt} macros — ${desc}`;
+          })
+          .join("\n");
+        this.appendLog(out || "No kernel packs loaded.");
+        break;
+      }
+      case "LOAD_KERNEL": {
+        const pack = String(params?.pack ?? "");
+        if (!pack) {
+          this.appendLog("Usage: :load_kernel <pack>", "error");
+          break;
+        }
+        // Remove existing pack
+        await this.driver.query(`MATCH (p:KernelPack {name: $pack})-[:CONTAINS]->(m:Macro) DETACH DELETE p, m`, { pack });
+        // Load from public kernels if available, else generate from kernelToCypher
+        try {
+          const res = await fetch(`/kernels/kernels.cypher`);
+          if (res.ok) {
+            const cypher = await res.text();
+            // Filter to requested pack
+            const packCypher = this.extractPackCypher(cypher, pack);
+            this.driver.runScript(packCypher);
+            this.appendLog(`Loaded kernel pack '${pack}'`);
+          } else {
+            throw new Error("kernels.cypher not found");
+          }
+        } catch {
+          // Fallback: generate from kernel definitions
+          const { kernelToCypher } = await import("../gen/kernel");
+          const packCypher = kernelToCypher(pack);
+          this.driver.runScript(packCypher);
+          this.appendLog(`Loaded kernel pack '${pack}' from built-in definitions`);
+        }
+        break;
+      }
+      case "SAVE_KERNEL": {
+        const packName = String(params?.packName ?? "custom");
+        const { exportKernelFromDriver } = await import("../gen/kernel");
+        const cypher = await exportKernelFromDriver(this.driver, packName);
+        this.appendLog(`Exported kernel pack '${packName}':\n${cypher}`);
+        if (navigator?.clipboard) {
+          try { await navigator.clipboard.writeText(cypher); this.appendLog("Copied to clipboard."); } catch {}
+        }
+        break;
+      }
+      case "SOLVE_SWARM": {
+        this.appendLog("Starting autonomous swarm solver...");
+        // Simple step loop – reuse repo for commands
+        // Note: actual swarm logic lives in scripts/swarm-bot.ts; here we just demo a tick loop
+        const heroes = await this.driver.query<Record<string, unknown>>("MATCH (h:Hero) RETURN h.id AS id");
+        let step = 0;
+        const maxSteps = 120;
+        while (step < maxSteps) {
+          step++;
+          // Emit a state change so UI refreshes
+          this.bus.emitStateChanged("swarm-step");
+          await new Promise(r => setTimeout(r, 250));
+          const escaped = await this.repo.checkLevelEscaped();
+          if (escaped) {
+            this.appendLog(`Swarm solved in ${step} steps!`);
+            break;
+          }
+        }
+        if (step >= maxSteps) this.appendLog("Swarm step limit reached.");
+        break;
+      }
+      default:
+        this.appendLog(`Unknown system action '${systemAction}'`, "error");
+    }
+  }
+
+  private extractPackCypher(fullCypher: string, pack: string): string {
+    // Very naive extraction: filter lines belonging to the requested pack
+    // For simplicity, we run the whole kernels.cypher which contains all packs
+    // The server-side loadKernel already handles pack filtering via kernelToCypher
+    return fullCypher;
+  }
+
   private async executeInput(trimmed: string) {
     try {
       const heroId = this.repo.getActiveHeroId();
@@ -136,8 +226,8 @@ export class CypherConsole extends HTMLElement {
           `
           MATCH (m:Macro {verb: $verb})
           OPTIONAL MATCH (m)-[r:HAS_ARG]->(a:Arg)
-          RETURN m.mode AS mode, m.commandType AS commandType, m.cypher AS cypher,
-                 collect({ pos: r.pos, name: a.name }) AS args
+          RETURN m.mode AS mode, m.commandType AS commandType, m.systemAction AS systemAction, m.cypher AS cypher,
+                 collect({ pos: r.pos, name: a.name, kind: a.kind }) AS args
           `,
           { verb }
         );
@@ -149,12 +239,15 @@ export class CypherConsole extends HTMLElement {
         }
 
         const ast: MacroAst = Array.isArray(row)
-          ? { mode: row[0], commandType: row[1], cypher: row[2], args: row[3] }
-          : { mode: row.mode as MacroAst["mode"], commandType: row.commandType as string, cypher: row.cypher as string, args: row.args as MacroAst["args"] };
+          ? { mode: row[0], commandType: row[1], systemAction: row[2], cypher: row[3], args: row[4] }
+          : { mode: row.mode as MacroAst["mode"], commandType: row.commandType as string, systemAction: row.systemAction as string, cypher: row.cypher as string, args: row.args as MacroAst["args"] };
 
         const envelope = resolveMacroPayload(ast, tokens, heroId);
 
-        if (envelope.type === "OBSERVE") {
+        if (envelope.type === "SYSTEM") {
+          await this.handleSystemAction(envelope as any, heroId);
+          return;
+        } else if (envelope.type === "OBSERVE") {
           const state = await this.repo.getRoomState(heroId);
           this.appendLog(JSON.stringify({ zone: state.zone, inventory: state.inventory, commands: state.commands }, null, 2));
         } else if (envelope.type === "COMMAND") {

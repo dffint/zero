@@ -5,6 +5,7 @@ import { DungeonRepository } from "./src/db/queries";
 import { RelateWasmDriver } from "./src/db/relate-driver";
 import { generateDungeon } from "./src/gen/layout";
 import { dungeonToCypher } from "./src/gen/to-cypher";
+import { kernelToCypher } from "./src/gen/kernel";
 import { AgentBridge } from "./src/net/agent-bridge";
 
 const wsEnabled = Bun.argv.includes("--ws") || Bun.env.WS_MODE === "1";
@@ -15,6 +16,8 @@ let serverBus: DungeonBus | null = null;
 if (wsEnabled) {
   const initialCypher = dungeonToCypher(generateDungeon("floor-01", 6));
   const driver = await RelateWasmDriver.create(initialCypher);
+  // Load core kernel pack on boot
+  driver.runScript(kernelToCypher("core"));
   serverBus = new DungeonBus();
   const repo = new DungeonRepository(driver, serverBus);
   bridge = new AgentBridge(repo, driver, serverBus);

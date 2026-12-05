@@ -4,6 +4,7 @@ import { RelateWasmDriver } from "./db/relate-driver";
 import { WsGraphDriver } from "./db/ws-driver";
 import { generateDungeon } from "./gen/layout";
 import { dungeonToCypher } from "./gen/to-cypher";
+import { kernelToCypher } from "./gen/kernel";
 import { DungeonViewport } from "./render/viewport";
 import { ActionPalette } from "./ui/action-palette";
 import { DungeonMinimap } from "./ui/minimap";
@@ -38,6 +39,8 @@ async function loadLevel(level: LevelManifestEntry, repo: DungeonRepository, lev
   const seed = level.id;
   const cypherScript = await loadBootstrapCypher(seed);
   const driver = await RelateWasmDriver.create(cypherScript);
+  // Load core kernel pack on boot so :help/:move/etc are always available
+  driver.runScript(kernelToCypher("core"));
   repo.setDriver(driver, level.party?.[0]?.id ?? "h0");
   const consoleEl = document.querySelector<CypherConsole>("cypher-console");
   consoleEl?.setDriver(driver);
@@ -54,6 +57,7 @@ async function bootstrap() {
     driver = await WsGraphDriver.connect(`ws://${location.host}/ws`, bus);
   } else {
     driver = await RelateWasmDriver.create(await loadBootstrapCypher("floor-01"));
+    driver.runScript(kernelToCypher("core"));
   }
   const repo = new DungeonRepository(driver, bus);
 
@@ -88,6 +92,7 @@ async function bootstrap() {
       } else {
         const layout = generateDungeon(seed, rooms);
         const newDriver = await RelateWasmDriver.create(dungeonToCypher(layout));
+        newDriver.runScript(kernelToCypher("core"));
         repo.setDriver(newDriver, repo.getActiveHeroId());
         cypherConsole.setDriver(newDriver);
       }

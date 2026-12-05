@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateDungeon, type HeroTemplate } from "../src/gen/layout";
 import { dungeonToCypher } from "../src/gen/to-cypher";
+import { kernelToCypher } from "../src/gen/kernel";
 import type { LevelManifestEntry } from "../src/ui/level-select";
 
 export interface BuildOptions {
@@ -108,6 +109,14 @@ export async function buildCampaignManifest(
 
   const manifestPath = join(outDir, "manifest.json");
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf-8");
+
+  // Generate composable kernel packs
+  const kernelsDir = join("./public", "kernels");
+  mkdirSync(kernelsDir, { recursive: true });
+  const kernelsPath = join(kernelsDir, "kernels.cypher");
+  writeFileSync(kernelsPath, kernelToCypher(), "utf-8");
+  console.log(`Generated kernel packs at ${kernelsPath}`);
+
   return manifestPath;
 }
 

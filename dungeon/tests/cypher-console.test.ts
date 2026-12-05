@@ -16,6 +16,9 @@ describe("<cypher-console> Slide-Out Drawer & Graph AST Execution", () => {
   test("toggles open attribute on 🎮 click and executes :help, :Macro, and hot-reloaded macros", async () => {
     const layout = generateDungeon("console-test-seed", 4);
     const driver = await RelateWasmDriver.create(dungeonToCypher(layout));
+    // Load core kernel for tests
+    const { kernelToCypher } = await import("../src/gen/kernel");
+    driver.runScript(kernelToCypher("core"));
     const bus = new DungeonBus();
     const repo = new DungeonRepository(driver, bus, "h0");
 

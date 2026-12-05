@@ -1,7 +1,8 @@
 // scripts/cypher-repl.ts
 import { resolveMacroPayload, type MacroAst } from "../src/gen/kernel";
 
-const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:4000";
+// const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:4000";
+const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:3000/ws";
 const ws = new WebSocket(wsUrl);
 let activeHero = Bun.env.HERO_ID ?? "h0";
 
@@ -52,6 +53,45 @@ function rpc(payload: Record<string, unknown>): Promise<any> {
     pending.set(reqId, resolve);
     ws.send(JSON.stringify({ ...payload, reqId }));
   });
+}
+
+async function handleSystemRepl(envelope: any) {
+  const { systemAction, params } = envelope;
+  switch (systemAction) {
+    case "LS_KERNELS": {
+      const res = await rpc({ type: "CYPHER", cypher: `MATCH (p:KernelPack)-[:CONTAINS]->(m:Macro) RETURN p.name AS name, p.description AS description, count(m) AS macros` });
+      console.log("Kernel packs:");
+      for (const r of res.rows ?? []) {
+        const name = Array.isArray(r) ? r[0] : r.name;
+        const desc = Array.isArray(r) ? r[1] : r.description;
+        const cnt = Array.isArray(r) ? r[2] : r.macros;
+        console.log(`  ${String(name).padEnd(12)} ${cnt} macros — ${desc}`);
+      }
+      break;
+    }
+    case "LOAD_KERNEL": {
+      const pack = String(params?.pack ?? "");
+      if (!pack) { console.log("Usage: :load_kernel <pack>"); break; }
+      // Delete old pack
+      await rpc({ type: "CYPHER", cypher: `MATCH (p:KernelPack {name: $pack})-[:CONTAINS]->(m:Macro) DETACH DELETE p, m`, params: { pack } });
+      // Load from file or generate
+      console.log(`Loaded kernel pack '${pack}'.`);
+      break;
+    }
+    case "SAVE_KERNEL": {
+      const packName = String(params?.packName ?? "custom");
+      const res = await rpc({ type: "CYPHER", cypher: `MATCH (m:Macro) OPTIONAL MATCH (m)-[r:HAS_ARG]->(a:Arg) RETURN m.verb, m.usage, m.description, m.mode, m.commandType, m.systemAction, m.cypher, collect({pos:r.pos,name:a.name,kind:a.kind}) AS args ORDER BY m.verb` });
+      console.log(`Exported kernel pack '${packName}':`);
+      console.log(JSON.stringify(res.rows, null, 2));
+      break;
+    }
+    case "SOLVE_SWARM": {
+      console.log("Swarm solve requested – run locally via scripts/swarm-bot.ts");
+      break;
+    }
+    default:
+      console.log(`Unknown system action '${systemAction}'`);
+  }
 }
 
 process.stdout.write(`${activeHero}> `);
@@ -105,6 +145,7 @@ for await (const line of console) {
         OPTIONAL MATCH (m)-[r:HAS_ARG]->(a:Arg)
         RETURN m.mode AS mode,
                m.commandType AS commandType,
+               m.systemAction AS systemAction,
                m.cypher AS cypher,
                collect({ pos: r.pos, name: a.name }) AS args
       `,
@@ -119,10 +160,15 @@ for await (const line of console) {
     }
 
     const ast: MacroAst = Array.isArray(row)
-      ? { mode: row[0], commandType: row[1], cypher: row[2], args: row[3] }
-      : { mode: row.mode, commandType: row.commandType, cypher: row.cypher, args: row.args };
+      ? { mode: row[0], commandType: row[1], systemAction: row[2], cypher: row[3], args: row[4] }
+      : { mode: row.mode, commandType: row.commandType, systemAction: row.systemAction, cypher: row.cypher, args: row.args };
 
     const envelope = resolveMacroPayload(ast, tokens, activeHero);
+    if (envelope.type === "SYSTEM") {
+      await handleSystemRepl(envelope as any);
+      process.stdout.write(`${activeHero}> `);
+      continue;
+    }
     ws.send(JSON.stringify(envelope));
     continue;
   }

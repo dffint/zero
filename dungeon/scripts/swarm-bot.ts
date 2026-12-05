@@ -190,7 +190,8 @@ export async function runHeroAgent(wsUrl: string, heroId: string, stepDelayMs = 
 }
 
 if (import.meta.main) {
-  const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:4000";
+  // const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:4000";
+  const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:3000/ws";
   const seed = Bun.env.SEED;
   const rooms = Bun.env.ROOMS ? Number(Bun.env.ROOMS) : undefined;
   const cypherFile = Bun.env.CYPHER_FILE;
