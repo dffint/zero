@@ -55,9 +55,24 @@
         padding: 0.4rem;
         pointer-events: none;
       }
-      inventory-drawer {
+      level-select {
         position: fixed;
         top: 1rem;
+        left: 1rem;
+        z-index: 20;
+      }
+      level-select select {
+        padding: 0.45rem 0.75rem;
+        background: #181a20;
+        color: #e4e6eb;
+        border: 1px solid #3d4454;
+        border-radius: 6px;
+        font-size: 0.9rem;
+        cursor: pointer;
+      }
+      inventory-drawer {
+        position: fixed;
+        top: 3.75rem;
         left: 1rem;
         background: rgba(15, 17, 23, 0.9);
         border: 1px solid #2b2f3a;
@@ -133,6 +148,7 @@
   </head>
   <body>
     <dungeon-viewport></dungeon-viewport>
+    <level-select></level-select>
     <dungeon-minimap></dungeon-minimap>
     <inventory-drawer></inventory-drawer>
     <team-roster></team-roster>

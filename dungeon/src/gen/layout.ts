@@ -37,6 +37,15 @@ export interface Hero {
   maxHp: number;
 }
 
+export interface HeroTemplate {
+  id: string;
+  name: string;
+  role: string;
+  glb: string;
+  hp: number;
+  maxHp: number;
+}
+
 export interface DungeonLayout {
   seed: string;
   activeHeroId: string;
@@ -76,7 +85,12 @@ function biomeForCoords(x: number, y: number): string {
   return "obsidian_sanctum";
 }
 
-export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
+const DEFAULT_PARTY: HeroTemplate[] = [
+  { id: "h0", name: "Aric", role: "fighter", glb: "skeleton.glb", hp: 20, maxHp: 20 },
+  { id: "h1", name: "Lyra", role: "rogue", glb: "skeleton.glb", hp: 14, maxHp: 14 },
+];
+
+export function generateDungeon(seed: string, roomCount = 8, party = DEFAULT_PARTY): DungeonLayout {
   const rng = createRng(seed);
   const zones: Zone[] = [];
   const connections: Connection[] = [];
@@ -163,31 +177,15 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
     });
   }
 
-  const heroes: Hero[] = [
-    {
-      id: "h0",
-      name: "Inky",
-      role: "octopus",
-      glb: "inky.glb",
-      zoneId: "z0",
-      slot: "center",
-      hp: 20,
-      maxHp: 20,
-    },
-  ];
-
-  if (zones.length > 2) {
-    heroes.push({
-      id: "h1",
-      name: "Ellie",
-      role: "elephant",
-      glb: "ellie.glb",
-      zoneId: zones[2]!.id,
-      slot: "north_east",
-      hp: 14,
-      maxHp: 14,
-    });
-  }
+  const slots: Array<Hero["slot"]> = ["center", "north_east", "south_west"];
+  const heroes: Hero[] = party.map((tpl, idx) => {
+    const zoneIdx = Math.min(idx * 2, zones.length - 1);
+    return {
+      ...tpl,
+      zoneId: zones[zoneIdx]!.id,
+      slot: slots[idx % slots.length]!,
+    };
+  });
 
   // Lock the deepest doorway
   if (connections.length > 0) {

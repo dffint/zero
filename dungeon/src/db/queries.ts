@@ -84,6 +84,12 @@ export class DungeonRepository {
     return this.activeHeroId;
   }
 
+  setDriver(driver: GraphDriver, initialHeroId = "h0"): void {
+    this.driver = driver;
+    this.activeHeroId = initialHeroId;
+    this.bus.emitStateChanged("level-loaded");
+  }
+
   setActiveHero(heroId: string): void {
     this.activeHeroId = heroId;
     this.bus.emitStateChanged("hero-switched");

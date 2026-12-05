@@ -23,6 +23,7 @@ export class DungeonViewport extends HTMLElement {
   private targetPos = new THREE.Vector3(0, 1.75, 2.7);
   private targetYaw = 0; // 0 = North (-Z), -PI/2 = East (+X), PI = South (+Z), PI/2 = West (-X)
   private lastMoveDir: { dx: number; dy: number } = { dx: 0, dy: -1 };
+  private renderSeq = 0;
 
   constructor() {
     super();
@@ -134,7 +135,9 @@ export class DungeonViewport extends HTMLElement {
   }
 
   async renderCurrentRoom() {
+    const seq = ++this.renderSeq;
     const state = await this.repo.getRoomState();
+    if (seq !== this.renderSeq) return;
 
     if (this.currentRoomGroup) {
       this.scene.remove(this.currentRoomGroup);
@@ -157,6 +160,10 @@ export class DungeonViewport extends HTMLElement {
     for (const entity of renderables) {
       try {
         const model = await this.loadGlb(entity.glb);
+        if (seq !== this.renderSeq) {
+          disposeRoomGroup(roomGroup);
+          return;
+        }
         const pos = resolveSlotPosition(entity.slot, state.zone.width, state.zone.depth);
         model.position.x += pos.x;
         model.position.z += pos.z;
@@ -172,6 +179,11 @@ export class DungeonViewport extends HTMLElement {
         placeholder.position.set(pos.x, 0.85, pos.z);
         roomGroup.add(placeholder);
       }
+    }
+
+    if (seq !== this.renderSeq) {
+      disposeRoomGroup(roomGroup);
+      return;
     }
 
     this.currentRoomGroup = roomGroup;

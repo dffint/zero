@@ -9,6 +9,7 @@ import { DungeonMinimap } from "./ui/minimap";
 import { InventoryDrawer } from "./ui/inventory-drawer";
 import { TeamRoster } from "./ui/team-roster";
 import { VictoryOverlay } from "./ui/victory-overlay";
+import { LevelSelect, type LevelManifestEntry } from "./ui/level-select";
 
 // 1. Register Web Components
 customElements.define("dungeon-viewport", DungeonViewport);
@@ -17,6 +18,7 @@ customElements.define("dungeon-minimap", DungeonMinimap);
 customElements.define("inventory-drawer", InventoryDrawer);
 customElements.define("team-roster", TeamRoster);
 customElements.define("victory-overlay", VictoryOverlay);
+customElements.define("level-select", LevelSelect);
 
 async function loadBootstrapCypher(seed = "seed-01"): Promise<string> {
   try {
@@ -29,19 +31,19 @@ async function loadBootstrapCypher(seed = "seed-01"): Promise<string> {
   return dungeonToCypher(layout);
 }
 
-async function bootstrap() {
-  const cypherScript = await loadBootstrapCypher("seed-01");
+async function loadLevel(level: LevelManifestEntry, repo: DungeonRepository, levelSelect?: LevelSelect) {
+  const seed = level.id;
+  const cypherScript = await loadBootstrapCypher(seed);
   const driver = await RelateWasmDriver.create(cypherScript);
+  repo.setDriver(driver, level.party?.[0]?.id ?? "h0");
+  if (levelSelect) levelSelect.setSelectedId(seed);
+}
 
+async function bootstrap() {
   const bus = new DungeonBus();
-  const repo = new DungeonRepository(driver, bus);
+  const repo = new DungeonRepository(await RelateWasmDriver.create(await loadBootstrapCypher("floor-01")), bus);
 
-  // Sync activeHeroId to the first real :Hero node in the database before rendering
-  const roster = await repo.getTeamRoster();
-  if (roster.length > 0 && !roster.some((h) => h.id === repo.getActiveHeroId())) {
-    repo.setActiveHero(roster[0]!.id);
-  }
-
+  const levelSelect = document.querySelector<LevelSelect>("level-select");
   const viewport = document.querySelector<DungeonViewport>("dungeon-viewport");
   const palette = document.querySelector<ActionPalette>("action-palette");
   const minimap = document.querySelector<DungeonMinimap>("dungeon-minimap");
@@ -55,22 +57,35 @@ async function bootstrap() {
 
   viewport.init(repo, bus);
   palette.init(repo, bus);
-  if (minimap) {
-    minimap.init(repo, bus);
-  }
-  if (drawer) {
-    drawer.init(repo, bus);
-  }
-  if (rosterEl) {
-    rosterEl.init(repo, bus);
-  }
+  if (minimap) minimap.init(repo, bus);
+  if (drawer) drawer.init(repo, bus);
+  if (rosterEl) rosterEl.init(repo, bus);
   if (victory) {
-    victory.init(repo, bus, () => {
-      void bootstrap(`seed-${Math.floor(Math.random()*1000)}`, 1);
+    victory.init(repo, bus, async () => {
+      await loadLevel({ id: `floor-${Math.floor(Math.random()*1000)}`, title: "Next", roomCount: 8 }, repo, levelSelect);
     });
   }
 
-  // Trigger initial render for both 3D viewport and action buttons
+  await levelSelect?.init(async (chosen) => {
+    await loadLevel(chosen, repo, levelSelect);
+    await Promise.all([
+      viewport.renderCurrentRoom(),
+      palette.refresh(),
+      minimap?.refresh(),
+      drawer?.refresh(),
+      rosterEl?.refresh(),
+      victory?.refresh(),
+    ]);
+  });
+
+  const initialLevel: LevelManifestEntry = levelSelect?.getLevels()[0] ?? {
+    id: "floor-01",
+    title: "Floor 1: Sunken Crypt",
+    roomCount: 6,
+  };
+  await loadLevel(initialLevel, repo, levelSelect);
+
+  // Trigger initial render
   await Promise.all([
     viewport.renderCurrentRoom(),
     palette.refresh(),
