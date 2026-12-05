@@ -7,6 +7,7 @@ import { generateDungeon } from "./src/gen/layout";
 import { dungeonToCypher } from "./src/gen/to-cypher";
 import { kernelToCypher } from "./src/gen/kernel";
 import { AgentBridge } from "./src/net/agent-bridge";
+import { buildKernelBundle } from "./scripts/build-dungeons";
 
 const wsEnabled = Bun.argv.includes("--ws") || Bun.env.WS_MODE === "1";
 
@@ -22,6 +23,9 @@ if (wsEnabled) {
   const repo = new DungeonRepository(driver, serverBus);
   bridge = new AgentBridge(repo, driver, serverBus);
 }
+
+// Ensure kernels bundle is up to date on server start
+await buildKernelBundle("./src/gen/kernels", "./public/kernels", false);
 
 const server = Bun.serve({
   port: 3000,

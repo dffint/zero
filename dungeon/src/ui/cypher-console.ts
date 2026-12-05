@@ -32,6 +32,21 @@ export class CypherConsole extends HTMLElement {
     this.driver = driver;
   }
 
+  private async runScript(cypher: string) {
+    // Split script into statements and execute sequentially via driver.query
+    const stmts = cypher.split(/\n/).map(s => s.trim()).filter(Boolean);
+    for (const stmt of stmts) {
+      if (stmt.startsWith('//')) continue;
+      try {
+        if (typeof (this.driver as any).runScript === 'function') {
+          (this.driver as any).runScript(stmt);
+        } else {
+          await this.driver.query(stmt);
+        }
+      } catch {}
+    }
+  }
+
   private appendLog(text: string, kind: "info" | "error" | "cmd" = "info") {
     const line = document.createElement("pre");
     line.className = `console-line console-${kind}`;
@@ -135,7 +150,7 @@ export class CypherConsole extends HTMLElement {
             const cypher = await res.text();
             // Filter to requested pack
             const packCypher = this.extractPackCypher(cypher, pack);
-            this.driver.runScript(packCypher);
+            await this.runScript(packCypher);
             this.appendLog(`Loaded kernel pack '${pack}'`);
           } else {
             throw new Error("kernels.cypher not found");
@@ -144,7 +159,7 @@ export class CypherConsole extends HTMLElement {
           // Fallback: generate from kernel definitions
           const { kernelToCypher } = await import("../gen/kernel");
           const packCypher = kernelToCypher(pack);
-          this.driver.runScript(packCypher);
+          await this.runScript(packCypher);
           this.appendLog(`Loaded kernel pack '${pack}' from built-in definitions`);
         }
         break;

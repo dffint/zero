@@ -27,8 +27,9 @@ export class AgentBridge {
   }
 
   private async processMessage(raw: string): Promise<string> {
+    let msg: AgentIncomingMessage | undefined;
     try {
-      const msg = JSON.parse(raw) as AgentIncomingMessage;
+      msg = JSON.parse(raw) as AgentIncomingMessage;
 
       switch (msg.type) {
         case "LOAD_LEVEL": {

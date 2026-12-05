@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateDungeon, type HeroTemplate } from "../src/gen/layout";
 import { dungeonToCypher } from "../src/gen/to-cypher";
@@ -62,6 +62,38 @@ export async function defaultRelateCompiler(cypherPath: string, rlPath: string) 
   }
 }
 
+export async function buildKernelBundle(
+  kernelsSrcDir = "./src/gen/kernels",
+  outDir = "./public/kernels",
+  compileRl = true
+) {
+  mkdirSync(outDir, { recursive: true });
+  const files = readdirSync(kernelsSrcDir)
+    .filter((f) => f.endsWith(".cypher"))
+    .sort();
+
+  const combined = files
+    .map((f) => readFileSync(join(kernelsSrcDir, f), "utf-8"))
+    .join("\n\n");
+
+  const kernelsDir = join(outDir, "kernels.cypher");
+  writeFileSync(kernelsDir, combined, "utf-8");
+
+  const tempCypherPath = join(outDir, ".combined-kernels.tmp.cypher");
+  const rlPath = join(outDir, "kernels.rl");
+
+  try {
+    writeFileSync(tempCypherPath, combined, "utf-8");
+    if (compileRl) {
+      await defaultRelateCompiler(tempCypherPath, rlPath);
+    }
+  } finally {
+    rmSync(tempCypherPath, { force: true });
+  }
+
+  return { files, rlPath };
+}
+
 export async function buildDungeonArtifact(opts: BuildOptions) {
   const outDir = opts.outDir ?? "./public/dungeons";
   const roomCount = opts.roomCount ?? 8;
@@ -111,11 +143,8 @@ export async function buildCampaignManifest(
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf-8");
 
   // Generate composable kernel packs
-  const kernelsDir = join("./public", "kernels");
-  mkdirSync(kernelsDir, { recursive: true });
-  const kernelsPath = join(kernelsDir, "kernels.cypher");
-  writeFileSync(kernelsPath, kernelToCypher(), "utf-8");
-  console.log(`Generated kernel packs at ${kernelsPath}`);
+  await buildKernelBundle("./src/gen/kernels", "./public/kernels", compileRl);
+  console.log(`Generated kernel packs at ./public/kernels/kernels.cypher`);
 
   return manifestPath;
 }
