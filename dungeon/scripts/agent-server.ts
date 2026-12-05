@@ -5,6 +5,7 @@ import { DungeonRepository } from "../src/db/queries";
 import { RelateWasmDriver } from "../src/db/relate-driver";
 import { generateDungeon } from "../src/gen/layout";
 import { dungeonToCypher } from "../src/gen/to-cypher";
+import { kernelToCypher } from "../src/gen/kernel";
 import { AgentBridge } from "../src/net/agent-bridge";
 
 export interface AgentServerOptions {
@@ -16,9 +17,14 @@ export interface AgentServerOptions {
 
 export async function startAgentServer(opts: AgentServerOptions = {}) {
   const port = opts.port ?? 4000;
-  const cypherScript = opts.cypherFile
-    ? readFileSync(opts.cypherFile, "utf-8")
-    : dungeonToCypher(generateDungeon(opts.seed ?? "ws-arena-01", opts.rooms ?? 8));
+  let cypherScript: string;
+  if (opts.cypherFile) {
+    const fileCypher = readFileSync(opts.cypherFile, "utf-8");
+    // Ensure kernel DSL is present even for pre-built files
+    cypherScript = `MATCH (n) DETACH DELETE n;\n${kernelToCypher()}\n${fileCypher}`;
+  } else {
+    cypherScript = dungeonToCypher(generateDungeon(opts.seed ?? "ws-arena-01", opts.rooms ?? 8));
+  }
 
   const driver = await RelateWasmDriver.create(cypherScript);
   const bus = new DungeonBus();
