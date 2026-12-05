@@ -28,7 +28,6 @@ export class AgentBridge {
   private async processMessage(raw: string): Promise<string> {
     try {
       const msg = JSON.parse(raw) as AgentIncomingMessage;
-      const reqId = (msg as any).reqId;
 
       switch (msg.type) {
         case "LOAD_LEVEL": {
@@ -40,7 +39,7 @@ export class AgentBridge {
           (this as any).driver = newDriver;
           const roster = await this.repo.getTeamRoster();
           this.bus.emitStateChanged("level-loaded");
-          return JSON.stringify({ type: "LEVEL_LOADED", roster, ...(reqId ? { reqId } : {}) });
+          return JSON.stringify({ type: "LEVEL_LOADED", roster, ...(msg.reqId ? { reqId: msg.reqId } : {}) });
         }
 
         case "OBSERVE": {
@@ -55,7 +54,7 @@ export class AgentBridge {
             room,
             roster,
             escaped,
-            ...(reqId ? { reqId } : {}),
+            ...(msg.reqId ? { reqId: msg.reqId } : {}),
           });
         }
 
@@ -72,7 +71,7 @@ export class AgentBridge {
             room,
             roster,
             escaped,
-            ...(reqId ? { reqId } : {}),
+            ...(msg.reqId ? { reqId: msg.reqId } : {}),
           });
         }
 
@@ -80,17 +79,16 @@ export class AgentBridge {
           const rows = await this.driver.query(msg.cypher, msg.params);
           // Notify listeners in case the raw Cypher mutated the graph
           this.bus.emitStateChanged("agent-raw-cypher");
-          return JSON.stringify({ type: "CYPHER_RESULT", rows, ...(reqId ? { reqId } : {}) });
+          return JSON.stringify({ type: "CYPHER_RESULT", rows, ...(msg.reqId ? { reqId: msg.reqId } : {}) });
         }
 
         default:
-          return JSON.stringify({ type: "ERROR", message: "Unknown message type", ...(reqId ? { reqId } : {}) });
+          return JSON.stringify({ type: "ERROR", message: "Unknown message type", ...(msg.reqId ? { reqId: msg.reqId } : {}) });
       }
     } catch (err) {
       return JSON.stringify({
         type: "ERROR",
         message: err instanceof Error ? err.message : String(err),
-        ...(reqId ? { reqId } : {}),
       });
     }
   }
