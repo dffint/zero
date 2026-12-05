@@ -47,24 +47,25 @@ describe("Keys, Locked Doors & <inventory-drawer>", () => {
   });
 
   test("shows 'Take' for items and enables 'Unlock' only when carrying a key", async () => {
-    const stateWithoutKey: RoomState = {
+    const stateWithoutKey = {
       zone: { id: "z0", name: "Entry", x: 0, y: 0, width: 8, depth: 8, biome: "crypt" },
       exits: [{ targetId: "z1", type: "wooden_door", locked: true, dx: 0, dy: -1 }],
       entities: [
         { id: "k0", name: "Rusty Key", kind: "item", glb: "key.glb", state: "floor", slot: "south_west" },
       ],
       inventory: [],
+      teammates: [],
+      commands: [
+        { type: "UNLOCK", label: "Unlock North", actorId: "h0", targetId: "z1", disabled: true },
+        { type: "TAKE", label: "Take: Rusty Key", actorId: "h0", targetId: "k0" },
+      ],
     };
 
-    let takenId: string | null = null;
-    let unlockedTarget: string | null = null;
+    let executedCmd: any = null;
 
     const mockRepo = {
       getRoomState: async () => stateWithoutKey,
-      takeItem: async (id: string) => { takenId = id; },
-      unlockExit: async (targetId: string) => { unlockedTarget = targetId; },
-      movePlayer: async () => {},
-      interactEntity: async () => {},
+      executeCommand: async (cmd: any) => { executedCmd = cmd; },
     } as unknown as DungeonRepository;
 
     const bus = new DungeonBus();
@@ -76,19 +77,19 @@ describe("Keys, Locked Doors & <inventory-drawer>", () => {
     await palette.refresh();
     let labels = Array.from(palette.querySelectorAll("button")).map((b) => b.textContent?.trim());
     expect(labels).toContain("Take: Rusty Key");
-    expect(labels).toContain("Move North [Locked]");
+    expect(labels).toContain("Unlock North");
 
     const takeBtn = Array.from(palette.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Take: Rusty Key")
     )!;
     takeBtn.click();
     await Bun.sleep(0);
-    expect(takenId).toBe("k0");
+    expect(executedCmd?.type).toBe("TAKE");
+    expect(executedCmd?.targetId).toBe("k0");
 
     // 2. With key in inventory: Unlock North button appears and triggers unlockExit
-    stateWithoutKey.entities = [];
-    stateWithoutKey.inventory = [
-      { id: "k0", name: "Rusty Key", kind: "item", glb: "key.glb", state: "carried", slot: "" },
+    stateWithoutKey.commands = [
+      { type: "UNLOCK", label: "Unlock North", actorId: "h0", targetId: "z1", disabled: false },
     ];
     await palette.refresh();
 
@@ -98,7 +99,8 @@ describe("Keys, Locked Doors & <inventory-drawer>", () => {
     expect(unlockBtn).toBeDefined();
     unlockBtn.click();
     await Bun.sleep(0);
-    expect(unlockedTarget).toBe("z1");
+    expect(executedCmd?.type).toBe("UNLOCK");
+    expect(executedCmd?.targetId).toBe("z1");
   });
 
   test("<inventory-drawer> renders carried items and toggles open/closed", async () => {

@@ -13,9 +13,9 @@ describe("Phase 2: Cypher Serialization & .rl Build", () => {
     expect(cypher).toContain(`CREATE (z0:Zone {id: 'z0', name: 'Entry Chamber', x: 0, y: 0`);
     expect(cypher).toContain(`(z3:Zone {id: 'z3'`);
 
-    // 2. Player starts in z0
-    expect(cypher).toContain(`CREATE (p:Player {id: 'player'})`);
-    expect(cypher).toContain(`CREATE (p)-[:IN_ZONE]->(z0)`);
+    // 2. Heroes start in zones
+    expect(cypher).toContain(`CREATE (h0:Hero {id: 'h0', name: 'Inky'`);
+    expect(cypher).toContain(`CREATE (h0)-[:IN_ZONE {slot: 'center'}]->(z0)`);
 
     // 3. Connections link zone variables without hardcoded directions
     for (const conn of layout.connections) {

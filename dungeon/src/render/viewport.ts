@@ -151,8 +151,10 @@ export class DungeonViewport extends HTMLElement {
 
     const roomGroup = buildRoomGroup(state, mats);
 
-    // Place .glb entities into their semantic slots
-    for (const entity of state.entities) {
+    // Place .glb entities and teammates into their semantic slots
+    const renderables = [...state.entities, ...(state.teammates ?? [])];
+
+    for (const entity of renderables) {
       try {
         const model = await this.loadGlb(entity.glb);
         const pos = resolveSlotPosition(entity.slot, state.zone.width, state.zone.depth);

@@ -81,12 +81,37 @@
         width: 100%;
         margin-bottom: 0.4rem;
       }
+      team-roster {
+        position: fixed;
+        top: 1rem;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 0.5rem;
+        background: rgba(15, 17, 23, 0.9);
+        border: 1px solid #2b2f3a;
+        border-radius: 6px;
+        padding: 0.4rem;
+      }
+      team-roster button {
+        background: #262b36;
+        color: #e4e6eb;
+        border: 1px solid #3d4454;
+        border-radius: 4px;
+        padding: 0.4rem 0.7rem;
+        cursor: pointer;
+        text-align: left;
+      }
+      team-roster button[aria-pressed="true"] {
+        outline: 2px solid #8ee86b;
+      }
     </style>
   </head>
   <body>
     <dungeon-viewport></dungeon-viewport>
     <dungeon-minimap></dungeon-minimap>
     <inventory-drawer></inventory-drawer>
+    <team-roster></team-roster>
     <action-palette></action-palette>
     <script type="module" src="./src/main.ts"></script>
   </body>

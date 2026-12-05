@@ -46,7 +46,8 @@ describe("Phase 1: Procedural Dungeon Layout", () => {
 
   test("places the player in z0 and spawns starter NPCs/props", () => {
     const dungeon = generateDungeon("seed-abc", 5);
-    expect(dungeon.playerZoneId).toBe("z0");
+    expect(dungeon.activeHeroId).toBe("h0");
+    expect(dungeon.heroes.length).toBeGreaterThanOrEqual(1);
     expect(dungeon.entities.length).toBeGreaterThan(0);
   });
 });

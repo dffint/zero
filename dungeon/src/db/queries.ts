@@ -30,6 +30,38 @@ export interface RoomState {
   exits: RoomExit[];
   entities: RoomEntity[];
   inventory?: RoomEntity[];
+  teammates: RoomEntity[];
+  commands: DungeonCommand[];
+}
+
+export interface HeroRoster {
+  id: string;
+  name: string;
+  zoneName: string;
+  hp: number;
+  maxHp: number;
+  isActive: boolean;
+}
+
+export type CommandType = "MOVE" | "UNLOCK" | "TAKE" | "INTERACT";
+
+export interface DungeonCommand {
+  type: CommandType;
+  label: string;
+  actorId: string;
+  targetId: string;
+  disabled?: boolean;
+  payload?: Record<string, unknown>;
+}
+
+export interface HeroSummary {
+  id: string;
+  name: string;
+  role: string;
+  zoneId: string;
+  zoneName: string;
+  hp: number;
+  maxHp: number;
 }
 
 export interface MinimapState {
@@ -39,17 +71,30 @@ export interface MinimapState {
 }
 
 export class DungeonRepository {
+  private activeHeroId: string;
   constructor(
     private driver: GraphDriver,
     private bus: DungeonBus,
-    private playerId = "player"
-  ) {}
+    activeHeroId = "h0"
+  ) {
+    this.activeHeroId = activeHeroId;
+  }
 
-  async getRoomState(): Promise<RoomState> {
+  getActiveHeroId(): string {
+    return this.activeHeroId;
+  }
+
+  setActiveHero(heroId: string): void {
+    this.activeHeroId = heroId;
+    this.bus.emitStateChanged("hero-switched");
+  }
+
+  async getRoomState(heroId = this.activeHeroId): Promise<RoomState> {
     const cypher = `
-      MATCH (p:Player {id: $playerId})-[:IN_ZONE]->(z:Zone)
+      MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(z:Zone)
       OPTIONAL MATCH (z)-[exit:CONNECTS_TO]-(next:Zone)
       OPTIONAL MATCH (e:Entity)-[loc:IN_ZONE]->(z)
+      OPTIONAL MATCH (ally:Hero)-[allyLoc:IN_ZONE]->(z) WHERE ally.id <> $heroId
       RETURN z.id AS id,
              z.name AS name,
              z.x AS x,
@@ -71,15 +116,23 @@ export class DungeonRepository {
                glb: e.glb,
                state: e.state,
                slot: loc.slot
-             }) AS entities
+             }) AS entities,
+             collect(DISTINCT {
+               id: ally.id,
+               name: ally.name,
+               kind: 'npc',
+               glb: ally.glb,
+               state: ally.role,
+               slot: allyLoc.slot
+             }) AS teammates
     `;
 
     const rows = await this.driver.query<Record<string, unknown>>(cypher, {
-      playerId: this.playerId,
+      heroId,
     });
 
     const row = rows[0];
-    if (!row) throw new Error(`Player '${this.playerId}' not found in any Zone`);
+    if (!row) throw new Error(`Hero '${heroId}' not found in any Zone`);
 
     // Support both keyed object rows ({ id, name, ... }) and positional array rows ([id, name, ...])
     const isArr = Array.isArray(row);
@@ -105,36 +158,88 @@ export class DungeonRepository {
 
     const rawExits = (isArr ? row[7] : row.exits) as RoomExit[] | undefined;
     const rawEntities = (isArr ? row[8] : row.entities) as RoomEntity[] | undefined;
+    const rawTeammates = (isArr ? row[9] : row.teammates) as RoomEntity[] | undefined;
 
-    const inventory = await this.getInventory();
+    const inventory = await this.getInventory(heroId);
+
+    const teammates = (rawTeammates ?? [])
+      .filter((t) => t && t.id != null)
+      .map((t, idx) => ({
+        ...t,
+        slot: t.slot === "center" ? (idx % 2 === 0 ? "north_east" : "south_west") : t.slot,
+      }));
+
+    const commands: DungeonCommand[] = [];
+    const hasKey = inventory.some((i) => i.kind === "item");
+    for (const exit of (rawExits ?? [])) {
+      if (!exit || !exit.targetId) continue;
+      const dir = `Move ${exit.dx},${exit.dy}`;
+      if (exit.locked) {
+        commands.push({
+          type: "UNLOCK",
+          label: `Unlock ${exit.targetId}`,
+          actorId: heroId,
+          targetId: exit.targetId,
+          disabled: !hasKey,
+        });
+      } else {
+        commands.push({
+          type: "MOVE",
+          label: `Move ${exit.targetId}`,
+          actorId: heroId,
+          targetId: exit.targetId,
+          payload: { dx: exit.dx, dy: exit.dy },
+        });
+      }
+    }
+    for (const e of (rawEntities ?? [])) {
+      if (!e?.id) continue;
+      if (e.kind === "item") {
+        commands.push({
+          type: "TAKE",
+          label: `Take: ${e.name}`,
+          actorId: heroId,
+          targetId: e.id,
+        });
+      } else {
+        commands.push({
+          type: "INTERACT",
+          label: `Interact: ${e.name} (${e.state})`,
+          actorId: heroId,
+          targetId: e.id,
+        });
+      }
+    }
 
     return {
       zone,
       exits: (rawExits ?? []).filter((x) => x && x.targetId != null),
       entities: (rawEntities ?? []).filter((e) => e && e.id != null),
       inventory,
+      teammates,
+      commands,
     };
   }
 
   async movePlayer(targetZoneId: string, moveDir?: { dx: number; dy: number }): Promise<void> {
     const cypher = `
-      MATCH (p:Player {id: $playerId})-[rel:IN_ZONE]->(:Zone)
+      MATCH (h:Hero {id: $activeHeroId})-[rel:IN_ZONE]->(:Zone)
       MATCH (target:Zone {id: $targetZoneId})
       DELETE rel
-      CREATE (p)-[:IN_ZONE]->(target)
+      CREATE (h)-[:IN_ZONE]->(target)
       SET target.visited = true
     `;
 
     await this.driver.query(cypher, {
-      playerId: this.playerId,
+      activeHeroId: this.activeHeroId,
       targetZoneId,
     });
     this.bus.emitStateChanged("player-moved", moveDir);
   }
 
-  async getMinimapState(): Promise<MinimapState> {
+  async getMinimapState(heroId = this.activeHeroId): Promise<MinimapState> {
     const cypher = `
-      MATCH (p:Player {id: $playerId})-[:IN_ZONE]->(current:Zone)
+      MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(current:Zone)
       MATCH (z:Zone) WHERE z.visited = true
       OPTIONAL MATCH (z)-[c:CONNECTS_TO]-(neighbor:Zone) WHERE neighbor.visited = true
       RETURN current.id AS currentId,
@@ -143,11 +248,11 @@ export class DungeonRepository {
     `;
 
     const rows = await this.driver.query<Record<string, unknown>>(cypher, {
-      playerId: this.playerId,
+      heroId,
     });
 
     const row = rows[0];
-    if (!row) throw new Error(`Minimap state unavailable for '${this.playerId}'`);
+    if (!row) throw new Error(`Minimap state unavailable for '${heroId}'`);
 
     const isArr = Array.isArray(row);
     const currentId = String(isArr ? row[0] : row.currentId);
@@ -161,13 +266,13 @@ export class DungeonRepository {
     };
   }
 
-  async getInventory(): Promise<RoomEntity[]> {
+  async getInventory(heroId = this.activeHeroId): Promise<RoomEntity[]> {
     const cypher = `
-      MATCH (p:Player {id: $playerId})-[:CARRIES]->(item:Entity)
+      MATCH (h:Hero {id: $heroId})-[:CARRIES]->(item:Entity)
       RETURN item.id AS id, item.name AS name, item.kind AS kind, item.glb AS glb, item.state AS state
     `;
     const rows = await this.driver.query<Record<string, unknown>>(cypher, {
-      playerId: this.playerId,
+      heroId,
     });
 
     return rows.map((row) =>
@@ -177,27 +282,28 @@ export class DungeonRepository {
     );
   }
 
-  async takeItem(itemId: string): Promise<void> {
+  async takeItem(heroId: string, itemId: string): Promise<void> {
     const cypher = `
-      MATCH (p:Player {id: $playerId})
+      MATCH (h:Hero {id: $heroId})
       MATCH (item:Entity {id: $itemId})-[rel:IN_ZONE]->(:Zone)
       DELETE rel
-      CREATE (p)-[:CARRIES]->(item)
+      CREATE (h)-[:CARRIES]->(item)
       SET item.state = 'carried'
     `;
-    await this.driver.query(cypher, { playerId: this.playerId, itemId });
+    await this.driver.query(cypher, { heroId, itemId });
     this.bus.emitStateChanged("item-taken");
   }
 
   async unlockExit(targetZoneId: string): Promise<void> {
+    const heroId = this.activeHeroId;
     const cypher = `
-      MATCH (p:Player {id: $playerId})-[:IN_ZONE]->(z:Zone)-[exit:CONNECTS_TO]-(target:Zone {id: $targetZoneId})
-      MATCH (p)-[:CARRIES]->(key:Entity {kind: 'item'})
+      MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(z:Zone)-[exit:CONNECTS_TO]-(target:Zone {id: $targetZoneId})
+      MATCH (h)-[:CARRIES]->(key:Entity {kind: 'item'})
       WITH exit, key LIMIT 1
       SET exit.locked = false
       DETACH DELETE key
     `;
-    await this.driver.query(cypher, { playerId: this.playerId, targetZoneId });
+    await this.driver.query(cypher, { heroId, targetZoneId });
     this.bus.emitStateChanged("door-unlocked");
   }
 
@@ -213,5 +319,59 @@ export class DungeonRepository {
 
     await this.driver.query(cypher, { entityId });
     this.bus.emitStateChanged("entity-interacted");
+  }
+
+  async getTeamRoster(): Promise<HeroRoster[]> {
+    const cypher = `
+      MATCH (h:Hero)
+      OPTIONAL MATCH (h)-[:IN_ZONE]->(z:Zone)
+      RETURN h.id AS id, h.name AS name, coalesce(z.name, 'Unknown') AS zoneName, h.hp AS hp, h.maxHp AS maxHp, h.id = $activeHeroId AS isActive
+    `;
+    const rows = await this.driver.query<Record<string, unknown>>(cypher, { activeHeroId: this.activeHeroId });
+    return rows.map(row => {
+      const isArr = Array.isArray(row);
+      return {
+        id: String(isArr ? row[0] : row.id),
+        name: String(isArr ? row[1] : row.name),
+        zoneName: String(isArr ? row[2] : row.zoneName),
+        hp: Number(isArr ? row[3] : row.hp),
+        maxHp: Number(isArr ? row[4] : row.maxHp),
+        isActive: Boolean(isArr ? row[5] : row.isActive),
+      };
+    });
+  }
+
+  async setActiveHero(heroId: string): Promise<void> {
+    this.activeHeroId = heroId;
+    this.bus.emitStateChanged("hero-switched");
+  }
+
+  async executeCommand(cmd: DungeonCommand): Promise<void> {
+    switch (cmd.type) {
+      case "MOVE":
+        await this.moveHero(cmd.actorId, cmd.targetId, cmd.payload as { dx: number; dy: number } | undefined);
+        break;
+      case "UNLOCK":
+        await this.unlockExit(cmd.actorId, cmd.targetId);
+        break;
+      case "TAKE":
+        await this.takeItem(cmd.actorId, cmd.targetId);
+        break;
+      case "INTERACT":
+        await this.interactEntity(cmd.targetId);
+        break;
+    }
+  }
+
+  private async moveHero(heroId: string, targetZoneId: string, moveDir?: { dx: number; dy: number }): Promise<void> {
+    const cypher = `
+      MATCH (h:Hero {id: $heroId})-[rel:IN_ZONE]->(:Zone)
+      MATCH (target:Zone {id: $targetZoneId})
+      DELETE rel
+      CREATE (h)-[:IN_ZONE {slot: 'center'}]->(target)
+      SET target.visited = true
+    `;
+    await this.driver.query(cypher, { heroId, targetZoneId });
+    this.bus.emitStateChanged("player-moved", moveDir);
   }
 }

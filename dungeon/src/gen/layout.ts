@@ -25,9 +25,21 @@ export interface Entity {
   state: string;
 }
 
+export interface Hero {
+  id: string;
+  name: string;
+  role: string;
+  glb: string;
+  zoneId: string;
+  slot: "center" | "north_east" | "south_west";
+  hp: number;
+  maxHp: number;
+}
+
 export interface DungeonLayout {
   seed: string;
-  playerZoneId: string;
+  activeHeroId: string;
+  heroes: Hero[];
   zones: Zone[];
   connections: Connection[];
   entities: Entity[];
@@ -148,6 +160,32 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
     });
   }
 
+  const heroes: Hero[] = [
+    {
+      id: "h0",
+      name: "Inky",
+      role: "octopus",
+      glb: "inky.glb",
+      zoneId: "z0",
+      slot: "center",
+      hp: 20,
+      maxHp: 20,
+    },
+  ];
+
+  if (zones.length > 2) {
+    heroes.push({
+      id: "h1",
+      name: "Ellie",
+      role: "elephant",
+      glb: "ellie.glb",
+      zoneId: zones[2]!.id,
+      slot: "north_east",
+      hp: 14,
+      maxHp: 14,
+    });
+  }
+
   // Lock the deepest doorway
   if (connections.length > 0) {
     connections[connections.length - 1]!.locked = true;
@@ -155,7 +193,8 @@ export function generateDungeon(seed: string, roomCount = 8): DungeonLayout {
 
   return {
     seed,
-    playerZoneId: "z0",
+    activeHeroId: heroes[0]!.id,
+    heroes,
     zones,
     connections,
     entities,

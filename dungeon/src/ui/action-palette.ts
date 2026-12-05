@@ -51,28 +51,15 @@ export class ActionPalette extends HTMLElement {
     header.textContent = `${state.zone.name} (${state.zone.x}, ${state.zone.y})`;
     this.appendChild(header);
 
-    const hasKey = (state.inventory ?? []).some((i) => i.kind === "item");
-
-    // 1. Render Exit Actions
-    for (const exit of state.exits) {
+    // Render command buttons
+    for (const cmd of state.commands ?? []) {
       const btn = document.createElement("button");
-      const dir = deltaToCardinal(exit.dx, exit.dy);
-
-      if (exit.locked) {
-        if (hasKey) {
-          btn.textContent = `Unlock ${dir}`;
-          btn.onclick = () => this.runAction(() => this.repo.unlockExit(exit.targetId));
-        } else {
-          btn.textContent = `Move ${dir} [Locked]`;
-          btn.disabled = true;
-          btn.dataset.locked = "true";
-        }
+      btn.textContent = cmd.label;
+      if (cmd.disabled) {
+        btn.disabled = true;
+        btn.dataset.locked = "true";
       } else {
-        btn.textContent = `Move ${dir} (${exit.type})`;
-        btn.onclick = () =>
-          this.runAction(() =>
-            this.repo.movePlayer(exit.targetId, { dx: exit.dx, dy: exit.dy })
-          );
+        btn.onclick = () => this.runAction(() => this.repo.executeCommand(cmd));
       }
       this.appendChild(btn);
     }
@@ -88,18 +75,5 @@ export class ActionPalette extends HTMLElement {
 
     this.appendChild(turnLeftBtn);
     this.appendChild(turnRightBtn);
-
-    // 2. Render Entity Interaction Actions
-    for (const entity of state.entities) {
-      const btn = document.createElement("button");
-      if (entity.kind === "item") {
-        btn.textContent = `Take: ${entity.name}`;
-        btn.onclick = () => this.runAction(() => this.repo.takeItem(entity.id));
-      } else {
-        btn.textContent = `Interact: ${entity.name} (${entity.state})`;
-        btn.onclick = () => this.runAction(() => this.repo.interactEntity(entity.id));
-      }
-      this.appendChild(btn);
-    }
   }
 }

@@ -29,8 +29,8 @@ describe("Phase 3: Gameplay Queries & <action-palette>", () => {
 
     expect(executed).toHaveLength(1);
     expect(executed[0]!.cypher).toContain("DELETE rel");
-    expect(executed[0]!.cypher).toContain("CREATE (p)-[:IN_ZONE]->(target)");
-    expect(executed[0]!.params).toEqual({ playerId: "player", targetZoneId: "z1" });
+    expect(executed[0]!.cypher).toContain("CREATE (h)-[:IN_ZONE]->(target)");
+    expect(executed[0]!.params).toEqual({ activeHeroId: "h0", targetZoneId: "z1" });
     expect(eventCount).toBe(1);
   });
 
@@ -44,15 +44,20 @@ describe("Phase 3: Gameplay Queries & <action-palette>", () => {
       entities: [
         { id: "n0", name: "Skeleton Guard", kind: "npc", glb: "skeleton.glb", state: "idle", slot: "center" },
       ],
+      teammates: [],
+      commands: [
+        { type: "MOVE", label: "Move North (wooden_door)", actorId: "h0", targetId: "z1" },
+        { type: "UNLOCK", label: "Move East [Locked]", actorId: "h0", targetId: "z2", disabled: true },
+        { type: "INTERACT", label: "Interact: Skeleton Guard (idle)", actorId: "h0", targetId: "n0" },
+      ],
     };
 
-    let movedTo: string | null = null;
+    let executedCmd: any = null;
     const mockRepo = {
       getRoomState: async () => mockState,
-      movePlayer: async (targetId: string) => {
-        movedTo = targetId;
+      executeCommand: async (cmd: any) => {
+        executedCmd = cmd;
       },
-      interactEntity: async () => {},
     } as unknown as DungeonRepository;
 
     const bus = new DungeonBus();
@@ -73,11 +78,11 @@ describe("Phase 3: Gameplay Queries & <action-palette>", () => {
     const eastBtn = buttons.find((b) => b.textContent?.includes("Move East"))!;
     expect(eastBtn.disabled).toBe(true);
 
-    // Clicking unlocked North exit calls movePlayer("z1")
+    // Clicking unlocked North exit calls executeCommand
     const northBtn = buttons.find((b) => b.textContent?.includes("Move North"))!;
     northBtn.click();
     await Bun.sleep(0);
 
-    expect(movedTo).toBe("z1");
+    expect(executedCmd).toEqual({ type: "MOVE", label: "Move North (wooden_door)", actorId: "h0", targetId: "z1" });
   });
 });
