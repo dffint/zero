@@ -3,6 +3,7 @@
   "module": "index.ts",
   "devDependencies": {
     "@types/bun": "latest",
+    "@types/three": "^0.187.0",
     "happy-dom": "^21.0.4"
   },
   "peerDependencies": {
@@ -11,6 +12,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@happy-dom/global-registrator": "^21.0.4"
+    "@happy-dom/global-registrator": "^21.0.4",
+    "three": "^0.187.0"
   }
 }
