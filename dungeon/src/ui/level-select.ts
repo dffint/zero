@@ -57,6 +57,10 @@ export class LevelSelect extends HTMLElement {
     if (select) select.value = id;
   }
 
+  getSelectedId(): string {
+    return this.querySelector("select")?.value ?? "";
+  }
+
   private render() {
     this.innerHTML = "";
     const select = document.createElement("select");

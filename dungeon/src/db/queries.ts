@@ -41,6 +41,7 @@ export interface HeroRoster {
   hp: number;
   maxHp: number;
   isActive: boolean;
+  role?: string;
 }
 
 export type CommandType = "MOVE" | "UNLOCK" | "TAKE" | "INTERACT" | "DROP" | "TRADE";
@@ -359,7 +360,7 @@ export class DungeonRepository {
     const cypher = `
       MATCH (h:Hero)
       OPTIONAL MATCH (h)-[:IN_ZONE]->(z:Zone)
-      RETURN h.id AS id, h.name AS name, coalesce(z.name, 'Unknown') AS zoneName, h.hp AS hp, h.maxHp AS maxHp, h.id = $activeHeroId AS isActive
+      RETURN h.id AS id, h.name AS name, coalesce(z.name, 'Unknown') AS zoneName, h.hp AS hp, h.maxHp AS maxHp, h.role AS role, h.id = $activeHeroId AS isActive
     `;
     const rows = await this.driver.query<Record<string, unknown>>(cypher, { activeHeroId: this.activeHeroId });
     return rows.map(row => {
@@ -370,7 +371,8 @@ export class DungeonRepository {
         zoneName: String(isArr ? row[2] : row.zoneName),
         hp: Number(isArr ? row[3] : row.hp),
         maxHp: Number(isArr ? row[4] : row.maxHp),
-        isActive: Boolean(isArr ? row[5] : row.isActive),
+        role: isArr ? String(row[5]) : (row.role as string | undefined),
+        isActive: Boolean(isArr ? row[6] : row.isActive),
       };
     });
   }

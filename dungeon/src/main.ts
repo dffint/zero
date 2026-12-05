@@ -53,7 +53,10 @@ async function bootstrap() {
   const levelSelect = document.querySelector<LevelSelect>("level-select");
   const cypherConsole = document.querySelector<CypherConsole>("cypher-console");
 
-  const loadLevel = async (entry: LevelManifestEntry) => {
+  let currentLevelId = "floor-01";
+
+  const loadLevel = async (entry: LevelManifestEntry, dropdownValue?: string) => {
+    currentLevelId = entry.id;
     let cypherScript: string | null = null;
     if (entry.cypherUrl) {
       try {
@@ -79,7 +82,7 @@ async function bootstrap() {
       }
     }
 
-    levelSelect?.setSelectedId(entry.id);
+    levelSelect?.setSelectedId(dropdownValue ?? entry.id);
   };
 
   const toastEl = document.getElementById("swarm-toast");
@@ -115,11 +118,22 @@ async function bootstrap() {
     await loadLevel({ id: seed, title: seed, roomCount: rooms });
   });
 
-  await levelSelect?.init((chosen) => void loadLevel(chosen));
+  await levelSelect?.init((chosen) => {
+    const dropdownVal = levelSelect.getSelectedId();
+    void loadLevel(chosen, dropdownVal);
+  });
   victory?.init(repo, bus, () => {
     const levels = levelSelect?.getLevels() ?? [];
-    const next = levels[1] ?? { id: `endless-${Date.now()}`, title: "Endless Floor", roomCount: 10 };
-    void loadLevel(next);
+    const curIdx = levels.findIndex((l) => l.id === currentLevelId);
+    if (curIdx !== -1 && curIdx + 1 < levels.length) {
+      void loadLevel(levels[curIdx + 1]!);
+    } else {
+      const nextSeed = `endless-${Date.now().toString(36)}`;
+      void loadLevel(
+        { id: nextSeed, title: `Endless (${nextSeed})`, roomCount: 10 },
+        "__random__"
+      );
+    }
   });
 
   const firstLevel = levelSelect?.getLevels()[0] ?? { id: "floor-01", title: "Floor 1", roomCount: 6 };

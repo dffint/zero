@@ -27,7 +27,7 @@ export class VictoryOverlay extends HTMLElement {
     this.setAttribute("open", "");
 
     const heroList = roster
-      .map((h) => `<li><strong>${h.name}</strong> (${h.role}) — ${h.hp}/${h.maxHp} HP</li>`)
+      .map((h) => `<li><strong>${h.name}</strong> ${h.role ? `(${h.role})` : ""} — ${h.hp}/${h.maxHp} HP</li>`)
       .join("");
 
     this.innerHTML = `
