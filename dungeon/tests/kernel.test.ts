@@ -54,7 +54,7 @@ describe("Composable :KernelPack AST & REPL Macros", () => {
     );
 
     const exported = await exportKernelFromDriver(driver, "my_custom_pack");
-    expect(exported).toContain(`CREATE (pack_my_custom_pack:KernelPack {name: 'my_custom_pack'`);
+    expect(exported).toContain(`MERGE (pack_my_custom_pack:KernelPack {name: 'my_custom_pack'`);
     expect(exported).toContain(`verb: ':ping'`);
     expect(exported).toContain(`-[:CONTAINS]->`);
   });

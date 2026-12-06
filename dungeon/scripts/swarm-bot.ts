@@ -79,6 +79,34 @@ export async function runHeroAgent(wsUrl: string, heroId: string, stepDelayMs = 
 
   const dispatch = async (cmd: DungeonCommand) => {
     console.log(`  -> [${heroId}] EXEC ${cmd.type}: ${cmd.label}`);
+    if (cmd.type === "TRADE" && cmd.payload?.recipientId) {
+      return rpc({
+        type: "EXEC",
+        input: `:trade ${cmd.targetId} ${cmd.payload.recipientId}`,
+        actorId: heroId,
+      });
+    }
+    if (cmd.type === "MOVE") {
+      return rpc({
+        type: "EXEC",
+        input: `:move ${cmd.targetId}`,
+        actorId: heroId,
+      });
+    }
+    if (cmd.type === "TAKE") {
+      return rpc({
+        type: "EXEC",
+        input: `:take ${cmd.targetId}`,
+        actorId: heroId,
+      });
+    }
+    if (cmd.type === "UNLOCK") {
+      return rpc({
+        type: "EXEC",
+        input: `:unlock ${cmd.targetId}`,
+        actorId: heroId,
+      });
+    }
     return rpc({ type: "COMMAND", command: cmd });
   };
 

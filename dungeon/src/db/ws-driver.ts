@@ -44,7 +44,7 @@ export class WsGraphDriver implements GraphDriver {
       const timer = setTimeout(() => {
         this.pending.delete(reqId);
         reject(new Error(`WsGraphDriver timeout waiting for ${payload.type} (${reqId})`));
-      }, 3000);
+      }, 5000);
       this.pending.set(reqId, {
         resolve: (val) => { clearTimeout(timer); resolve(val); },
         reject: (err) => { clearTimeout(timer); reject(err); },
@@ -59,5 +59,13 @@ export class WsGraphDriver implements GraphDriver {
   ): Promise<T[]> {
     const res = await this.sendEnvelope({ type: "CYPHER", cypher, params });
     return (res.rows ?? []) as T[];
+  }
+
+  async runScript(script: string): Promise<void> {
+    await this.sendEnvelope({ type: "RUN_SCRIPT", script });
+  }
+
+  async executeMacro(input: string, actorId?: string): Promise<any> {
+    return this.sendEnvelope({ type: "EXEC", input, actorId });
   }
 }

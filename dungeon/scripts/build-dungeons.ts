@@ -63,7 +63,7 @@ export async function defaultRelateCompiler(cypherPath: string, rlPath: string) 
 }
 
 export async function buildKernelBundle(
-  kernelsSrcDir = "./src/gen/kernels",
+  kernelsSrcDir = "./src/kernel/packs",
   outDir = "./public/kernels",
   compileRl = true
 ) {
@@ -143,7 +143,7 @@ export async function buildCampaignManifest(
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf-8");
 
   // Generate composable kernel packs
-  await buildKernelBundle("./src/gen/kernels", "./public/kernels", compileRl);
+  await buildKernelBundle("./src/kernel/packs", "./public/kernels", compileRl);
   console.log(`Generated kernel packs at ./public/kernels/kernels.cypher`);
 
   return manifestPath;

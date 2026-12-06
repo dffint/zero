@@ -5,7 +5,7 @@ import { DungeonRepository } from "./src/db/queries";
 import { RelateWasmDriver } from "./src/db/relate-driver";
 import { generateDungeon } from "./src/gen/layout";
 import { dungeonToCypher } from "./src/gen/to-cypher";
-import { kernelToCypher } from "./src/gen/kernel";
+import { kernelToCypher, KernelService } from "./src/kernel";
 import { AgentBridge } from "./src/net/agent-bridge";
 import { buildKernelBundle } from "./scripts/build-dungeons";
 
@@ -13,19 +13,19 @@ const wsEnabled = Bun.argv.includes("--ws") || Bun.env.WS_MODE === "1";
 
 let bridge: AgentBridge | null = null;
 let serverBus: DungeonBus | null = null;
+let kernelService: KernelService | null = null;
 
 if (wsEnabled) {
-  const initialCypher = dungeonToCypher(generateDungeon("floor-01", 6));
+  const initialCypher = `${dungeonToCypher(generateDungeon("floor-01", 6))}\n${kernelToCypher()}`;
   const driver = await RelateWasmDriver.create(initialCypher);
-  // Load core kernel pack on boot
-  driver.runScript(kernelToCypher("core"));
   serverBus = new DungeonBus();
   const repo = new DungeonRepository(driver, serverBus);
-  bridge = new AgentBridge(repo, driver, serverBus);
+  kernelService = new KernelService(driver, repo, serverBus);
+  bridge = new AgentBridge(repo, driver, serverBus, kernelService);
 }
 
 // Ensure kernels bundle is up to date on server start
-await buildKernelBundle("./src/gen/kernels", "./public/kernels", false);
+await buildKernelBundle("./src/kernel/packs", "./public/kernels", false);
 
 const server = Bun.serve({
   port: 3000,
