@@ -133,7 +133,7 @@ export class AgentBridge {
         case "CYPHER": {
           const rows = await this.driver.query(msg.cypher, msg.params);
           const trimmed = (msg.cypher ?? "").trim();
-          if (/^(CREATE|MERGE|DELETE|DETACH|SET|REMOVE)\b/i.test(trimmed)) {
+          if (/\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE)\b/i.test(trimmed)) {
             this.bus.emitStateChanged("agent-raw-cypher");
             this.kernelService.invalidateCache();
           }

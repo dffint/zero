@@ -61,4 +61,39 @@ describe("<cypher-console> Slide-Out Drawer & Graph AST Execution", () => {
     await submitLine(":heal");
     expect(logEl.textContent).toContain("99");
   });
+
+  test(":spawn_hero immediately emits state-changed and updates team roster without hero switch", async () => {
+    const layout = generateDungeon("spawn-test-seed", 4);
+    const driver = await RelateWasmDriver.create(dungeonToCypher(layout));
+    const { kernelToCypher } = await import("../src/gen/kernel");
+    driver.runScript(kernelToCypher("core"));
+    driver.runScript(kernelToCypher("dm"));
+
+    const bus = new DungeonBus();
+    let stateChangedFired = false;
+    bus.addEventListener("state-changed", () => {
+      stateChangedFired = true;
+    });
+
+    const repo = new DungeonRepository(driver, bus, "h0");
+    const consoleEl = new CypherConsole();
+    consoleEl.init(repo, driver, bus);
+    document.body.appendChild(consoleEl);
+
+    const input = consoleEl.querySelector<HTMLInputElement>("input")!;
+    const form = consoleEl.querySelector<HTMLFormElement>("form")!;
+
+    const initialRoster = await repo.getTeamRoster();
+    expect(initialRoster.some((h) => h.id === "h_test")).toBe(false);
+
+    // Run :spawn_hero via Cypher console
+    input.value = ":spawn_hero h_test TestRanger z0";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await Bun.sleep(25);
+
+    expect(stateChangedFired).toBe(true);
+    const updatedRoster = await repo.getTeamRoster();
+    expect(updatedRoster.some((h) => h.id === "h_test")).toBe(true);
+    expect(repo.getActiveHeroId()).toBe("h0"); // active hero remains h0
+  });
 });

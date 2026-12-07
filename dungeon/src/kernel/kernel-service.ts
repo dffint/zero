@@ -169,8 +169,9 @@ export class KernelService {
       // Raw Cypher execution
       try {
         const rows = await this.driver.query(trimmed);
-        if (/^(CREATE|MERGE|DELETE|DETACH|SET|REMOVE)\b/i.test(trimmed)) {
-          this.bus?.emitStateChanged("raw-cypher-mutation");
+        if (/\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE)\b/i.test(trimmed)) {
+          const bus = context.bus ?? this.bus;
+          bus?.emitStateChanged("raw-cypher-mutation");
           this.invalidateCache();
         }
         return { ok: true, type: "CYPHER_RESULT", data: rows, output: JSON.stringify(rows, null, 2) };
@@ -235,8 +236,9 @@ export class KernelService {
           const cypher = String(envelope.cypher ?? "");
           const params = envelope.params as Record<string, unknown>;
           const rows = await this.driver.query(cypher, params);
-          if (/^(CREATE|MERGE|DELETE|DETACH|SET|REMOVE)\b/i.test(cypher)) {
-            this.bus?.emitStateChanged("macro-cypher-mutation");
+          if (/\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE)\b/i.test(cypher)) {
+            const bus = context.bus ?? this.bus;
+            bus?.emitStateChanged("macro-cypher-mutation");
             this.invalidateCache();
           }
           return { ok: true, type: "CYPHER_RESULT", data: rows, output: JSON.stringify(rows, null, 2) };
