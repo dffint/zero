@@ -1,0 +1,6 @@
+# Explorer Git Ignore
+node_modules/
+dist/
+.DS_Store
+*.tmp
+*.log

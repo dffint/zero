@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zoo Monorepo Explorer // The Relate Trifecta</title>
+  <link rel="stylesheet" href="./css/styles.css">
+  
+  <script>
+    window.addEventListener('error', function(e) {
+      console.error('[Explorer Global Error]', e.message, e.filename, e.lineno, e.error);
+    });
+    window.addEventListener('unhandledrejection', function(e) {
+      console.error('[Explorer Unhandled Rejection]', e.reason);
+    });
+  </script>
+
+  <!-- Import map for offline Three.js module resolution -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Layer -->
+  <div id="canvas-container"></div>
+
+  <!-- Top Navigation Bar -->
+  <nav class="top-nav glass-panel">
+    <div class="nav-brand">
+      <div class="brand-icon font-mono">&Delta;</div>
+      <div>
+        <div class="brand-title">RELATE ARCHITECTURE EXPLORER</div>
+        <div class="brand-subtitle">Zoo Agent Monorepo Trifecta &bull; Polyglot Analysis</div>
+      </div>
+    </div>
+
+    <div class="nav-center">
+      <div class="layout-toggle-group">
+        <button class="toggle-btn active" data-mode="constellation" title="Orbital Constellation View [Key: 1]">Constellation</button>
+        <button class="toggle-btn" data-mode="pipeline" title="Left-to-Right Artifact Dataflow [Key: 2]">Pipeline Flow</button>
+        <button class="toggle-btn" data-mode="archetype" title="Cluster by Architectural Role [Key: 3]">Archetypes</button>
+      </div>
+    </div>
+
+    <div class="nav-actions">
+      <button id="toggleReplBtn" class="nav-pill-btn" title="Toggle Architectural Cypher Query Console [Key: C]">
+        <span class="font-mono text-cyan">&gt;_</span> Cypher REPL
+      </button>
+      <button id="resetViewBtn" class="nav-pill-btn" title="Reset Camera to Overview">
+        <span>&circlearrowleft;</span> Reset View
+      </button>
+    </div>
+  </nav>
+
+  <!-- Floating Director Slide Card -->
+  <div id="slideCard" class="slide-card-container">
+    <div class="slide-card glass-panel">
+      <div class="slide-meta-row">
+        <span id="slideCategory" class="slide-category">Executive Architecture Overview</span>
+        <span id="slideStepBadge" class="slide-step-badge font-mono">Slide 1 of 8</span>
+      </div>
+      <h1 id="slideTitle" class="slide-title">The Relate Polyglot Trifecta</h1>
+      <p id="slideSummary" class="slide-summary">A unified property graph database powering four distinct software engineering archetypes across Python, Go, and TypeScript.</p>
+      <ul id="slideBullets" class="slide-bullets">
+        <li><b>Zero-Daemon Architecture</b>: Relate runs embedded via WebAssembly in browser/Bun, via native C-bindings in Python, and via CLI subprocess in Go.</li>
+        <li><b>A Single Source of Truth</b>: All four services converge on identical node labels (<code>Zone</code>, <code>Animal</code>, <code>Item</code>, <code>Level</code>) and relationship semantics (<code>CONNECTS_TO</code>, <code>IN_ZONE</code>).</li>
+        <li><b>Cross-Language Contracts</b>: Python compiles binary <code>.rl</code> artifacts, Go evaluates cognitive difficulty, and TypeScript delivers real-time gameplay.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Quick Project Nodes Navigation Chips -->
+  <div class="quick-nodes-bar">
+    <button class="node-chip-btn" data-node="relate-core" title="Inspect Central Relate Core Engine">
+      <span class="chip-dot" style="background: var(--color-core); box-shadow: 0 0 8px var(--color-core);"></span>
+      <span>Relate Core</span>
+    </button>
+    <button class="node-chip-btn" data-node="zoo-web" title="Inspect zoo-web (WASM / OLTP)">
+      <span class="chip-dot" style="background: var(--color-web); box-shadow: 0 0 8px var(--color-web);"></span>
+      <span>zoo-web</span>
+    </button>
+    <button class="node-chip-btn" data-node="dungeon" title="Inspect dungeon (WASM + WS / 3D)">
+      <span class="chip-dot" style="background: var(--color-dungeon); box-shadow: 0 0 8px var(--color-dungeon);"></span>
+      <span>dungeon</span>
+    </button>
+    <button class="node-chip-btn" data-node="zoo-gen" title="Inspect zoo-gen (Python Compiler)">
+      <span class="chip-dot" style="background: var(--color-gen); box-shadow: 0 0 8px var(--color-gen);"></span>
+      <span>zoo-gen</span>
+    </button>
+    <button class="node-chip-btn" data-node="zoo-eval" title="Inspect zoo-eval (Go Grader)">
+      <span class="chip-dot" style="background: var(--color-eval); box-shadow: 0 0 8px var(--color-eval);"></span>
+      <span>zoo-eval</span>
+    </button>
+  </div>
+
+  <!-- Bottom Presentation Stepper HUD -->
+  <div class="bottom-hud glass-panel">
+    <button id="prevBtn" class="hud-btn" title="Previous Slide [Left Arrow / P]" disabled>&larr;</button>
+    <button id="playBtn" class="hud-btn" title="Auto-advance presentation">&blacktriangleright;</button>
+    <div id="slideDotsContainer" class="slide-dots-container">
+      <div class="slide-dot active"></div>
+      <div class="slide-dot"></div>
+      <div class="slide-dot"></div>
+      <div class="slide-dot"></div>
+      <div class="slide-dot"></div>
+      <div class="slide-dot"></div>
+      <div class="slide-dot"></div>
+      <div class="slide-dot"></div>
+    </div>
+    <button id="nextBtn" class="hud-btn" title="Next Slide [Right Arrow / Space / N]">&rarr;</button>
+    <div id="hudCounter" class="hud-counter font-mono">1 / 8</div>
+  </div>
+
+  <!-- Right Side Inspector Drawer (Hidden by default) -->
+  <div id="inspectorDrawer" class="inspector-drawer glass-panel"></div>
+
+  <!-- Architectural Cypher REPL Modal (Hidden by default) -->
+  <div id="replModal" class="repl-modal glass-panel">
+    <div id="replContainer"></div>
+  </div>
+
+  <!-- Main Application Entrypoint: Self-Contained Bundle -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

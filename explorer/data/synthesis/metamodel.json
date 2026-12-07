@@ -1,0 +1,178 @@
+{
+  "repository": {
+    "name": "zero",
+    "root": "/Users/dhxs/Daily/2026-12-07/zero",
+    "suiteTitle": "Zoo Agent Monorepo Suite: The RelateDB Trifecta"
+  },
+  "projects": [
+    {
+      "name": "zoo-web",
+      "path": "zoo-web",
+      "primaryLanguage": "JavaScript / TypeScript",
+      "runtime": "Bun / Vite / Browser",
+      "graphClient": {
+        "library": "@relate/relate-wasm",
+        "engine": "Relate",
+        "initLocation": "src/app.js:30",
+        "lifecycle": "LazyInit",
+        "transport": "In-Memory WebAssembly"
+      },
+      "architecturalArchetype": {
+        "primary": "SystemOfRecord",
+        "secondary": "InteractiveREPL",
+        "summary": "In-browser/WASM OLTP graph state store where gameplay mutations (movement, unlock, trading, escape) execute as live Cypher transactions."
+      },
+      "queryMetrics": {
+        "totalCallSites": 23,
+        "mutationCount": 16,
+        "inspectionCount": 7,
+        "externalCypherFiles": 21
+      },
+      "domainScope": {
+        "labels": ["Animal", "Zone", "Item", "Container", "Guard", "Level"],
+        "relationships": ["IN_ZONE", "CARRIES", "WANTS", "CONNECTS_TO", "ALLIED_WITH"]
+      }
+    },
+    {
+      "name": "dungeon",
+      "path": "dungeon",
+      "primaryLanguage": "TypeScript",
+      "runtime": "Bun / Browser / Node",
+      "graphClient": {
+        "library": "@relate/relate-wasm + WsGraphDriver",
+        "engine": "Relate",
+        "initLocation": "src/db/relate-driver.ts:14 & src/db/ws-driver.ts:32",
+        "lifecycle": "Custom + SingletonPool",
+        "transport": "In-Memory WASM / WebSocket Dual Engine"
+      },
+      "architecturalArchetype": {
+        "primary": "SystemOfRecord",
+        "secondary": "ExecutableGraphEngine",
+        "summary": "3D Three.js spatial dungeon engine storing hero state, room topology, and executable macro instructions directly inside graph nodes (:Macro {cypher: ...}) with a real-time AI Agent WebSocket bridge."
+      },
+      "queryMetrics": {
+        "totalCallSites": 18,
+        "mutationCount": 9,
+        "inspectionCount": 8,
+        "ddlCount": 1,
+        "externalCypherFiles": 15
+      },
+      "domainScope": {
+        "labels": ["Hero", "Zone", "Entity", "KernelPack", "Macro", "Arg"],
+        "relationships": ["IN_ZONE", "CONNECTS_TO", "WANTS", "CARRIES", "CONTAINS", "HAS_ARG"]
+      }
+    },
+    {
+      "name": "zoo-gen",
+      "path": "zoo-gen",
+      "primaryLanguage": "Python",
+      "runtime": "Python 3.13 via uv",
+      "graphClient": {
+        "library": "relate-db",
+        "engine": "Relate",
+        "initLocation": "src/zoogen/core/relate_engine.py:9",
+        "lifecycle": "PerRequestEphemeral",
+        "transport": "Native Python Relate C-Bindings"
+      },
+      "architecturalArchetype": {
+        "primary": "Compiler & MaterializedProjection",
+        "secondary": "AnalyticalGraph",
+        "summary": "Declarative Cypher level compiler, invariant verifier, BFS solvability simulator, persistent .rl database compiler, and MCP server."
+      },
+      "queryMetrics": {
+        "totalCallSites": 64,
+        "mutationCount": 4,
+        "inspectionCount": 60,
+        "externalCypherFiles": 13
+      },
+      "domainScope": {
+        "labels": ["Level", "Animal", "Zone", "Item", "Container"],
+        "relationships": ["IN_LEVEL", "IN_ZONE", "CARRIES", "WANTS", "CONNECTS_TO"]
+      }
+    },
+    {
+      "name": "zoo-eval",
+      "path": "zoo-eval",
+      "primaryLanguage": "Go",
+      "runtime": "Golang 1.24+ Native Binary",
+      "graphClient": {
+        "library": "relate CLI (os/exec)",
+        "engine": "Relate",
+        "initLocation":"pkg/relate/client.go:26",
+        "lifecycle": "PerRequestEphemeral",
+        "transport": "Local CLI Subprocess Pipeline"
+      },
+      "architecturalArchetype": {
+        "primary": "AnalyticalGraph",
+        "secondary": "GeneticEvolver",
+        "summary": "Cognitive difficulty grader (4D S,L,D,C space), MCTS search evaluator, and genetic Cypher puzzle generator querying level topology and archetype motifs."
+      },
+      "queryMetrics": {
+        "totalCallSites": 24,
+        "mutationCount": 1,
+        "inspectionCount": 23,
+        "externalCypherFiles": 0
+      },
+      "domainScope": {
+        "labels": ["Level", "Zone", "Animal", "Item", "Container", "AnimalArchetype", "ContainerArchetype", "ZoneTheme", "Motif"],
+        "relationships": ["IN_LEVEL", "IN_ZONE", "WANTS", "CARRIES", "CONNECTS_TO"]
+      }
+    }
+  ],
+  "interProjectContracts": [
+    {
+      "producer": "zoo-gen",
+      "consumer": "zoo-web",
+      "mechanism": "Compiled Relate Database Artifact",
+      "artifact": "zoo-web/data/zoo-escape.rl",
+      "sharedLabels": ["Level", "Zone", "Animal", "Item", "Container"],
+      "sharedRelationships": ["IN_LEVEL", "IN_ZONE", "CARRIES", "WANTS", "CONNECTS_TO"],
+      "contractHealth": "PERFECT_CONSENSUS"
+    },
+    {
+      "producer": "zoo-gen",
+      "consumer": "zoo-eval",
+      "mechanism": "Compiled Relate Database Artifact",
+      "artifact": "zoo-web/data/zoo-escape.rl",
+      "sharedLabels": ["Level", "Zone", "Animal", "Item", "Container"],
+      "sharedRelationships": ["IN_LEVEL", "IN_ZONE", "CARRIES", "WANTS", "CONNECTS_TO"],
+      "contractHealth": "PERFECT_CONSENSUS"
+    },
+    {
+      "producer": "zoo-eval",
+      "consumer": "zoo-web",
+      "mechanism": "Generated Cypher Level Files",
+      "artifact": "zoo-web/levels/level-*.cypher",
+      "sharedLabels": ["Level", "Zone", "Animal", "Item", "Container"],
+      "sharedRelationships": ["IN_ZONE", "CARRIES", "WANTS", "CONNECTS_TO"],
+      "contractHealth": "PERFECT_CONSENSUS"
+    },
+    {
+      "producer": "zoo-web",
+      "consumer": "dungeon",
+      "mechanism": "Architectural Predecessor & Shared Engine",
+      "artifact": "Shared @relate/relate-wasm + Three.js Paradigm",
+      "sharedLabels": ["Zone"],
+      "sharedRelationships": ["CONNECTS_TO", "IN_ZONE", "WANTS", "CARRIES"],
+      "contractHealth": "DOMAIN_SPECIALIZATION"
+    }
+  ],
+  "architecturalInnovations": [
+    {
+      "title": "Decoupled Tri-Runtime Pipeline",
+      "description": "Python compiles and verifies the graph database, Go evaluates and evolves it, and TypeScript/Browser executes it in WebAssembly without a running server daemon."
+    },
+    {
+      "title": "Multi-Tenant Level Compilation via [:IN_LEVEL]",
+      "description": "zoo-gen takes loose independent level Cypher scripts and compiles them into a single monolithic .rl database by injecting (:IN_LEVEL) edges, allowing 100+ levels to coexist in one graph."
+    },
+    {
+      "title": "Executable Code Inside Graph Nodes (:Macro)",
+      "description": "dungeon stores executable Cypher macros directly as properties on (:Macro {cypher: ...}) nodes with argument relationships (:HAS_ARG), turning Relate into a code-execution kernel."
+    },
+    {
+      "title": "AI Agent WebSocket Bridge",
+      "description": "dungeon provides an AgentBridge that allows external AI agents to query and mutate the game graph in real-time over WebSockets."
+    }
+  ]
+}

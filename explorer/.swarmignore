@@ -1,0 +1,14 @@
+# Swarm Boundary & Recursion Prevention
+# Any agent or scanner must strictly ignore these paths:
+explorer/
+.git/
+node_modules/
+vendor/
+dist/
+build/
+__pycache__/
+.venv/
+venv/
+*.lock
+*.min.js
+*.map

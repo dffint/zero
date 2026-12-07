@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ScoutReport",
+  "type": "object",
+  "required": [
+    "projectName",
+    "primaryLanguage",
+    "graphClients",
+    "graphQueries",
+    "apparentRole"
+  ],
+  "properties": {
+    "projectName": { "type": "string" },
+    "primaryLanguage": { "type": "string" },
+    "secondaryLanguages": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "packageManifest": {
+      "type": "object",
+      "properties": {
+        "file": { "type": "string" },
+        "graphDependencies": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "graphClients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["library", "initLocation"],
+        "properties": {
+          "library": { "type": "string" },
+          "engine": { "type": "string", "default": "Relate" },
+          "initLocation": { "type": "string" },
+          "uriEnvVar": { "type": "string" },
+          "authStrategy": { "type": "string" },
+          "lifecycle": {
+            "type": "string",
+            "enum": ["SingletonPool", "PerRequestEphemeral", "LazyInit", "Custom", "Unknown"]
+          }
+        }
+      }
+    },
+    "graphQueries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["file", "loc", "intent"],
+        "properties": {
+          "file": { "type": "string" },
+          "loc": { "type": "integer" },
+          "rawQuery": { "type": "string" },
+          "dialect": { "type": "string", "default": "Cypher" },
+          "intent": {
+            "type": "string",
+            "enum": ["MUTATION", "INSPECTION", "SCHEMA_DDL", "PROCEDURAL", "UNKNOWN"]
+          },
+          "isDynamic": { "type": "boolean" },
+          "targetLabels": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "targetEdges": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "targetProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "parameters": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "externalQueryFiles": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "apparentRole": { "type": "string" },
+    "unresolvedFragments": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
