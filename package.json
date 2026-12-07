@@ -6,6 +6,8 @@
   "scripts": {
     "game:dev": "bun --cwd zoo-web dev",
     "game:build": "bun --cwd zoo-web build",
+    "game:serve": "bun --cwd zoo-web server.ts",
+    "server": "bun server.js",
     "game:cli": "bun --cwd zoo-web cli",
     "game:test": "bun --cwd zoo-web test",
     "levels:verify": "uv run --directory zoo-gen zoo-gen verify ../zoo-web/levels",

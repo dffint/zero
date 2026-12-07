@@ -2,6 +2,8 @@
 import { RelateClient } from "./worker/relate-client.js";
 import "./components/zoo-viewport.js";
 import "./components/graph-visualizer.js";
+import "./components/graph-visualizer-3d.js";
+import "./components/zoo-viewport-3d.js";
 import "./components/studio-drawer.js";
 import "./components/zoo-hud-bar.js";
 import "./components/zoo-comms-panel.js";
@@ -12,13 +14,17 @@ import { HeistSession } from "./core/heist-session.js";
 
 // DOM Elements
 const zooMap = document.getElementById("zooMap");
+const zooMap3d = document.getElementById("zooMap3d");
 const visualizer = document.getElementById("visualizer");
+const visualizer3d = document.getElementById("visualizer3d");
 const studioDrawer = document.getElementById("studioDrawer");
 const hud = document.getElementById("hud");
 const commsPanel = document.getElementById("commsPanel");
 const victoryModal = document.getElementById("victoryModal");
 const btnMap = document.getElementById("btnMap");
+const btnMap3D = document.getElementById("btnMap3D");
 const btnGraph = document.getElementById("btnGraph");
+const btnGraph3D = document.getElementById("btnGraph3D");
 
 // Application State
 const relate = new RelateClient();
@@ -92,7 +98,13 @@ async function refreshAll(levelOverride) {
   const level = levelOverride || activeLevels[currentLevelIndex];
   latestSnapshot = await relate.fetchFullGraph();
   zooMap.setGraph(latestSnapshot);
+  if (zooMap3d) {
+    zooMap3d.renderGraph(latestSnapshot);
+  }
   visualizer.setGraph(latestSnapshot);
+  if (visualizer3d) {
+    visualizer3d.setGraph(latestSnapshot);
+  }
 
   const winStatus = heistSession.checkWin(latestSnapshot);
 
@@ -141,12 +153,29 @@ async function refreshAll(levelOverride) {
   }
 }
 
-// Mode Switching (Zoo Map vs Graph X-Ray)
+// Mode Switching (Zoo Map vs 3D Diorama vs Graph X-Ray vs 3D Strata)
 btnMap.addEventListener("click", () => {
   btnMap.classList.add("active");
+  btnMap3D?.classList.remove("active");
   btnGraph.classList.remove("active");
+  btnGraph3D?.classList.remove("active");
   zooMap.classList.remove("hidden");
+  zooMap3d?.classList.add("hidden");
   visualizer.classList.add("hidden");
+  visualizer3d?.classList.add("hidden");
+  commsPanel.classList.remove("hidden");
+  studioDrawer.classList.add("hidden");
+});
+
+btnMap3D?.addEventListener("click", () => {
+  btnMap3D.classList.add("active");
+  btnMap.classList.remove("active");
+  btnGraph.classList.remove("active");
+  btnGraph3D?.classList.remove("active");
+  zooMap3d?.classList.remove("hidden");
+  zooMap.classList.add("hidden");
+  visualizer.classList.add("hidden");
+  visualizer3d?.classList.add("hidden");
   commsPanel.classList.remove("hidden");
   studioDrawer.classList.add("hidden");
 });
@@ -154,8 +183,25 @@ btnMap.addEventListener("click", () => {
 btnGraph.addEventListener("click", () => {
   btnGraph.classList.add("active");
   btnMap.classList.remove("active");
+  btnMap3D?.classList.remove("active");
+  btnGraph3D?.classList.remove("active");
   visualizer.classList.remove("hidden");
+  visualizer3d?.classList.add("hidden");
   zooMap.classList.add("hidden");
+  zooMap3d?.classList.add("hidden");
+  commsPanel.classList.add("hidden");
+  studioDrawer.classList.remove("hidden");
+});
+
+btnGraph3D?.addEventListener("click", () => {
+  btnGraph3D.classList.add("active");
+  btnMap.classList.remove("active");
+  btnMap3D?.classList.remove("active");
+  btnGraph.classList.remove("active");
+  visualizer3d?.classList.remove("hidden");
+  visualizer.classList.add("hidden");
+  zooMap.classList.add("hidden");
+  zooMap3d?.classList.add("hidden");
   commsPanel.classList.add("hidden");
   studioDrawer.classList.remove("hidden");
 });
@@ -219,6 +265,42 @@ visualizer.addEventListener("edge-select", (e) => {
   selectedNode = null;
   studioDrawer.setSelection(e.detail);
 });
+
+if (visualizer3d) {
+  visualizer3d.addEventListener("node-select", (e) => {
+    selectedNode = e.detail.node;
+    selectedEdge = null;
+    studioDrawer.repl.inspectNode(selectedNode);
+    commsPanel.setSelection(selectedNode, latestSnapshot);
+    studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer3d.nodeMap });
+  });
+
+  visualizer3d.addEventListener("edge-select", (e) => {
+    selectedEdge = e.detail.edge;
+    selectedNode = null;
+    studioDrawer.setSelection({ edge: selectedEdge, nodeMap: visualizer3d.nodeMap, allEdges: latestSnapshot.edges });
+  });
+}
+
+if (zooMap3d) {
+  zooMap3d.addEventListener("node-select", (e) => {
+    selectedNode = e.detail.node;
+    selectedEdge = null;
+    if (selectedNode) {
+      studioDrawer.repl.inspectNode(selectedNode);
+      commsPanel.setSelection(selectedNode, latestSnapshot);
+      studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
+    }
+  });
+
+  zooMap3d.addEventListener("edge-select", (e) => {
+    selectedEdge = e.detail.edge;
+    selectedNode = null;
+    if (selectedEdge) {
+      studioDrawer.setSelection({ edge: selectedEdge, nodeMap: visualizer.nodeMap, allEdges: latestSnapshot.edges });
+    }
+  });
+}
 
 document.addEventListener("edge-select", (e) => {
   if (e.target !== visualizer) {

@@ -13,13 +13,17 @@
         <header class="view-header">
           <div class="mode-switch">
             <button id="btnMap" class="active">🗺️ Zoo Map</button>
+            <button id="btnMap3D">🏛️ 3D Diorama</button>
             <button id="btnGraph">🕸️ Graph X-Ray</button>
+            <button id="btnGraph3D">⚡ 3D Strata</button>
           </div>
           <zoo-hud-bar id="hud"></zoo-hud-bar>
         </header>
         <div class="view-body">
           <zoo-viewport id="zooMap"></zoo-viewport>
+          <zoo-viewport-3d id="zooMap3d" class="hidden"></zoo-viewport-3d>
           <graph-visualizer id="visualizer" class="hidden"></graph-visualizer>
+          <graph-visualizer-3d id="visualizer3d" class="hidden"></graph-visualizer-3d>
         </div>
       </div>
       <div class="right-dock">

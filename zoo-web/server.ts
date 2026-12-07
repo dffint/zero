@@ -116,11 +116,15 @@ Bun.serve({
     }
 
     let reqPath = url.pathname === "/" ? "/index.html" : url.pathname;
-    const filePath = join(ROOT_DIR, reqPath);
-    const file = Bun.file(filePath);
+    const distPath = join(ROOT_DIR, "dist", reqPath);
+    const distFile = Bun.file(distPath);
+    const rootPath = join(ROOT_DIR, reqPath);
+    const rootFile = Bun.file(rootPath);
+
+    const file = (await distFile.exists()) ? distFile : rootFile;
 
     if (await file.exists()) {
-      const ext = extname(filePath);
+      const ext = extname(reqPath);
       return new Response(file, {
         headers: {
           "Content-Type": MIME_TYPES[ext] || "application/octet-stream",

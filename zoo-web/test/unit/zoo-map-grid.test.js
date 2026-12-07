@@ -200,9 +200,14 @@ describe("Zoo Map Orthogonal Pathfinder", () => {
     }
   });
 
+  const resolveLevelPath = (lvl) => {
+    const rel = `levels/level-0${lvl}.json`;
+    return fs.existsSync(rel) ? rel : `zoo-web/${rel}`;
+  };
+
   it("buildAllCorridorPaths guarantees zero corridor overlaps across all 7 campaign levels", () => {
     for (let lvl = 1; lvl <= 7; lvl++) {
-      const levelData = JSON.parse(fs.readFileSync(`levels/level-0${lvl}.json`));
+      const levelData = JSON.parse(fs.readFileSync(resolveLevelPath(lvl)));
       const { zoneRects } = buildProceduralMap(levelData.nodes);
       const corridorPaths = buildAllCorridorPaths(levelData.edges, zoneRects);
 
@@ -235,7 +240,7 @@ describe("Zoo Map Orthogonal Pathfinder", () => {
   });
 
   it("guarantees Level 7 Central Plaza -> Gatehouse does not collide with locked Heavy Vault corridor", () => {
-    const level7 = JSON.parse(fs.readFileSync("levels/level-07.json"));
+    const level7 = JSON.parse(fs.readFileSync(resolveLevelPath(7)));
     const { zoneRects } = buildProceduralMap(level7.nodes);
     const corridorPaths = buildAllCorridorPaths(level7.edges, zoneRects);
 
@@ -257,7 +262,7 @@ describe("Zoo Map Orthogonal Pathfinder", () => {
 
   it("guarantees 3x4 chambers keep title row r0 pristine with 0 corridor touches and 0 entity occlusions across all levels", () => {
     for (let lvl = 1; lvl <= 7; lvl++) {
-      const levelData = JSON.parse(fs.readFileSync(`levels/level-0${lvl}.json`));
+      const levelData = JSON.parse(fs.readFileSync(resolveLevelPath(lvl)));
       const { zoneRects, terrainGrid } = buildProceduralMap(levelData.nodes);
       const corridorPaths = buildAllCorridorPaths(levelData.edges, zoneRects);
       const posMap = computePositions(levelData.nodes, levelData.edges, zoneRects, terrainGrid);

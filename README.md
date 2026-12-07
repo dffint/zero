@@ -5,7 +5,7 @@ A decoupled, tri-runtime architecture combining a browser/WASM graph-puzzle game
 ```
 zoo-agent/
 ├── package.json               # Root monorepo workspace orchestrator
-├── ARCHITECTURE.md            # Comprehensive architecture specification
+├── ARCHITECTURE-3D.md         # Comprehensive 3D visualization & domain-driven architecture specification
 ├── zoo-web/                   # CLIENT: Pure Bun/Vite Browser & Terminal Game (TypeScript)
 │   ├── index.html
 │   ├── package.json           # Zero Python/Go dependencies
