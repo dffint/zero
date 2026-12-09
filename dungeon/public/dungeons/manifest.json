@@ -1,0 +1,82 @@
+[
+  {
+    "id": "floor-01",
+    "title": "Floor 1: Sunken Crypt",
+    "roomCount": 6,
+    "cypherUrl": "/dungeons/floor-01.cypher",
+    "party": [
+      {
+        "id": "h0",
+        "name": "Aric",
+        "role": "fighter",
+        "glb": "skeleton.glb",
+        "hp": 20,
+        "maxHp": 20
+      },
+      {
+        "id": "h1",
+        "name": "Lyra",
+        "role": "rogue",
+        "glb": "skeleton.glb",
+        "hp": 14,
+        "maxHp": 14
+      }
+    ]
+  },
+  {
+    "id": "floor-02",
+    "title": "Floor 2: Overgrown Ruins",
+    "roomCount": 9,
+    "cypherUrl": "/dungeons/floor-02.cypher",
+    "party": [
+      {
+        "id": "h_cleric",
+        "name": "Bram",
+        "role": "cleric",
+        "glb": "skeleton.glb",
+        "hp": 18,
+        "maxHp": 18
+      },
+      {
+        "id": "h_ranger",
+        "name": "Sera",
+        "role": "ranger",
+        "glb": "skeleton.glb",
+        "hp": 16,
+        "maxHp": 16
+      },
+      {
+        "id": "h_mage",
+        "name": "Vael",
+        "role": "mage",
+        "glb": "skeleton.glb",
+        "hp": 12,
+        "maxHp": 12
+      }
+    ]
+  },
+  {
+    "id": "floor-03",
+    "title": "Floor 3: Obsidian Sanctum",
+    "roomCount": 12,
+    "cypherUrl": "/dungeons/floor-03.cypher",
+    "party": [
+      {
+        "id": "h0",
+        "name": "Aric",
+        "role": "fighter",
+        "glb": "skeleton.glb",
+        "hp": 24,
+        "maxHp": 24
+      },
+      {
+        "id": "h_mage",
+        "name": "Vael",
+        "role": "mage",
+        "glb": "skeleton.glb",
+        "hp": 14,
+        "maxHp": 14
+      }
+    ]
+  }
+]

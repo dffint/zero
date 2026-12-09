@@ -17,26 +17,8 @@ dist/
 build/
 zoo-eval/bin/
 
-# Relate DB binary & journal files
-*.rl
-*.rl-shm
-*.rl-wal
-.cypherlite/
-
 # System & IDE
 .DS_Store
 .vscode/
 .idea/
-zoohouse-v2/
-
-# Markdown scratch files (all .md ignored except project documentation)
-*.md
-!README.md
-!ARCHITECTURE-3D.md
-!WALKTHROUGH.md
-!zoo-web/README.md
-!zoo-gen/README.md
-!zoo-eval/README.md
-
-zoo-web/levels/level-1??.cypher
 

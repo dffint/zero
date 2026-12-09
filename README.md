@@ -1,77 +1,482 @@
-# Zoo Agent Monorepo Suite: The RelateDB Trifecta
+# ZERO (Zero Escape Relate Operator)
 
-A decoupled, tri-runtime architecture combining a browser/WASM graph-puzzle game engine, a Python-based generative Cypher pipeline & MCP server, and a standalone Golang cognitive evaluation, RSI & evolution engine.
+Leveraging Relate for agentic research, graph-based human interfaces, and hybrid human-agent control systems.
 
-```
-zoo-agent/
-├── package.json               # Root monorepo workspace orchestrator
-├── ARCHITECTURE-3D.md         # Comprehensive 3D visualization & domain-driven architecture specification
-├── zoo-web/                   # CLIENT: Pure Bun/Vite Browser & Terminal Game (TypeScript)
-│   ├── index.html
-│   ├── package.json           # Zero Python/Go dependencies
-│   ├── levels/                # Canonical source of campaign levels (level-*.cypher & .json)
-│   ├── data/zoo-escape.rl     # Compiled persistent Relate database
-│   ├── src/                   # Client game engine (TypeScript/Vite/Canvas)
-│   └── test/                  # 118 Bun unit and BDD tests
-├── zoo-gen/                   # AI & TOOLS: Pure Python Level Pipeline & MCP Engine
-│   ├── pyproject.toml         # Python 3.10-3.13 configuration (uv)
-│   ├── SKILL.md               # Agentic skill procedural knowledge
-│   ├── src/zoogen/            # Core compiler, solver, reconstructor, CLI, and MCP server
-│   └── tests/                 # 53 pytest unit and BDD tests
-└── zoo-eval/                  # EVAL & RSI: Pure Golang Cognitive Grader, RSI & Evolver
-    ├── go.mod                 # Standalone Go module (zero Node/Python dependencies)
-    ├── cmd/zoo-eval/          # CLI tool (grade, rsi, compare, evolve)
-    ├── pkg/grader/            # 4D cognitive difficulty explorer (S, L, D, C)
-    ├── pkg/policy/            # Heuristic, MCTS, and :TacticPattern knowledge store
-    ├── pkg/rsi/               # Curriculum splitting & recursive self-improvement
-    └── pkg/evolve/            # Genetic level mutator & Cypher generator
-```
+## Use case
 
----
+We create a Cypher-based agentic swarm explorer to examine the use of Relate in the evolution of an agentic escape ecosystem comprised of a Relate-based Zoo Escape game with a graph-based level creation and evaluation system, towards a swarm-first dungeon escape game with executable Cypher-based macro instructions embedded within the Relate graph. This "Relate all the way down" approach showcases Relate's fitness for use for agents, apps and people from the use of Relate in agentic swarms (**explorer**, **dungeon**, **zoo-eval**), web apps (**zoo-web**, **dungeon**), to command-line utilities and hybrid human-agent interfaces (**zoo-eval**, **zoo-gen**, **dungeon**).
 
-## Separation of Concerns
+## How it uses Relate
 
-- **`zoo-web` (Game)**:
-  - Runtime: **Bun / Vite / Browser / Node CLI**
-  - Scope: Visual viewport, terminal CLI player, level editor, audio, action resolver, and WASM/in-memory Relate client.
-  - Dependencies: Zero Python/Go dependencies.
+- Mode: in memory | directory | single file
+- Why this mode: We use all three modes; In memory allows us to run serverless in the browser and on the CLI. A directory of Cypher files lets us bootstrap the system in-memory or via single file. The single .rl file allows us to persist a single binary source of truth for the system.
+- The graph models: how the meta-system uses relate, the relationships within the agent goal ecosystems, and the actions to mutate the graph to reach the goal state of the swarm.
 
-- **`zoo-gen` (Engine & Tooling)**:
-  - Runtime: **Python 3.13 via `uv`**
-  - Scope: Cypher level compilation, invariant verification, BFS solvability simulations, prompt deconstruction, persistent database compilation, and stateless MCP server.
+## Setup and run
 
-- **`zoo-eval` (Evaluation & RSI)**:
-  - Runtime: **Golang 1.24+ (Single Native Binary)**
-  - Scope: 4-D cognitive difficulty grading, automated curriculum splitting (Train, Val, Holdout), Recursive Self-Improvement via `:TacticPattern` memory, Monte Carlo Tree Search (MCTS), and genetic level evolution.
+Prerequisites; bun (Typescript/Javascript), Python, Go
+Install steps: See Appendices A-E
+Commands to reach a first result: See Appendices A-E 
 
----
+## Where the data lives
 
-## Quickstart & Root Scripts
+- ./explorer/memory/collective/collective_swarm.rl
+- ./dungeon/public/kernels/kernels.rl
+- ./dungeon/public/dungeons/floor-01.rl
+- ./dungeon/public/dungeons/seed-01.rl
+- ./dungeon/public/dungeons/floor-03.rl
+- ./dungeon/public/dungeons/floor-02.rl
+- ./zoo-web/data/zoo-escape.rl
+- ./zoo-web/data/zoo-seed.rl
 
-Run all commands directly from the monorepo root:
+## Video
 
-| Command | Action |
-| :--- | :--- |
-| `bun run game:dev` | Start the Zoo Escape game dev server (`http://localhost:5173`) |
-| `bun run game:cli` | Play Zoo Escape directly in the terminal via interactive CLI |
-| `bun run game:test` | Run the 118 Zoo Escape unit and BDD tests |
-| `bun run levels:verify` | Run `zoo-gen` verification over all campaign levels |
-| `bun run levels:build-db` | Compile all `level-*.cypher` files into `zoo-web/data/zoo-escape.rl` |
-| `bun run levels:inspect` | Inspect the compiled persistent `.rl` database |
-| `bun run levels:test` | Run all 53 `zoo-gen` unit and BDD tests |
-| `bun run eval:grade` | Grade all campaign levels by 4-D cognitive difficulty |
-| `bun run eval:rsi` | Run the Recursive Self-Improvement benchmark on Holdout levels |
-| `bun run eval:compare` | Run side-by-side benchmark: Random vs Heuristic vs MCTS vs MCTS+Tactics |
-| `bun run eval:evolve` | Genetically evolve a level matching target difficulty score |
-| `bun run eval:test` | Run all Go unit and BDD tests in `zoo-eval` |
-| `bun run test:all` | **Run the complete monorepo test suite across TypeScript, Python, and Go** |
+![Diagram showing data flow](diagrams/video.webm)
 
----
+## Disclaimer
 
-## Agent Integration
+Disclaimer: LLMs were used extensively in the design and coding of this monorepo. Certain documentation may be influened or generated by the use of LLMs.
 
-To launch the stateless MCP server for AI coding assistants:
+## Appendix A: explorer
+
+#### Auto-generated presentation
+
 ```bash
-uv run --directory zoo-gen zoo-gen mcp
+./explorer/bin/explorer serve
 ```
-See [SKILL.md](zoo-gen/SKILL.md) for full tool signatures and usage patterns.
+
+See explorer/README.md for more detailed information.
+
+![Diagram showing data flow](diagrams/zero-arch.webp)
+
+An agentic swarm used Relate to analyze the project evolution across the four Relate subprojects.
+
+```cypher
+MATCH (p1:Project)-[r:PRODUCES_FOR]->(p2:Project)
+RETURN p1.name AS producer, p2.name AS consumer, r.artifact AS artifact, r.mechanism AS delivery
+```
+
+| producer | consumer | artifact | delivery |
+|---|---|---|---|
+| explorer | explorer | explorer/memory/collective/collective_swarm.rl | Compiled Relate Database Artifact (.rl) |
+| zoo-gen | zoo-web | zoo-web/data/zoo-escape.rl | Compiled Relate Database Artifact (.rl) |
+| zoo-gen | zoo-eval | zoo-web/data/zoo-escape.rl | Compiled Relate Database Artifact (.rl) |
+| zoo-eval | zoo-web | zoo-web/levels/level-*.cypher | Generated Cypher Level Files (.cypher) |
+| zoo-web | dungeon | Shared @relate/relate-wasm + Three.js Paradigm | Architectural Predecessor & Engine Sharing |
+
+Relate Architecture Explorer
+
+## Appendix B: zoo-web
+
+In-browser OLTP graph state store where gameplay mutations (movement, unlock, trading, escape) execute as live Cypher transactions directly within the client.
+
+![Map for live game state](diagrams/zoo-web-map-2d.webp)
+
+### Relate databases
+
+* zoo-web/data/zoo-escape.rl
+* zoo-web/data/zoo-seed.rl
+
+### Run the development server and open http://localhost:5173/
+```bash
+cd zoo-web
+bun run dev
+```
+
+![Relate graph for live game state](diagrams/zoo-web-graph-2d.webp)
+
+### Example in-game query
+
+```cypher
+MATCH (from:Zone)-[r:CONNECTS_TO]->(to:Zone)
+WHERE r.locked = true
+RETURN from.name AS From, r.lockType AS LockType, to.name AS To;
+```
+
+```json
+{
+  "From": "Main Plaza",
+  "LockType": "barter_gate_2",
+  "To": "Touch Tank"
+},
+{
+  "From": "Main Plaza",
+  "LockType": "exit_gate",
+  "To": "Service Exit"
+}
+```
+
+### Winning the game
+
+![Game is solved by mutating the graph](diagrams/zoo-web-escape.webp)
+
+There is also a `zoo-web/bin/zoo-cli.js` which may be played via the CLI. This is offered as proof that the game can be won through a series of graph mutations. Of course, it can be won with one query. (The same query also wins the level in the Relate WASM REPL in the web app.)
+
+### Spoiler alert!
+
+```bash
+% bun zoo-web/bin/zoo-cli.js
+...
+zoo> MATCH (a:Animal) SET a.escaped = true;
+
+[⚡ Cypher Executed]:
+  MATCH (a:Animal) SET a.escaped = true
+⚡ Mutation executed in 6.13ms.
+
+╔═══════════════════════════════════════════════════════════════════════╗
+║                      🚨 ZERO-DAY HEIST DETECTED 🚨                    ║
+║                                                                       ║
+║  You didn't break out of the zoo...                                   ║
+║  YOU ESCAPED THE ENTIRE SIMULATION!                                   ║
+║                                                                       ║
+║  Moves: 1  |  Par: 9                                                  ║
+║  Exploit: Direct Root Mutation on (:Animal {escaped: true})           ║
+║  Rating: ⭐⭐⭐⭐⭐ [CYPHER ROOT ACCESS GRANTED]                     ║
+║                                                                       ║
+║  "Why pick locks when you have write access to the database?"         ║
+╚═══════════════════════════════════════════════════════════════════════╝
+```
+
+## Appendix C: zoo-gen
+
+Declarative Cypher level compiler, invariant verifier, BFS solvability simulator, persistent .rl database compiler, and Model Context Protocol (MCP) server.
+
+See the zoo-gen/README.md and zoo-gen/SKILL.md for more advanced options including running the mcp-server.
+
+### Install
+```bash
+cd zoo-gen
+uv sync
+```
+
+### `zoo-gen compile` connecting to a local LLM on 11434 with the _modeltime_ model
+
+This converts a prompt to Cypher.
+
+```bash
+% OLLAMA_HOST=192.168.0.21:11434 uv run zoo-gen compile \
+  --model modeltime -i ./examples/prompts/01-easy-touch-tank.prompt.txt               
+🔨 Compiling level using model 'modeltime'...
+[Attempt 1/3] Querying model (temperature=0.0)...
+  ✅ Solvable in 9 moves (explored 26 states)!
+MATCH (n) DETACH DELETE n;
+CREATE
+  (lvl:Level {id: 4, title: 'Dual Gate Plaza', parMoves: 9}),
+  (milo:Animal {name: 'Milo', species: 'Monkey', trait: 'climber', escaped: false, emoji: '🐒'}),
+  (inky:Animal {name: 'Inky', species: 'Octopus', trait: 'aquatic', escaped: false, emoji: '🐙'}),
+  (keycard:Item {name: 'Keycard', emoji: '🪪', unlocks: 'security_gate'}),
+  (enclosure:Zone {name: 'Primate Enclosure', isExit: false, emoji: '🌿'}),
+  (tank:Zone {name: 'Touch Tank', isExit: false, emoji: '💧'}),
+  (plaza:Zone {name: 'Main Plaza', isExit: false, emoji: '⛲'}),
+  (exit:Zone {name: 'Service Exit', isExit: true, emoji: '🚪'}),
+  (milo)-[:IN_ZONE]->(enclosure),
+  (inky)-[:IN_ZONE]->(tank),
+  (keycard)-[:IN_ZONE]->(plaza),
+  (tank)-[:CONNECTS_TO {locked: false, trait: 'aquatic'}]->(plaza),
+  (enclosure)-[:CONNECTS_TO {locked: true, lockType: 'security_gate'}]->(plaza),
+  (plaza)-[:CONNECTS_TO {locked: true, lockType: 'security_gate'}]->(exit);
+```
+
+### `zoo-gen decompile` for converting the Cypher back to prompt
+
+``` bash
+% uv run zoo-gen decompile examples/generated/test_level_01.cypher
+Create a zoo escape level with:
+- 4 rooms (one is Service Exit)
+- 2 animals: Octopus, Monkey
+- 2 locked gates
+- 1 trait-restricted passages
+- Target difficulty par: ~9 moves
+```
+
+### `zoo-gen build-db` for creating the zoo-web database
+
+```bash
+% uv run zoo-gen build-db
+📦 Built persistent Relate database: ../zoo-web/data/zoo-escape.rl
+...
+```
+
+## Appendix D: zoo-eval
+
+```
+% ./zoo-eval/bin/zoo-eval --help
+zoo-eval: Cognitive Difficulty Grader & Procedural Level Generator
+
+Usage:
+  zoo-eval <command> [options]
+
+Commands:
+  grade     Grade levels by 4D cognitive difficulty, verify solvability & compute par
+  generate  Synthesize a procedural level targeted at a specific cognitive difficulty
+
+Run 'zoo-eval <command> -h' for command options.
+```
+
+Cognitive difficulty grader (4D S,L,D,C vector space), MCTS state space evaluator, and genetic Cypher puzzle generator querying level topology and archetype motifs.
+
+### `zoo-eval grade` for grading levels
+```bash
+% ./zoo-eval/bin/zoo-eval grade ./zoo-web/data/zoo-escape.rl 
+=======================================================================================================
+Lvl   | Score | Solvable | Moves | States  | Deadlocks | Chokepoints | Title
+------+-------+----------+-------+---------+-----------+-------------+--------------------------------
+8     |   2.8 | ✓ YES    | 3     | 400     | 0         | 0           | Doghouse Import 8
+1     |   3.2 | ✓ YES    | 9     | 26      | 1         | 2           | Level 1: The Touch Tank Heist
+2     |   3.3 | ✓ YES    | 9     | 42      | 0         | 2           | Level 2: The Lockbox Infiltration
+9     |   3.3 | ✓ YES    | 9     | 42      | 0         | 2           | Procedural Outpost
+100   |   3.5 | ✓ YES    | 10    | 60      | 0         | 2           | Procedural Tier 3.5 Facility
+5     |   3.7 | ✓ YES    | 12    | 58      | 0         | 2           | Level 5: Dual Valve Syndicate
+12    |   4.0 | ✓ YES    | 12    | 241     | 1         | 1           | Level 12: Food Court Surprise
+3     |   4.2 | ✓ YES    | 12    | 122     | 0         | 3           | Level 3: Food Court Barter
+4     |   5.1 | ✓ YES    | 16    | 242     | 0         | 4           | Level 4: The Token Vending Machine
+101   |   5.1 | ✓ YES    | 16    | 546     | 3         | 3           | Procedural Tier 5.1 Facility
+103   |   5.5 | ✓ YES    | 17    | 1179    | 4         | 3           | Procedural Tier 5.7 Facility
+14    |   5.7 | ✓ YES    | 18    | 607     | 14        | 4           | Level 14: Dual Valve Syndicate
+13    |   5.8 | ✓ YES    | 20    | 496     | 0         | 4           | Level 13: Four-Way Barter Heist
+7     |   6.3 | ✓ YES    | 21    | 4148    | 0         | 3           | Level 7: The Grand Zoo Breakout
+11    |   6.4 | ✓ YES    | 21    | 6332    | 6         | 3           | Level 11: Peanuts for a Passport
+102   |   6.8 | ✓ YES    | 22    | 12634   | 5         | 3           | Procedural Tier 6.8 Facility
+6     |   6.9 | ✓ YES    | 22    | 9226    | 0         | 4           | Level 6: The Divided Enclosures
+10    |   8.4 | ✓ YES    | 29    | 17217   | 31        | 8           | No holds barred
+=======================================================================================================
+```
+
+### `zoo-eval generate` generated the level-10x series levels in zoo-web/levels/
+
+```bash
+./zoo-eval/bin/zoo-eval generate -seed-squad 4 -seed-db zoo-web/data/zoo-seed.rl \
+                        -wants-chance 0.75 -target 6.8 -out zoo-web/levels/level-102.cypher
+🌱 Initialized Squad 4 Seed with 4 animals from Catalog
+🧬 Generating level towards Target Difficulty: 6.8 (Generations: 15, Pop: 6, Wants: 75%)...
+
+🎉 Generation Completed in 3 generations!
+    Final Score:     6.8 / 10.0 (Target: 6.8)
+    Solvable:        true
+    Optimal Moves:   22
+    Reachable States:12634
+    Chokepoints:     3
+
+💾 Saved Cypher level to: zoo-web/levels/level-102.cypher                       
+```
+
+## Appendix E: dungeon
+
+3D spatial dungeon engine storing hero state, room topology, and executable macro instructions directly inside graph nodes with a real-time AI Agent WebSocket bridge. The dungeon is played the same was as zoo-web. All party members must mutate the graph in order to 
+
+
+### Server-side agentic Relate via WASM over websockets (`--ws`)
+
+```bash
+bun server.ts --ws
+```
+
+### Example use of live game meta-programming
+
+Both humans and agents may take advantage of macros.
+
+![Create a live in-game macro](diagrams/dungeon-live-macro.webp)
+
+#### Defining a macro
+
+```cypher
+// Add the :nearby macro to the core pack
+MATCH (p:KernelPack {name: 'core'})
+MERGE (m:Macro {verb: ':nearby'})
+  SET m.usage = ':nearby <heroId>',
+      m.description = 'List all entities and heroes in the same zone as the specified hero',
+      m.mode = 'CYPHER',
+      m.cypher = 'MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(z:Zone) MATCH (other)-[:IN_ZONE]->(z)
+      WHERE other <> h RETURN other.id AS id, other.name AS name, labels(other)[0] AS type'
+MERGE (p)-[:CONTAINS]->(m)
+MERGE (a:Arg {macro: ':nearby', pos: 0, name: 'heroId', kind: 'hero'})
+MERGE (m)-[:HAS_ARG {pos: 0}]->(a);
+```
+
+#### Running the macro as hero :h0
+
+```json
+h0> :nearby
+[
+  {
+    "id": "k0",
+    "name": "Rusty Key",
+    "type": "Entity"
+  }
+]
+```
+
+### Which player wants an item and where is the level exit
+
+![Executing raw Cypher queries](diagrams/raw_cypher_queries.webp)
+
+#### Who wants the item_potion?
+
+```cypher
+MATCH (h:Hero)-[:WANTS]->(:Entity {id: 'item_potion'}),
+(h)-[:IN_ZONE]->(z:Zone) RETURN h.name AS name, z.id AS zone, z.name AS room;
+```
+
+```json
+[
+  {
+    "name": "Aric",
+    "zone": "z0",
+    "room": "Entry Chamber"
+  }
+]
+```
+
+#### Where is the exit?
+
+```cypher
+MATCH (z:Zone {isExit: true}) RETURN z.id AS ExitID, z.name AS ExitName;
+```
+
+```json
+[
+  {
+    "ExitID": "z9",
+    "ExitName": "Exit Sanctum"
+  }
+]
+```
+
+Likewise, we could also define these with macros.
+
+#### Who wants the potion?
+
+```cypher
+MATCH (p:KernelPack {name: 'core'}) MERGE (m:Macro {verb: ':wants'})
+    SET m.usage = ':wants <itemId>',
+    m.description = 'Find which heroes are interested in a specific item',
+    m.mode = 'CYPHER',
+    m.cypher = 'MATCH (h:Hero)-[:WANTS]->(i:Entity {id: $itemId}), (h)-[:IN_ZONE]->(z:Zone)
+    RETURN h.name AS Hero, i.name AS Item, z.name AS Location'
+    MERGE (p)-[:CONTAINS]->(m) MERGE (a:Arg {macro: ':wants', pos: 0, name: 'itemId', kind: 'item'})
+    MERGE (m)-[:HAS_ARG {pos: 0}]->(a);
+```
+
+#### Where is the level exit?
+
+```cypher
+MATCH (p:KernelPack {name: 'dm'}) MERGE (m:Macro {verb: ':find_exit'})
+SET m.usage = ':find_exit',
+m.description = 'Locate the exit zone and check if any heroes have reached it',
+m.mode = 'CYPHER',
+m.cypher = 'MATCH (z:Zone {isExit: true}) OPTIONAL MATCH (h:Hero)-[:IN_ZONE]->(z)
+RETURN z.name AS ExitRoom, z.biome AS Biome, collect(h.name) AS HeroesAtExit, count(h) > 0 AS LevelComplete'
+MERGE (p)-[:CONTAINS]->(m);
+```
+
+### Headless server, agents, and REPL
+
+Here we start a 7-room dungeon in one console, and an agentic swarm to solve it in another.
+
+#### Running the server
+
+```bash
+% bun scripts/agent-server.ts --rooms 7 
+Agent WS Microservice listening at ws://localhost:4000
+[DEBUG] unlockExit called: {
+  heroId: "h0",
+  targetZoneId: "z6",
+}
+[DEBUG] unlockExit result: [
+  {
+    unlocked: 2,
+  }
+]
+```
+
+#### Running the swarm
+
+```bash
+% DUNGEON_WS_URL=ws://localhost:4000 bun scripts/swarm-bot.ts
+Launching swarm for [h0, h1] -> ws://localhost:4000
+[h1] step=1 zone=z2 inv=[] cmds=[MOVE,MOVE,TAKE]
+  -> [h1] EXEC TAKE: Take: Healing Potion
+[h0] step=1 zone=z0 inv=[] cmds=[TAKE]
+  -> [h0] EXEC TAKE: Take: Rusty Key
+[h0] step=2 zone=z0 inv=[Rusty Key] cmds=[]
+[h1] step=2 zone=z2 inv=[Healing Potion] cmds=[MOVE,MOVE]
+  -> [h1] EXEC MOVE: Move z1
+[h0] step=3 zone=z0 inv=[Rusty Key] cmds=[]
+[h1] step=3 zone=z1 inv=[Healing Potion] cmds=[MOVE,MOVE,INTERACT]
+  -> [h1] EXEC MOVE: Move z0
+[h0] step=4 zone=z0 inv=[Rusty Key] cmds=[]
+[h1] step=4 zone=z0 inv=[Healing Potion] cmds=[MOVE]
+  -> [h1] EXEC TRADE: Give to h0
+[h0] step=5 zone=z0 inv=[Healing Potion,Rusty Key] cmds=[MOVE]
+[h1] step=5 zone=z0 inv=[] cmds=[MOVE]
+  -> [h0] EXEC MOVE: Move z1
+[h0] step=6 zone=z1 inv=[Healing Potion,Rusty Key] cmds=[MOVE,MOVE,INTERACT]
+[h1] step=6 zone=z0 inv=[] cmds=[MOVE]
+  -> [h0] EXEC MOVE: Move z2
+[h1] step=7 zone=z0 inv=[] cmds=[MOVE]
+[h0] step=7 zone=z2 inv=[Healing Potion,Rusty Key] cmds=[MOVE,MOVE]
+  -> [h0] EXEC MOVE: Move z3
+[h1] step=8 zone=z0 inv=[] cmds=[MOVE]
+[h0] step=8 zone=z3 inv=[Healing Potion,Rusty Key] cmds=[MOVE,MOVE,MOVE]
+  -> [h0] EXEC MOVE: Move z5
+[h1] step=9 zone=z0 inv=[] cmds=[MOVE]
+[h0] step=9 zone=z5 inv=[Healing Potion,Rusty Key] cmds=[UNLOCK,MOVE]
+  -> [h0] EXEC UNLOCK: Unlock z6
+[h1] step=10 zone=z0 inv=[] cmds=[MOVE]
+  -> [h1] EXEC MOVE: Move z1
+[h0] step=10 zone=z5 inv=[] cmds=[MOVE,MOVE]
+  -> [h0] EXEC MOVE: Move z6
+[h1] step=11 zone=z1 inv=[] cmds=[MOVE,MOVE,INTERACT]
+  -> [h1] EXEC MOVE: Move z2
+[h0] step=11 zone=z6 inv=[] cmds=[MOVE,INTERACT]
+[h1] step=12 zone=z2 inv=[] cmds=[MOVE,MOVE]
+[h0] step=12 zone=z6 inv=[] cmds=[MOVE,INTERACT]
+  -> [h1] EXEC MOVE: Move z3
+[h0] step=13 zone=z6 inv=[] cmds=[MOVE,INTERACT]
+[h1] step=13 zone=z3 inv=[] cmds=[MOVE,MOVE,MOVE]
+  -> [h1] EXEC MOVE: Move z5
+[h0] step=14 zone=z6 inv=[] cmds=[MOVE,INTERACT]
+[h1] step=14 zone=z5 inv=[] cmds=[MOVE,MOVE]
+  -> [h1] EXEC MOVE: Move z6
+[h0] Escaped in 15 steps!
+[h1] Escaped in 15 steps!
+All swarm agents escaped!
+```
+
+Likewise, we can connect directly to the server via REPL and we can access the graph in the same way as agents.
+
+#### Running the REPL
+
+```
+% DUNGEON_WS_URL=ws://localhost:4000 bun scripts/cypher-repl.ts
+Connected to ws://localhost:4000 (active hero: h0). Type ':help' or raw Cypher.
+h0> :help roster
+List all heroes, HP, and current room locations
+Mode: CYPHER
+
+Cypher:
+MATCH (h:Hero)-[:IN_ZONE]->(z:Zone) RETURN h.id AS id, h.name
+AS name, z.id AS zone, z.name AS room ORDER BY h.id
+
+h0> :roster
+[
+  {
+    "id": "h0",
+    "name": "Aric",
+    "zone": "z0",
+    "room": "Entry Chamber"
+  },
+  {
+    "id": "h1",
+    "name": "Lyra",
+    "zone": "z2",
+    "room": "Crypt Room 2"
+  }
+]
+```
+
+### Winning the game
+
+You will need to find the set of graph mutations that allow all party members to escape. Can it be solved in the same degenerate way as zoo-web?
+
+![Game is solved by mutating the graph](diagrams/dungeon-escape.webp)
