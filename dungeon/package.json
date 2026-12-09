@@ -1,6 +1,9 @@
 {
   "name": "dungeon",
   "module": "index.ts",
+  "scripts": {
+    "test": "bun test"
+  },
   "devDependencies": {
     "@types/bun": "latest",
     "@types/three": "^0.187.0",

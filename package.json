@@ -3,22 +3,28 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "zoo-web",
+    "dungeon"
+  ],
   "scripts": {
+    "demo": "bun scripts/demo.ts",
     "game:dev": "bun --cwd zoo-web dev",
     "game:build": "bun --cwd zoo-web build",
     "game:serve": "bun --cwd zoo-web server.ts",
-    "server": "bun server.js",
     "game:cli": "bun --cwd zoo-web cli",
     "game:test": "bun --cwd zoo-web test",
     "levels:verify": "uv run --directory zoo-gen zoo-gen verify ../zoo-web/levels",
     "levels:build-db": "uv run --directory zoo-gen zoo-gen build-db --levels ../zoo-web/levels --out ../zoo-web/data/zoo-escape.rl",
     "levels:inspect": "uv run --directory zoo-gen zoo-gen inspect ../zoo-web/data/zoo-escape.rl",
     "seed:build-db": "rm -f zoo-web/data/zoo-seed.rl && relate --database zoo-web/data/zoo-seed.rl query < zoo-web/data/seed.cypher",
-    "levels:test": "uv run --directory zoo-gen pytest",
+    "levels:test": "uv run --directory zoo-gen python -m pytest",
     "eval:build": "cd zoo-eval && go build -o bin/zoo-eval ./cmd/zoo-eval",
     "eval:test": "cd zoo-eval && go test -p 1 ./...",
     "eval:grade": "cd zoo-eval && go run ./cmd/zoo-eval grade",
     "eval:generate": "cd zoo-eval && go run ./cmd/zoo-eval generate",
-    "test:all": "bun --cwd zoo-web test && uv run --directory zoo-gen pytest && (cd zoo-eval && go test -p 1 ./...)"
+    "cards:generate": "python3 scripts/generate-cards.py",
+    "video:build": "bash scripts/build-video.sh",
+    "test:all": "bun --cwd zoo-web test && uv run --directory zoo-gen python -m pytest && (cd zoo-eval && go test -p 1 ./...) && bun --cwd dungeon test"
   }
 }

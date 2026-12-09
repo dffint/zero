@@ -13,11 +13,11 @@ CREATE
   (a0:Animal {name: 'Inky', emoji: '🐙', species: 'Octopus', trait: 'aquatic', escaped: false}),
   (a1:Animal {name: 'Milo', emoji: '🐒', species: 'Monkey', trait: 'climber', escaped: false}),
   (i0:Item {name: 'Exit Keycard', emoji: '🪪', unlocks: 'exit_gate'}),
-  (i1:Item {name: 'pipe_valve Key', emoji: '🔑', unlocks: 'pipe_valve'}),
+  (i1:Item {name: 'safe_dial Key', emoji: '🔑', unlocks: 'safe_dial'}),
   (a0)-[:IN_ZONE]->(z3),
   (a1)-[:IN_ZONE]->(z1),
   (i0)-[:IN_ZONE]->(z3),
   (i1)-[:IN_ZONE]->(z0),
   (z0)-[:CONNECTS_TO {icon: '🚶', locked: false, lockType: '', trait: ''}]->(z1),
   (z0)-[:CONNECTS_TO {icon: '🚪', locked: true, lockType: 'exit_gate', trait: ''}]->(z2),
-  (z0)-[:CONNECTS_TO {icon: '🚪', locked: true, lockType: 'pipe_valve', trait: ''}]->(z3);
+  (z0)-[:CONNECTS_TO {icon: '🚪', locked: true, lockType: 'safe_dial', trait: ''}]->(z3);

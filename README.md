@@ -8,30 +8,56 @@ We create a Cypher-based agentic swarm explorer to examine the use of Relate in 
 
 ## How it uses Relate
 
-- Mode: in memory | directory | single file
-- Why this mode: We use all three modes; In memory allows us to run serverless in the browser and on the CLI. A directory of Cypher files lets us bootstrap the system in-memory or via single file. The single .rl file allows us to persist a single binary source of truth for the system.
-- The graph models: how the meta-system uses relate, the relationships within the agent goal ecosystems, and the actions to mutate the graph to reach the goal state of the swarm.
+- **Mode:** Single file (`.rl`) + In-memory (`@relate/relate-wasm` / CLI)
+- **Why this mode:** We leverage both modes across the full agent lifecycle:
+  - **Single `.rl` binary file:** Provides a portable, zero-daemon single source of truth across diverse runtimes (compiled by Python `zoo-gen`, graded by Go `zoo-eval`, and directly queried by the `relate` CLI).
+  - **In-memory WASM:** Enables zero-daemon serverless execution in the browser via `@relate/relate-wasm` (sub-20ms instant load, live ACID Cypher transactions on every player or agent move).
+  - **In-graph Macros:** Stores executable Cypher queries directly as graph nodes (`:Macro {verb, cypher}`), allowing agents to execute and expand graph mutations from within the graph itself.
+- **The graph models:** 
+  - Dynamic multi-agent spatial world state (zones, locked passages, items, inventories, hero attributes).
+  - Declarative level authoring topologies and solvable constraint paths.
+  - Meta-system dependency models indexing the monorepo's architectural graph.
 
 ## Setup and run
 
-Prerequisites; bun (Typescript/Javascript), Python, Go
-Install steps: See Appendices A-E
-Commands to reach a first result: See Appendices A-E 
+**Prerequisites:** Bun (Node/TypeScript), Python 3.12+ (`uv`), Go 1.22+
+
+### 1-Command Quickstart Demo
+Run the automated verification script to validate persistent `.rl` stores, in-memory WASM execution, Go cognitive grading, and test suites in ~2 seconds:
+```bash
+bun install && bun run demo
+```
+
+### Interactive Web Frontends
+```bash
+# 1. Zoo Escape (Client-side Relate WASM + 3D Diorama + Graph X-Ray)
+bun run game:dev
+# -> Open http://localhost:5173/
+
+# 2. Dungeon Escape (3D Spatial Swarm over WebSockets)
+cd dungeon && bun scripts/agent-server.ts --rooms 7
+# -> Open http://localhost:3000/
+# Run autonomous swarm bot in a second terminal:
+cd dungeon && bun scripts/swarm-bot.ts --cypher --expand
+```
+
+For package-specific installation, testing, and CLI usage, see Appendices A-E below.
 
 ## Where the data lives
 
-- ./explorer/memory/collective/collective_swarm.rl
-- ./dungeon/public/kernels/kernels.rl
-- ./dungeon/public/dungeons/floor-01.rl
-- ./dungeon/public/dungeons/seed-01.rl
-- ./dungeon/public/dungeons/floor-03.rl
-- ./dungeon/public/dungeons/floor-02.rl
-- ./zoo-web/data/zoo-escape.rl
-- ./zoo-web/data/zoo-seed.rl
+- `./zoo-web/data/zoo-escape.rl` (Multi-level binary database, compiled by `zoo-gen`)
+- `./zoo-web/data/zoo-seed.rl` (Baseline level database)
+- `./dungeon/public/kernels/kernels.rl` (Dungeon macro kernel store)
+- `./dungeon/public/dungeons/floor-01.rl` (Floor 1 room graph)
+- `./dungeon/public/dungeons/floor-03.rl` (Floor 3 room graph)
+- `./explorer/memory/collective/collective_swarm.rl` (Explorer collective memory)
 
 ## Video
 
-![Diagram showing data flow](diagrams/video.webm)
+[![ZERO Demo Video](diagrams/cards/intro.png)](diagrams/video.mp4)
+
+> 🎬 **Watch the 95-second Demo Video:** [**`diagrams/video.mp4` (Universal H.264/AAC)**](diagrams/video.mp4) | [**`diagrams/video.webm` (VP9/Opus)**](diagrams/video.webm)  
+> *A 95-second walkthrough of the 3-stage agent lifecycle: Declarative Cypher compilation (`zoo-gen` + `zoo-eval`), zero-daemon in-browser OLTP (`zoo-web`), and 3D multi-agent spatial coordination with in-graph Cypher macros (`dungeon`).*
 
 ## Disclaimer
 

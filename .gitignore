@@ -21,4 +21,6 @@ zoo-eval/bin/
 .DS_Store
 .vscode/
 .idea/
+*-bak/
+*.bak
 

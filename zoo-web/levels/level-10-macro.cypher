@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 10, title: 'No holds barred', parMoves: 29}),
+  (lvl:Level {id: 10, title: 'Level 10: No holds barred', parMoves: 29}),
   (dog:Animal {name: 'Dog', species: 'Dog', trait: 'standard', escaped: false, emoji: '🐕'}),
   (cat:Animal {name: 'Cat', species: 'Cat', trait: 'standard', escaped: false, emoji: '🐈'}),
   (mouse:Animal {name: 'Mouse', species: 'Mouse', trait: 'standard', escaped: false, emoji: '🐭'}),

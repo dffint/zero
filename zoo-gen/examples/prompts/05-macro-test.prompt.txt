@@ -1,0 +1,6 @@
+Create a zoo escape level with:
+- 6 rooms (one is Service Exit)
+- 5 animals: Octopus, Monkey, Elephant
+- 3 locked gates
+- 2 trait-restricted passages
+- 2 containers

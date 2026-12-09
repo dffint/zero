@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (n0:Level {id: 8, title: 'Doghouse Import 8', parMoves: -1}),
+  (n0:Level {id: 8, title: 'Level 08: Doghouse', parMoves: -1}),
   (n1:Zone {name: 'Hall', isExit: true, emoji: '🏠'}),
   (n2:Zone {name: 'RoomA', isExit: false, emoji: '🏠'}),
   (n3:Zone {name: 'RoomB', isExit: true, emoji: '🏠'}),
