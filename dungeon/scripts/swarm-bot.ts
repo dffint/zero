@@ -37,7 +37,24 @@ function nextStepToward(
   return null;
 }
 
-export async function runHeroAgent(wsUrl: string, heroId: string, stepDelayMs = 150) {
+export interface SwarmOptions {
+  stepDelayMs?: number;
+  showCypher?: boolean;
+  expandCypher?: boolean;
+}
+
+export async function runHeroAgent(
+  wsUrl: string,
+  heroId: string,
+  optionsOrDelay: number | SwarmOptions = 150
+) {
+  const options: SwarmOptions =
+    typeof optionsOrDelay === "number"
+      ? { stepDelayMs: optionsOrDelay }
+      : optionsOrDelay;
+  const stepDelayMs = options.stepDelayMs ?? 150;
+  const showCypher = options.showCypher ?? Boolean(Bun.env.CYPHER || Bun.argv.includes("--cypher") || Bun.argv.includes("--expand"));
+  const expandCypher = options.expandCypher ?? Boolean(Bun.env.EXPAND || Bun.argv.includes("--expand"));
   const ws = new WebSocket(wsUrl);
   const pending = new Map<string, (msg: any) => void>();
 
@@ -78,7 +95,33 @@ export async function runHeroAgent(wsUrl: string, heroId: string, stepDelayMs = 
   };
 
   const dispatch = async (cmd: DungeonCommand) => {
-    console.log(`  -> [${heroId}] EXEC ${cmd.type}: ${cmd.label}`);
+    if (showCypher) {
+      if (cmd.type === "TRADE" && cmd.payload?.recipientId) {
+        console.log(`  [${heroId} ⚡ MACRO]: :trade ${cmd.targetId} ${cmd.payload.recipientId}`);
+        if (expandCypher) {
+          console.log(`    ↳ MATCH (${heroId})-[:CARRIES]->(i {id: '${cmd.targetId}'}), (${heroId})-[:IN_ZONE]->(z)<-[:IN_ZONE]-(r {id: '${cmd.payload.recipientId}'}) CREATE (r)-[:CARRIES]->(i)`);
+        }
+      } else if (cmd.type === "MOVE") {
+        console.log(`  [${heroId} ⚡ MACRO]: :move ${cmd.targetId}`);
+        if (expandCypher) {
+          console.log(`    ↳ MATCH (${heroId})-[r:IN_ZONE]->(:Zone), (t:Zone {id: '${cmd.targetId}'}) DELETE r CREATE (${heroId})-[:IN_ZONE]->(t) SET t.visited = true`);
+        }
+      } else if (cmd.type === "TAKE") {
+        console.log(`  [${heroId} ⚡ MACRO]: :take ${cmd.targetId}`);
+        if (expandCypher) {
+          console.log(`    ↳ MATCH (${heroId}), (i:Entity {id: '${cmd.targetId}'})-[r:IN_ZONE]->(:Zone) DELETE r CREATE (${heroId})-[:CARRIES]->(i)`);
+        }
+      } else if (cmd.type === "UNLOCK") {
+        console.log(`  [${heroId} ⚡ MACRO]: :unlock ${cmd.targetId}`);
+        if (expandCypher) {
+          console.log(`    ↳ MATCH (${heroId})-[:IN_ZONE]->()-[e:CONNECTS_TO]-(t:Zone {id: '${cmd.targetId}'}), (${heroId})-[:CARRIES]->(k) SET e.locked = false DETACH DELETE k`);
+        }
+      } else {
+        console.log(`  [${heroId} ⚡ MUTATE]: ${cmd.type} -> ${cmd.label}`);
+      }
+    } else {
+      console.log(`  -> [${heroId}] EXEC ${cmd.type}: ${cmd.label}`);
+    }
     if (cmd.type === "TRADE" && cmd.payload?.recipientId) {
       return rpc({
         type: "EXEC",
@@ -121,9 +164,11 @@ export async function runHeroAgent(wsUrl: string, heroId: string, stepDelayMs = 
     const room: RoomState = stateMsg.room;
     const cmds = room.commands.filter((c) => !c.disabled);
     const hasKey = room.inventory.some((i) => i.kind === "item");
-    console.log(
-      `[${heroId}] step=${steps} zone=${room.zone.id} inv=[${room.inventory.map((i) => i.name).join(",")}] cmds=[${cmds.map((c) => c.type).join(",")}]`
-    );
+    if (!showCypher) {
+      console.log(
+        `[${heroId}] step=${steps} zone=${room.zone.id} inv=[${room.inventory.map((i) => i.name).join(",")}] cmds=[${cmds.map((c) => c.type).join(",")}]`
+      );
+    }
 
     // 1. Grab any item in the current room or unlock any adjacent door
     const immediate = cmds.find((c) => c.type === "TAKE" || c.type === "UNLOCK");
@@ -143,6 +188,9 @@ export async function runHeroAgent(wsUrl: string, heroId: string, stepDelayMs = 
         `,
       }
     );
+    if (showCypher && steps === 1) {
+      console.log(`  [${heroId} ⚡ CYPHER]: MATCH (a:Zone)-[:CONNECTS_TO]->(b:Zone) -> Queried Relate topology`);
+    }
     const edges: GraphEdge[] = topologyRes.rows.map((r: any) =>
       Array.isArray(r) ? { from: r[0], to: r[1], locked: Boolean(r[2]) } : r
     );
@@ -267,8 +315,11 @@ if (import.meta.main) {
   setupWs.close();
 
   // 3. Launch the autonomous swarm
-  console.log(`Launching swarm for [${heroIds.join(", ")}] -> ${wsUrl}`);
+  const showCypher = Boolean(Bun.env.CYPHER || Bun.argv.includes("--cypher") || Bun.argv.includes("--expand"));
+  const expandCypher = Boolean(Bun.env.EXPAND || Bun.argv.includes("--expand"));
+  const modeTag = expandCypher ? " [Mode: Cypher AST Expansion]" : showCypher ? " [Mode: In-Graph Macro Telemetry]" : "";
+  console.log(`Launching swarm for [${heroIds.join(", ")}] -> ${wsUrl}${modeTag}`);
   const stepDelay = Bun.env.STEP_DELAY_MS ? Number(Bun.env.STEP_DELAY_MS) : 650;
-  await Promise.all(heroIds.map((id) => runHeroAgent(wsUrl, id, stepDelay)));
+  await Promise.all(heroIds.map((id) => runHeroAgent(wsUrl, id, { stepDelayMs: stepDelay, showCypher, expandCypher })));
   console.log("All swarm agents escaped!");
 }
