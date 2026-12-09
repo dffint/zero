@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 3: Food Court Barter
-// Par: 12 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 3, title: 'Level 3: Food Court Barter', parMoves: 12}),

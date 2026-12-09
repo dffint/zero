@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 101: Procedural Tier 5.1 Facility
-// Difficulty: 5.1/10.0 | Par: 16 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 101, title: 'Procedural Tier 5.1 Facility', parMoves: 16}),

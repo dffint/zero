@@ -161,6 +161,7 @@ export class StudioDrawer extends HTMLElement {
 
         .tab-content {
           flex: 1;
+          min-height: 0;
           overflow-y: auto;
           padding: 12px;
           display: flex;
@@ -187,15 +188,27 @@ export class StudioDrawer extends HTMLElement {
         #pane-cypher.active {
           display: flex;
           flex-direction: column;
+          flex: 1;
+          min-height: 0;
           margin: -12px;
           height: calc(100% + 24px);
+          overflow: hidden;
+          user-select: text;
+          -webkit-user-select: text;
         }
 
         #pane-cypher cypher-repl {
           flex: 1;
+          min-height: 0;
           height: 100%;
           border: none;
           background: transparent;
+        }
+
+        #pane-cypher button,
+        #pane-cypher select {
+          user-select: none;
+          -webkit-user-select: none;
         }
       </style>
 

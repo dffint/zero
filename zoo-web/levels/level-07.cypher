@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 7: The Grand Zoo Breakout
-// Par: 21 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 7, title: 'Level 7: The Grand Zoo Breakout', parMoves: 21}),

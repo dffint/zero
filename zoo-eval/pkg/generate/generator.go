@@ -173,10 +173,10 @@ func (r *GenerateResult) ToCypher() string {
 	}
 	title := fmt.Sprintf("Procedural Tier %.1f Facility", r.Grade.DifficultyScore)
 
-	sb.WriteString(fmt.Sprintf("// ==========================================\n"))
-	sb.WriteString(fmt.Sprintf("// Zoo Escape - Level %d: %s\n", lvlID, title))
-	sb.WriteString(fmt.Sprintf("// Difficulty: %.1f/10.0 | Par: %d moves\n", r.Grade.DifficultyScore, r.Grade.MinSolutionMoves))
-	sb.WriteString(fmt.Sprintf("// ==========================================\n\n"))
+	// sb.WriteString(fmt.Sprintf("// ==========================================\n"))
+	// sb.WriteString(fmt.Sprintf("// Zoo Escape - Level %d: %s\n", lvlID, title))
+	// sb.WriteString(fmt.Sprintf("// Difficulty: %.1f/10.0 | Par: %d moves\n", r.Grade.DifficultyScore, r.Grade.MinSolutionMoves))
+	// sb.WriteString(fmt.Sprintf("// ==========================================\n\n"))
 	sb.WriteString("MATCH (n) DETACH DELETE n;\n")
 	sb.WriteString("CREATE\n")
 

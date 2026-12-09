@@ -19,6 +19,7 @@ export class ZooVictoryModal extends HTMLElement {
           display: none;
         }
         .card {
+          position: relative;
           background: #0f172a;
           border: 2px solid #38bdf8;
           border-radius: 20px;
@@ -28,6 +29,23 @@ export class ZooVictoryModal extends HTMLElement {
           max-width: 380px;
           width: 90%;
           box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
+        }
+        .close-btn {
+          position: absolute;
+          top: 12px;
+          right: 14px;
+          background: transparent;
+          border: none;
+          color: #64748b;
+          font-size: 16px;
+          padding: 4px 8px;
+          cursor: pointer;
+          border-radius: 6px;
+          transition: all 0.15s ease;
+        }
+        .close-btn:hover {
+          color: #f8fafc;
+          background: #1e293b;
         }
         .stars {
           font-size: 40px;
@@ -69,6 +87,7 @@ export class ZooVictoryModal extends HTMLElement {
         }
       </style>
       <div class="card">
+        <button class="close-btn" id="closeBtn" title="Inspect Board (Esc)">✕</button>
         <div class="stars" id="stars">⭐⭐⭐</div>
         <h2 id="title">Zoo Breakout Complete!</h2>
         <p id="summary">Escaped in 7 moves (Par: 7)</p>
@@ -84,7 +103,14 @@ export class ZooVictoryModal extends HTMLElement {
     this.summaryEl = this.shadowRoot.querySelector("#summary");
     this.nextBtn = this.shadowRoot.querySelector("#nextBtn");
 
-    this.shadowRoot.querySelector("#replayBtn").addEventListener("click", () => {
+    const dismissModal = () => {
+      this.classList.add("hidden");
+      this.dispatchEvent(new CustomEvent("inspect-board"));
+    };
+
+    this.shadowRoot.querySelector("#closeBtn")?.addEventListener("click", dismissModal);
+
+    this.shadowRoot.querySelector("#replayBtn")?.addEventListener("click", () => {
       this.classList.add("hidden");
       this.dispatchEvent(new CustomEvent("replay-level"));
     });

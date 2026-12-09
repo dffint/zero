@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 6: The Divided Enclosures
-// Par: 22 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 6, title: 'Level 6: The Divided Enclosures', parMoves: 22}),

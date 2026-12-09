@@ -516,14 +516,16 @@ export class ZooViewport extends HTMLElement {
       const node = this.nodes.find(n => n.id === this.selectedAnimalId);
       const emoji = node?.props?.emoji || "🐾";
       const name = node?.props?.name || this.selectedAnimalId;
-      this._updateIntel(emoji, `Selected: <span style="color:#38bdf8;font-weight:600">${name}</span> • Hover objects to inspect`);
+      this._updateIntel(emoji, `Selected: <span style="color:#38bdf8;font-weight:600">${name}</span> <span style="color:#64748b;font-size:11px;">#${this.selectedAnimalId}</span> • Hover objects to inspect`);
     } else if (this.selectedZoneId) {
       const z = this.zoneRects?.get(this.selectedZoneId);
       const emoji = z?.node?.props?.emoji || "🏛️";
       const name = z?.node?.props?.name || "Sector";
-      this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name}</span> • Hover objects to inspect`);
+      this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name}</span> <span style="color:#64748b;font-size:11px;">#${this.selectedZoneId}</span> • Hover objects to inspect`);
     } else if (this.selectedBarrier) {
       const b = this.selectedBarrier;
+      const bId = b.edge?.id != null ? b.edge.id : b.id;
+      const idTag = bId != null ? ` <span style="color:#64748b;font-size:11px;">#${bId}</span>` : "";
       if (b.isGate) {
         const lockNoun = b.lockType === "pipe_valve"
           ? "Pipe Valve"
@@ -533,9 +535,9 @@ export class ZooViewport extends HTMLElement {
           ? "Cage Lock"
           : (b.lockType || "Passageway Gate");
         const status = b.isLocked ? "Locked" : "Unlocked";
-        this._updateIntel(b.icon || "🔒", `Selected Lock: <span style="color:#ef4444;font-weight:600">${lockNoun} (${status})</span> • Hover objects to inspect`);
+        this._updateIntel(b.icon || "🔒", `Selected Lock: <span style="color:#ef4444;font-weight:600">${lockNoun} (${status})</span>${idTag} • Hover objects to inspect`);
       } else {
-        this._updateIntel(b.icon || "🕳️", `Selected Portal: <span style="color:#38bdf8;font-weight:600">${b.trait || "Route Portal"}</span> • Hover objects to inspect`);
+        this._updateIntel(b.icon || "🕳️", `Selected Portal: <span style="color:#38bdf8;font-weight:600">${b.trait || "Route Portal"}</span>${idTag} • Hover objects to inspect`);
       }
     } else if (this.selectedPassage) {
       const p = this.selectedPassage;
@@ -545,7 +547,9 @@ export class ZooViewport extends HTMLElement {
       const dirText = isBidi ? `${srcName} ⇄ ${tgtName} (Two-Way)` : `${srcName} ➔ ${tgtName} (One-Way)`;
       const routeTitle = p.trait === "aquatic" ? "Water Pipe" : p.trait === "climber" ? "Climbing Vent" : "Passageway";
       const icon = p.trait === "aquatic" ? "🌊" : p.trait === "climber" ? "🪜" : "🚪";
-      this._updateIntel(icon, `Selected Route: <span style="color:#fde047;font-weight:600">${routeTitle} (${dirText})</span> • Hover objects to inspect`);
+      const pId = p.edge?.id != null ? p.edge.id : null;
+      const idTag = pId != null ? ` <span style="color:#64748b;font-size:11px;">#${pId}</span>` : "";
+      this._updateIntel(icon, `Selected Route: <span style="color:#fde047;font-weight:600">${routeTitle} (${dirText})</span>${idTag} • Hover objects to inspect`);
     } else {
       this._updateIntel("💡", "Hover over squad, passages, or sectors to inspect • Click to select");
     }
@@ -797,7 +801,7 @@ export class ZooViewport extends HTMLElement {
       const isItem = Array.isArray(clicked.labels) ? clicked.labels.includes("Item") : (clicked.labels === "Item" || clicked.label === "Item");
       const isContainer = Array.isArray(clicked.labels) ? clicked.labels.includes("Container") : (clicked.labels === "Container" || clicked.label === "Container");
       const emoji = clicked.props?.emoji || (isAnimal ? "🐾" : (isItem ? "📦" : (isContainer ? "🗄️" : "📍")));
-      this._updateIntel(emoji, `Selected: <span style="color:#38bdf8;font-weight:600">${name} (${label})</span> • Actions active in Comms Panel`);
+      this._updateIntel(emoji, `Selected: <span style="color:#38bdf8;font-weight:600">${name} (${label})</span> <span style="color:#64748b;font-size:11px;">#${clicked.id}</span> • Actions active in Comms Panel`);
       this.dispatchEvent(new CustomEvent("node-select", {
         detail: {
           id: clicked.id,
@@ -835,7 +839,9 @@ export class ZooViewport extends HTMLElement {
         ? "Security Gate"
         : (clickedBarrier.lockType || "Barrier");
       const status = clickedBarrier.isLocked ? "Locked" : "Unlocked";
-      this._updateIntel(clickedBarrier.icon || "🔒", `Selected Barrier: <span style="color:#fde047;font-weight:600">${lockNoun} (${status})</span> • Lock dossier active in Comms Panel`);
+      const bId = clickedBarrier.edge?.id != null ? clickedBarrier.edge.id : clickedBarrier.id;
+      const idTag = bId != null ? ` <span style="color:#64748b;font-size:11px;">#${bId}</span>` : "";
+      this._updateIntel(clickedBarrier.icon || "🔒", `Selected Barrier: <span style="color:#fde047;font-weight:600">${lockNoun} (${status})</span>${idTag} • Lock dossier active in Comms Panel`);
       this.dispatchEvent(new CustomEvent("barrier-select", {
         bubbles: true,
         composed: true,
@@ -873,7 +879,9 @@ export class ZooViewport extends HTMLElement {
         : "Passageway";
       const isBidi = clickedPassage.isBidirectional !== false && !clickedPassage.trait && clickedPassage.edge?.props?.oneWay !== true;
       const dirText = isBidi ? "⇄ Two-Way" : "➔ One-Way";
-      this._updateIntel(clickedPassage.icon || "🚪", `Selected Route: <span style="color:#fde047;font-weight:600">${routeNoun} (${dirText})</span> • Route dossier active in Comms Panel`);
+      const pId = clickedPassage.edge?.id != null ? clickedPassage.edge.id : null;
+      const idTag = pId != null ? ` <span style="color:#64748b;font-size:11px;">#${pId}</span>` : "";
+      this._updateIntel(clickedPassage.icon || "🚪", `Selected Route: <span style="color:#fde047;font-weight:600">${routeNoun} (${dirText})</span>${idTag} • Route dossier active in Comms Panel`);
       this.dispatchEvent(new CustomEvent("barrier-select", {
         bubbles: true,
         composed: true,
@@ -898,7 +906,7 @@ export class ZooViewport extends HTMLElement {
           this.selectedPassage = null;
           const name = z.node.props?.name || z.node.id;
           const emoji = z.node.props?.emoji || "🏛️";
-          this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name} (Zone)</span> • Sector Dossier active in Comms Panel`);
+          this._updateIntel(emoji, `Selected Sector: <span style="color:#38bdf8;font-weight:600">${name} (Zone)</span> <span style="color:#64748b;font-size:11px;">#${z.node.id}</span> • Sector Dossier active in Comms Panel`);
           this.dispatchEvent(new CustomEvent("node-select", {
             detail: {
               id: z.node.id,

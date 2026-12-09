@@ -116,7 +116,7 @@ describe("InspectorTab Unit Tests", () => {
     expect(tab.contentEl.innerHTML).toContain("ID #5");
     expect(tab.contentEl.innerHTML).toContain("Inky");
     expect(tab.contentEl.innerHTML).toContain("cypher-card");
-    expect(tab.contentEl.innerHTML).toContain("Blurp!");
+    expect(tab.contentEl.innerHTML).toContain("aquatic");
   });
 
   it("verifies all 8 Quick Presets update form fields, active styles, and Cypher queries", async () => {

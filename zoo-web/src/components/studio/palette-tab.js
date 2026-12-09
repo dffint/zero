@@ -1,54 +1,9 @@
-const PALETTE_TABS = {
-  Animals: [
-    { label: "Animal", emoji: "🐒", name: "Milo", species: "Monkey", trait: "climber" },
-    { label: "Animal", emoji: "🐍", name: "Sally", species: "Snake", trait: "climber" },
-    { label: "Animal", emoji: "🐙", name: "Inky", species: "Octopus", trait: "aquatic" },
-    { label: "Animal", emoji: "🐧", name: "Waddles", species: "Penguin", trait: "aquatic" },
-    { label: "Animal", emoji: "🐘", name: "Ellie", species: "Elephant", trait: "heavy" },
-    { label: "Animal", emoji: "🐻", name: "Brutus", species: "Bear", trait: "heavy" },
-    { label: "Animal", emoji: "🦝", name: "Bandit", species: "Raccoon", trait: "lockpick" },
-    { label: "Animal", emoji: "🦊", name: "Sly", species: "Fox", trait: "lockpick" }
-  ],
-  Items: [
-    { label: "Item", emoji: "🥜", name: "Peanuts" },
-    { label: "Item", emoji: "🐟", name: "Fish" },
-    { label: "Item", emoji: "🍌", name: "Banana" },
-    { label: "Item", emoji: "🍎", name: "Apple" },
-    { label: "Item", emoji: "🪪", name: "Keycard", unlocks: "security_gate" },
-    { label: "Item", emoji: "🔧", name: "Wrench", unlocks: "pipe_valve" },
-    { label: "Item", emoji: "🗝️", name: "Brass Key", unlocks: "padlock" },
-    { label: "Item", emoji: "🪙", name: "Token", unlocks: "coin_slot" }
-  ],
-  Containers: [
-    { label: "Container", emoji: "🗄️", name: "Wall Safe", lockType: "safe_dial", locked: true },
-    { label: "Container", emoji: "🧊", name: "Padlocked Fridge", lockType: "padlock", locked: true },
-    { label: "Container", emoji: "📦", name: "Storage Crate", lockType: "heavy_grate", locked: true },
-    { label: "Container", emoji: "🎰", name: "Vending Machine", lockType: "coin_slot", locked: true }
-  ],
-  Enclosures: [
-    { label: "Zone", emoji: "🌿", name: "Primate Pen", biome: "grass" },
-    { label: "Zone", emoji: "💧", name: "Aquarium", biome: "water" },
-    { label: "Zone", emoji: "🏜️", name: "Savannah", biome: "sand" },
-    { label: "Zone", emoji: "❄️", name: "Arctic Pool", biome: "ice" },
-    { label: "Zone", emoji: "⛲", name: "Main Plaza", biome: "plaza" },
-    { label: "Zone", emoji: "🍔", name: "Food Court", biome: "plaza" },
-    { label: "Zone", emoji: "⚙️", name: "Pump Room", biome: "metal" },
-    { label: "Zone", emoji: "🚪", name: "Service Exit", biome: "exit", isExit: true }
-  ]
-};
-
-const EDGE_TYPES = [
-  { type: "IN_ZONE",     color: "#10b981", desc: "Place in room" },
-  { type: "CARRIES",     color: "#3b82f6", desc: "Hold item" },
-  { type: "WANTS",       color: "#a855f7", desc: "Barter desire" },
-  { type: "CONNECTS_TO", color: "#f59e0b", desc: "Door / pipe link" }
-];
+import { PALETTE_TABS } from "../../config/game-data.js";
 
 export class PaletteTab extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.selectedEdgeType = "CONNECTS_TO";
     this.activeTab = "Animals";
 
     this.shadowRoot.innerHTML = `
@@ -133,20 +88,33 @@ export class PaletteTab extends HTMLElement {
         }
         .tip-box {
           font-size: 11px;
-          color: #64748b;
-          line-height: 1.4;
-          background: rgba(15, 23, 42, 0.4);
-          padding: 8px 10px;
-          border-radius: 6px;
-          border-left: 2px solid #38bdf8;
+          color: #94a3b8;
+          line-height: 1.5;
+          background: rgba(15, 23, 42, 0.6);
+          padding: 10px 12px;
+          border-radius: 8px;
+          border: 1px solid #1e293b;
+          border-left: 3px solid #38bdf8;
+        }
+        kbd {
+          background: #1e293b;
+          border: 1px solid #334155;
+          color: #f8fafc;
+          padding: 1px 5px;
+          border-radius: 4px;
+          font-size: 10px;
+          font-family: ui-monospace, monospace;
         }
       </style>
 
-      <div>
-        <div class="section-title">Shift+Drag Relationship Type</div>
-        <div class="edge-pills" id="edgePills" style="margin-top:6px;"></div>
-        <div class="tip-box" style="margin-top:8px;">
-          Hold <kbd style="background:#334155;color:#fff;padding:1px 4px;border-radius:3px;">Shift</kbd> and drag between two nodes on the canvas to draw this relationship.
+      <div class="tip-box">
+        <div style="font-weight:700; color:#38bdf8; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+          <span>⚡ Canvas Shortcuts</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <div>• Hold <kbd>Shift</kbd> + drag between two nodes to automatically connect them (zone link, inventory, or craving).</div>
+          <div>• <kbd>Ctrl</kbd> + click or right-click any node or link to delete it.</div>
+          <div>• Click any entity below to spawn it into the level.</div>
         </div>
       </div>
 
@@ -157,32 +125,8 @@ export class PaletteTab extends HTMLElement {
       </div>
     `;
 
-    this._renderEdgePills();
     this._renderTabs();
     this._renderGrid();
-  }
-
-  _renderEdgePills() {
-    const edgePillsEl = this.shadowRoot.querySelector("#edgePills");
-    edgePillsEl.innerHTML = "";
-    EDGE_TYPES.forEach(({ type, color, desc }) => {
-      const pill = document.createElement("button");
-      pill.className = "edge-pill" + (type === this.selectedEdgeType ? " active" : "");
-      pill.style.setProperty("--pill-color", color);
-      pill.textContent = `:${type}`;
-      pill.title = desc;
-      pill.addEventListener("click", () => {
-        this.selectedEdgeType = type;
-        edgePillsEl.querySelectorAll(".edge-pill").forEach((el) => el.classList.remove("active"));
-        pill.classList.add("active");
-        this.dispatchEvent(new CustomEvent("edge-type-change", {
-          bubbles: true,
-          composed: true,
-          detail: { relType: type }
-        }));
-      });
-      edgePillsEl.appendChild(pill);
-    });
   }
 
   _renderTabs() {

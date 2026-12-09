@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 4: The Token Vending Machine
-// Par: 16 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 4, title: 'Level 4: The Token Vending Machine', parMoves: 16}),

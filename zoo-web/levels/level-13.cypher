@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 13: Four-Way Barter Heist
-// Par: 20 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 13, title: 'Level 13: Four-Way Barter Heist', parMoves: 20}),

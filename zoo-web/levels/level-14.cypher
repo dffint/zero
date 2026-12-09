@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 14: Dual Valve Syndicate
-// Par: 18 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 14, title: 'Level 14: Dual Valve Syndicate', parMoves: 18}),

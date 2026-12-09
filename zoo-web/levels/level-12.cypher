@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 12: Food Court Surprise
-// Par: 6 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 12, title: 'Level 12: Food Court Surprise', parMoves: 6}),

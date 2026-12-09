@@ -89,7 +89,8 @@ async function loadLevel(index) {
   zooMap.selectedBarrier = null;
   commsPanel.reset(level.title);
   const loadRes = await executeStatements(level.cypherSeed);
-  commsPanel.setCypherTelemetry(`LOAD: ${level.title}`, loadRes.durationMs);
+  commsPanel.setCypherTelemetry(level.cypherSeed, loadRes.durationMs);
+  studioDrawer.repl?.addToHistory(level.cypherSeed);
   await refreshAll(level);
   studioDrawer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
 }
@@ -114,7 +115,10 @@ async function refreshAll(levelOverride) {
     moves: heistSession.movesUsed,
     alert: false,
     levelTitle: level?.title,
-    parMoves: level?.parMoves || 0
+    parMoves: level?.parMoves || 0,
+    hasWon: winStatus.hasWon,
+    hasNextLevel: currentLevelIndex < activeLevels.length - 1,
+    currentLevelId: level?.id
   });
 
   if (selectedNode) {
@@ -138,7 +142,6 @@ async function refreshAll(levelOverride) {
 
   // Check win condition
   if (winStatus.hasWon) {
-    commsPanel.reset(level.title);
     if (zooMap.waitForAnimations) {
       await zooMap.waitForAnimations();
       await new Promise((r) => setTimeout(r, 450));
@@ -332,8 +335,23 @@ commsPanel.addEventListener("execute-action", async (e) => {
   heistSession.recordMove();
   const res = await executeStatements(cypher);
   commsPanel.setCypherTelemetry(cypher, res.durationMs);
+  studioDrawer.repl.addToHistory(cypher);
   studioDrawer.repl.showResult(res);
   await refreshAll();
+});
+
+commsPanel.addEventListener("open-cypher-repl", (e) => {
+  const { cypher } = e.detail;
+  // If in map mode, switch to Graph view
+  if (!btnGraph.classList.contains("active") && !btnGraph3D?.classList.contains("active")) {
+    btnGraph.click();
+  }
+  studioDrawer.classList.remove("hidden");
+  studioDrawer.switchTab("cypher");
+  studioDrawer.expand();
+  if (cypher && studioDrawer.repl) {
+    studioDrawer.repl.setQuery(cypher);
+  }
 });
 
 // Victory Dialog Events
@@ -346,6 +364,26 @@ victoryModal.addEventListener("next-level", async () => {
   if (nextIndex < activeLevels.length) {
     await loadLevel(nextIndex);
   }
+});
+
+hud.addEventListener("next-level", async () => {
+  const nextIndex = currentLevelIndex + 1;
+  if (nextIndex < activeLevels.length) {
+    await loadLevel(nextIndex);
+  }
+});
+
+hud.addEventListener("show-victory", () => {
+  const level = activeLevels[currentLevelIndex];
+  if (!level) return;
+  const winStatus = heistSession.checkWin(latestSnapshot);
+  victoryModal.show({
+    levelTitle: level.title,
+    movesUsed: heistSession.movesUsed,
+    parMoves: level.parMoves,
+    stars: winStatus.stars,
+    hasNextLevel: currentLevelIndex < activeLevels.length - 1
+  });
 });
 
 // Graph Mutations (Studio Palette & Inspector)

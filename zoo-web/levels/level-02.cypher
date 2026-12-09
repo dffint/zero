@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 2: The Lockbox Infiltration
-// Par: 9 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 2, title: 'Level 2: The Lockbox Infiltration', parMoves: 9}),

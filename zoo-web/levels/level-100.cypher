@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 100: Procedural Tier 3.5 Facility
-// Difficulty: 3.5/10.0 | Par: 10 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 100, title: 'Procedural Tier 3.5 Facility', parMoves: 10}),

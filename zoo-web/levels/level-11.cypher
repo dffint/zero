@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 11: Peanuts for a Passport
-// Par: 11 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 11, title: 'Level 11: Peanuts for a Passport', parMoves: 11}),

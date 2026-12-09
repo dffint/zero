@@ -57,6 +57,21 @@ export class ZooHudBar extends HTMLElement {
           background: #334155;
           color: #ffffff;
         }
+        button.primary {
+          background: #16a34a;
+          border-color: #4ade80;
+          color: #ffffff;
+        }
+        button.primary:hover {
+          background: #15803d;
+        }
+        .pill.clickable {
+          cursor: pointer;
+        }
+        .pill.clickable:hover {
+          background: #334155;
+          color: #f8fafc;
+        }
       </style>
 
       <select id="levelSelect" title="Select Campaign or Custom Level"></select>
@@ -65,11 +80,13 @@ export class ZooHudBar extends HTMLElement {
       <div class="divider"></div>
       <div class="pill" id="moves">⏱ 0 / Par 7</div>
       <button id="resetBtn" title="Restart Current Level">↻ Reset</button>
+      <button id="nextLevelBtn" class="primary" style="display:none;" title="Advance to Next Level">Next Level ▶</button>
     `;
 
     this.levelSelectEl = this.shadowRoot.querySelector("#levelSelect");
     this.escapedEl = this.shadowRoot.querySelector("#escaped");
     this.movesEl = this.shadowRoot.querySelector("#moves");
+    this.nextLevelBtn = this.shadowRoot.querySelector("#nextLevelBtn");
 
     this.levelSelectEl.addEventListener("change", () => {
       const selectedId = Number(this.levelSelectEl.value);
@@ -78,6 +95,16 @@ export class ZooHudBar extends HTMLElement {
 
     this.shadowRoot.querySelector("#resetBtn").addEventListener("click", () => {
       this.dispatchEvent(new CustomEvent("reset-game"));
+    });
+
+    this.nextLevelBtn?.addEventListener("click", () => {
+      this.dispatchEvent(new CustomEvent("next-level"));
+    });
+
+    this.escapedEl.addEventListener("click", () => {
+      if (this._hasWon) {
+        this.dispatchEvent(new CustomEvent("show-victory"));
+      }
     });
   }
 
@@ -96,12 +123,25 @@ export class ZooHudBar extends HTMLElement {
     });
   }
 
-  updateState({ escaped = 0, total = 2, moves = 0, parMoves = 7, currentLevelId = null }) {
-    this.escapedEl.textContent = `🐾 ${escaped} / ${total}`;
+  updateState({ escaped = 0, total = 2, moves = 0, parMoves = 7, currentLevelId = null, hasWon = false, hasNextLevel = false }) {
+    this._hasWon = Boolean(hasWon);
+    this.escapedEl.textContent = hasWon ? `🎉 Free! ${escaped}/${total}` : `🐾 ${escaped} / ${total}`;
+    if (hasWon) {
+      this.escapedEl.classList.add("clickable");
+      this.escapedEl.title = "Level Cleared! Click to view victory summary";
+    } else {
+      this.escapedEl.classList.remove("clickable");
+      this.escapedEl.title = "Operatives Escaped";
+    }
+
     this.movesEl.textContent = `⏱ ${moves} / Par ${parMoves}`;
     this.movesEl.style.color = moves <= parMoves ? "#4ade80" : "#fbbf24";
 
-    if (currentLevelId !== null && Number(this.levelSelectEl.value) !== currentLevelId) {
+    if (this.nextLevelBtn) {
+      this.nextLevelBtn.style.display = (hasWon && hasNextLevel) ? "inline-block" : "none";
+    }
+
+    if (currentLevelId != null && Number(this.levelSelectEl.value) !== currentLevelId) {
       this.levelSelectEl.value = String(currentLevelId);
     }
   }

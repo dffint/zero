@@ -244,4 +244,29 @@ describe("ZooCommsPanel Unit Tests", () => {
     const streamText = panel.streamEl.innerHTML || panel.streamEl.textContent;
     expect(streamText).toContain("SIGNAL THE GETAWAY! (All Squad Escape)");
   });
+
+  it("updates telemetry bar, expands query tray, and dispatches open-cypher-repl", () => {
+    const panel = new ZooCommsPanel();
+    let dispatchedEvent = null;
+    panel.dispatchEvent = (evt) => { dispatchedEvent = evt; };
+
+    panel.setCypherTelemetry("MATCH (a:Animal) RETURN a;", 3.456);
+
+    expect(panel.telemetryTimeEl.textContent).toBe("3.46ms");
+    expect(panel.telemetryQueryEl.textContent).toContain("MATCH (a:Animal) RETURN a;");
+    expect(panel.trayCodeEl.textContent).toBe("MATCH (a:Animal) RETURN a;");
+
+    // Toggle query tray
+    panel.toggleQueryTray(true);
+    expect(panel.telemetryTrayEl.style.display).toBe("flex");
+
+    panel.toggleQueryTray(false);
+    expect(panel.telemetryTrayEl.style.display).toBe("none");
+
+    // Open REPL dispatch
+    panel.openRepl();
+    expect(dispatchedEvent).not.toBeNull();
+    expect(dispatchedEvent.type).toBe("open-cypher-repl");
+    expect(dispatchedEvent.detail.cypher).toBe("MATCH (a:Animal) RETURN a;");
+  });
 });

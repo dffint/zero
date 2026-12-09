@@ -1,8 +1,3 @@
-// ==========================================
-// Zoo Escape - Level 1: The Touch Tank Heist
-// Par: 9 moves
-// ==========================================
-
 MATCH (n) DETACH DELETE n;
 CREATE
   (lvl:Level {id: 1, title: 'Level 1: The Touch Tank Heist', parMoves: 9}),

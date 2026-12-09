@@ -279,14 +279,6 @@ export class InspectorTab extends HTMLElement {
             <option value="lockpick" ${p.trait === 'lockpick' ? 'selected' : ''}>lockpick</option>
           </select>
         </div>
-        <div class="form-row">
-          <label class="form-label">Catchphrase / Dialogue</label>
-          <textarea class="form-textarea" data-field="dialogue" placeholder="Catchphrase when selected...">${p.dialogue || ''}</textarea>
-        </div>
-        <div class="form-row">
-          <label class="form-label">Desire Dialogue (Wants)</label>
-          <textarea class="form-textarea" data-field="wantDialogue" placeholder="Dialogue when wanting trade...">${p.wantDialogue || ''}</textarea>
-        </div>
       `;
     } else if (n.label === 'Item') {
       extraFields = `
@@ -314,12 +306,14 @@ export class InspectorTab extends HTMLElement {
       `;
     }
 
-    const cypherPattern = `(:${n.label || 'Node'} {name: "${n.name || ''}"})`;
-    const cypherQuery = `MATCH (n:${n.label || 'Node'} {name: "${n.name || ''}"}) RETURN n;`;
+    const nodeName = n.name || p.name || '';
+    const nodeEmoji = n.emoji || p.emoji || '⚪';
+    const cypherPattern = `(:${n.label || 'Node'} {name: "${nodeName}"})`;
+    const cypherQuery = `MATCH (n:${n.label || 'Node'} {name: "${nodeName}"}) RETURN n;`;
 
     this.contentEl.innerHTML = `
       <div class="header-badge">
-        <span class="kind-title">${n.emoji || '⚪'} :${n.label || 'Node'}</span>
+        <span class="kind-title">${nodeEmoji} :${n.label || 'Node'}</span>
         <span class="sub-badge">ID #${n.id}</span>
       </div>
       <div class="cypher-card">
@@ -335,11 +329,11 @@ export class InspectorTab extends HTMLElement {
       <div class="form-group">
         <div class="form-row inline">
           <label class="form-label">Emoji</label>
-          <input class="form-input" data-field="emoji" value="${n.emoji || ''}" style="width:52px; text-align:center; font-size:16px;" />
+          <input class="form-input" data-field="emoji" value="${nodeEmoji}" style="width:52px; text-align:center; font-size:16px;" />
         </div>
         <div class="form-row">
           <label class="form-label">Name</label>
-          <input class="form-input" data-field="name" value="${n.name || ''}" />
+          <input class="form-input" data-field="name" value="${nodeName}" />
         </div>
         ${extraFields}
         <div style="display:flex; gap:6px; margin-top:6px;">
