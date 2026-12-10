@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 5, title: 'Level 5: Dual Valve Syndicate', parMoves: 12}),
+  (lvl:Level {id: 5, title: 'Dual Valve Syndicate', parMoves: 12}),
   (n0:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n1:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),
   (n2:Animal {emoji: '🐘', escaped: false, name: 'Ellie', species: 'Elephant', trait: 'heavy'}),

@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 9, title: 'Level 09: Procedural Outpost', parMoves: 9}),
+  (lvl:Level {id: 9, title: 'Procedural Outpost', parMoves: 9}),
   (bandit:Animal {name: 'Bandit', species: 'Raccoon', trait: 'lockpick', escaped: false, emoji: '🦝'}),
   (milo:Animal {name: 'Milo', species: 'Monkey', trait: 'climber', escaped: false, emoji: '🐒'}),
   (locker:Container {name: 'Metal Locker', lockType: 'padlock', locked: true, emoji: '🗄️'}),

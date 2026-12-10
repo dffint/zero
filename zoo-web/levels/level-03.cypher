@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 3, title: 'Level 3: Food Court Barter', parMoves: 12}),
+  (lvl:Level {id: 3, title: 'Food Court Barter', parMoves: 12}),
   (n0:Animal {emoji: '🦝', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),
   (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n2:Animal {emoji: '🐧', escaped: false, name: 'Waddles', species: 'Penguin', trait: 'swimmer'}),

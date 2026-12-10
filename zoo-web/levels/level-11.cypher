@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 11, title: 'Level 11: Peanuts for a Passport', parMoves: 11}),
+  (lvl:Level {id: 11, title: 'Peanuts for a Passport', parMoves: 11}),
   (n0:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),
   (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n2:Item {emoji: '🥜', name: 'Peanuts'}),

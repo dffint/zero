@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 2, title: 'Level 2: The Lockbox Infiltration', parMoves: 9}),
+  (lvl:Level {id: 2, title: 'The Lockbox Infiltration', parMoves: 9}),
   (n0:Animal {emoji: '🦝', escaped: false, name: 'Bandit', species: 'Raccoon', trait: 'lockpick'}),
   (n1:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),
   (n2:Container {emoji: '🗄️', lockType: 'safe_dial', locked: true, name: 'Wall Safe'}),

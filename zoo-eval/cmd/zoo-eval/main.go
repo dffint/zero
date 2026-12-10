@@ -45,16 +45,45 @@ func defaultSeedDBPath() string {
 }
 
 func defaultOutPath() string {
-	candidates := []string{
-		"zoo-web/levels/level-100.cypher",
-		"../zoo-web/levels/level-100.cypher",
-		"../../zoo-web/levels/level-100.cypher",
+	dirs := []string{
+		"zoo-web/levels",
+		"../zoo-web/levels",
+		"../../zoo-web/levels",
 	}
-	for _, c := range candidates {
-		dir := filepath.Dir(c)
-		if _, err := os.Stat(dir); err == nil {
-			return c
+	re := regexp.MustCompile(`^level-(\d+)\.cypher$`)
+	for _, d := range dirs {
+		if _, err := os.Stat(d); err != nil {
+			continue
 		}
+		used := make(map[int]bool)
+		entries, err := os.ReadDir(d)
+		if err == nil {
+			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
+				m := re.FindStringSubmatch(e.Name())
+				if m == nil {
+					continue
+				}
+				if id, err := strconv.Atoi(m[1]); err == nil {
+					used[id] = true
+				}
+			}
+		}
+		// Prefer first free level-1xx, then any free >=100
+		for id := 100; id < 200; id++ {
+			if !used[id] {
+				return filepath.Join(d, fmt.Sprintf("level-%d.cypher", id))
+			}
+		}
+		for id := 200; id <= 999; id++ {
+			if !used[id] {
+				return filepath.Join(d, fmt.Sprintf("level-%d.cypher", id))
+			}
+		}
+		// All used, fallback to level-100 to avoid silent failure
+		return filepath.Join(d, "level-100.cypher")
 	}
 	return ""
 }
@@ -232,7 +261,7 @@ func runGenerate(args []string) {
 	target := fs.Float64("target", 4.5, "Target difficulty score (1.0 - 10.0)")
 	generations := fs.Int("generations", 15, "Evolutionary generations")
 	popSize := fs.Int("pop-size", 6, "Population size per generation")
-	levelID := fs.Int("id", 100, "Level ID for generated level")
+	levelID := fs.Int("id", 0, "Level ID for generated level")
 	squadSize := fs.Int("seed-squad", 1, "Squad size for seed (1-5 animals)")
 	seedLevelID := fs.Int("seed-level", 0, "Upscale existing level ID from database")
 	wantsChance := fs.Float64("wants-chance", 0.3, "Probability of barter/craving mutations (0.0 - 1.0)")
@@ -240,7 +269,27 @@ func runGenerate(args []string) {
 	jsonOut := fs.Bool("json", false, "Output result metadata as JSON")
 	_ = fs.Parse(args)
 
-	// If levelID is default 100, try to infer level ID from output filename (e.g. level-103.cypher -> 103)
+	// Auto-detect level ID from output file or first free slot if not explicitly set
+	if *levelID == 0 {
+		re := regexp.MustCompile(`level-(\d+)`)
+		if *outFile != "" {
+			if m := re.FindStringSubmatch(*outFile); len(m) > 1 {
+				if id, err := strconv.Atoi(m[1]); err == nil {
+					*levelID = id
+				}
+			}
+		}
+	}
+	if *levelID == 0 {
+		// Fallback to the ID embedded in the auto-detected default out path
+		re := regexp.MustCompile(`level-(\d+)`)
+		if m := re.FindStringSubmatch(*outFile); len(m) > 1 {
+			if id, err := strconv.Atoi(m[1]); err == nil {
+				*levelID = id
+			}
+		}
+	}
+	// Ensure we never keep the old hard-coded 100 when auto-detecting
 	if *levelID == 100 && *outFile != "" {
 		re := regexp.MustCompile(`level-(\d+)`)
 		if m := re.FindStringSubmatch(*outFile); len(m) > 1 {
@@ -264,7 +313,7 @@ func runGenerate(args []string) {
 			fmt.Fprintf(os.Stderr, "Error loading seed file %s: %v\n", *seedFile, err)
 			os.Exit(1)
 		}
-		if *levelID == 100 {
+		if *levelID == 0 {
 			*levelID = seed.LevelID
 		}
 		if !*jsonOut {
@@ -279,7 +328,7 @@ func runGenerate(args []string) {
 			fmt.Fprintf(os.Stderr, "Error loading seed level %d: %v\n", *seedLevelID, err)
 			os.Exit(1)
 		}
-		if *levelID == 100 {
+		if *levelID == 0 {
 			*levelID = seed.LevelID
 		}
 		if !*jsonOut {

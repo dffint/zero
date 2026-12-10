@@ -117,7 +117,7 @@ export class ZooHudBar extends HTMLElement {
     levels.forEach((lvl) => {
       const opt = document.createElement("option");
       opt.value = lvl.id;
-      opt.textContent = lvl.title || `Level ${lvl.id}`;
+      opt.textContent = `Level ${lvl.id}: ${lvl.title || `Heist ${lvl.id}`}`;
       if (lvl.id === currentLevelId) opt.selected = true;
       this.levelSelectEl.appendChild(opt);
     });

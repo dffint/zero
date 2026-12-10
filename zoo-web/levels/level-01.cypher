@@ -1,6 +1,6 @@
 MATCH (n) DETACH DELETE n;
 CREATE
-  (lvl:Level {id: 1, title: 'Level 1: The Touch Tank Heist', parMoves: 9}),
+  (lvl:Level {id: 1, title: 'The Touch Tank Heist', parMoves: 9}),
   (n0:Animal {emoji: '🐒', escaped: false, name: 'Milo', species: 'Monkey', trait: 'climber'}),
   (n1:Animal {emoji: '🐙', escaped: false, name: 'Inky', species: 'Octopus', trait: 'aquatic'}),
   (n2:Item {emoji: '🪪', name: 'Keycard', unlocks: 'security_gate'}),
