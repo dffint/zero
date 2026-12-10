@@ -8,6 +8,7 @@ export class LevelTab extends HTMLElement {
 
     this._lastSolveResult = null;
     this._graph = null;
+    this._parMoves = 7;
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -47,26 +48,6 @@ export class LevelTab extends HTMLElement {
         .form-input:focus {
           border-color: #38bdf8;
           outline: none;
-        }
-        .btn-tiny {
-          background: #0f172a;
-          border: 1px solid #334155;
-          color: #38bdf8;
-          border-radius: 4px;
-          padding: 2px 7px;
-          font-size: 10px;
-          font-weight: 700;
-          cursor: pointer;
-          transition: all 0.12s ease;
-        }
-        .btn-tiny:hover:not(:disabled) {
-          background: #1e293b;
-          border-color: #38bdf8;
-          color: #ffffff;
-        }
-        .btn-tiny:disabled {
-          opacity: 0.45;
-          cursor: not-allowed;
         }
         .solvability-card {
           background: #020617;
@@ -117,8 +98,9 @@ export class LevelTab extends HTMLElement {
         }
         .solvability-detail {
           font-size: 11px;
-          color: #94a3b8;
+          color: #fbbf24;
           line-height: 1.4;
+          display: none;
         }
         .btn-action {
           background: #1e293b;
@@ -165,7 +147,7 @@ export class LevelTab extends HTMLElement {
           <span class="solvability-label">Solvability</span>
           <span id="solvabilityBadge" class="solvability-badge pending">⏳ Checking...</span>
         </div>
-        <div id="solvabilityDetail" class="solvability-detail">Waiting for level snapshot...</div>
+        <div id="solvabilityDetail" class="solvability-detail"></div>
       </div>
 
       <div>
@@ -174,13 +156,6 @@ export class LevelTab extends HTMLElement {
           <div class="form-row">
             <label class="form-label">Level Title</label>
             <input id="titleInput" class="form-input" placeholder="e.g. Dual Valve Syndicate" value="Custom Heist" />
-          </div>
-          <div class="form-row">
-            <div style="display:flex; align-items:center; justify-content:space-between;">
-              <label class="form-label">3-Star Par Moves</label>
-              <button id="autoParBtn" class="btn-tiny" type="button" title="Auto-grade optimal par moves">⚡ Auto-Par</button>
-            </div>
-            <input id="parInput" class="form-input" type="number" min="1" max="50" value="7" />
           </div>
         </div>
       </div>
@@ -197,14 +172,6 @@ export class LevelTab extends HTMLElement {
     `;
 
     this.titleInput = this.shadowRoot.querySelector("#titleInput");
-    this.parInput = this.shadowRoot.querySelector("#parInput");
-    this.autoParBtn = this.shadowRoot.querySelector("#autoParBtn");
-
-    this.autoParBtn?.addEventListener("click", () => {
-      if (this._lastSolveResult?.solvable && typeof this._lastSolveResult.parMoves === "number") {
-        this.parInput.value = this._lastSolveResult.parMoves;
-      }
-    });
 
     this.shadowRoot.querySelector("#saveBtn").addEventListener("click", () => {
       if (this._lastSolveResult && !this._lastSolveResult.solvable) {
@@ -214,12 +181,16 @@ export class LevelTab extends HTMLElement {
         if (!proceed) return;
       }
 
+      const parMoves = this._lastSolveResult?.solvable && typeof this._lastSolveResult.parMoves === "number"
+        ? this._lastSolveResult.parMoves
+        : (this._parMoves || 7);
+
       this.dispatchEvent(new CustomEvent("level-save-server", {
         bubbles: true,
         composed: true,
         detail: {
           title: this.titleInput.value.trim() || "Custom Heist",
-          parMoves: Number(this.parInput.value) || 7
+          parMoves
         }
       }));
     });
@@ -232,12 +203,16 @@ export class LevelTab extends HTMLElement {
         if (!proceed) return;
       }
 
+      const parMoves = this._lastSolveResult?.solvable && typeof this._lastSolveResult.parMoves === "number"
+        ? this._lastSolveResult.parMoves
+        : (this._parMoves || 7);
+
       this.dispatchEvent(new CustomEvent("level-export-cypher", {
         bubbles: true,
         composed: true,
         detail: {
           title: this.titleInput.value.trim() || "Custom Heist",
-          parMoves: Number(this.parInput.value) || 7
+          parMoves
         }
       }));
     });
@@ -252,7 +227,7 @@ export class LevelTab extends HTMLElement {
 
   setLevelMeta({ title, parMoves }) {
     if (this.titleInput && title) this.titleInput.value = title;
-    if (this.parInput && typeof parMoves === "number") this.parInput.value = parMoves;
+    if (typeof parMoves === "number") this._parMoves = parMoves;
   }
 
   updateGraph(graph) {
@@ -271,23 +246,21 @@ export class LevelTab extends HTMLElement {
   _renderSolvability(res) {
     const badge = this.shadowRoot.querySelector("#solvabilityBadge");
     const detail = this.shadowRoot.querySelector("#solvabilityDetail");
-    if (!badge || !detail) return;
+    if (!badge) return;
 
     if (res.solvable) {
       badge.className = "solvability-badge solvable";
       badge.textContent = `✅ Solvable · ${res.parMoves} moves`;
-      detail.textContent = `Optimal Par is ${res.parMoves} moves (${res.statesExplored} states explored).`;
-      if (this.autoParBtn) {
-        this.autoParBtn.disabled = false;
-        this.autoParBtn.title = `Auto-fill optimal par (${res.parMoves} moves)`;
+      if (detail) {
+        detail.style.display = "none";
+        detail.textContent = "";
       }
     } else {
       badge.className = "solvability-badge unsolvable";
       badge.textContent = `⚠️ Unsolvable`;
-      detail.textContent = res.reason || "Deadlock: No path to exit.";
-      if (this.autoParBtn) {
-        this.autoParBtn.disabled = true;
-        this.autoParBtn.title = "Level is unsolvable; auto-par disabled";
+      if (detail) {
+        detail.style.display = "block";
+        detail.textContent = res.reason || "Deadlock: No path to exit.";
       }
     }
   }

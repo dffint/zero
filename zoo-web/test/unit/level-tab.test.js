@@ -80,7 +80,7 @@ if (!globalThis.customElements) {
   };
 }
 
-describe("LevelTab Component with Live Solvability & Auto-Par", () => {
+describe("LevelTab Component with Live Solvability", () => {
   let LevelTab;
   let levelTab;
 
@@ -90,12 +90,13 @@ describe("LevelTab Component with Live Solvability & Auto-Par", () => {
     levelTab = new LevelTab();
   });
 
-  it("initializes with default metadata values", () => {
+  it("initializes with title input and without manual par input", () => {
     expect(levelTab.titleInput).toBeTruthy();
-    expect(levelTab.parInput).toBeTruthy();
+    expect(levelTab.parInput).toBeUndefined();
+    expect(levelTab.autoParBtn).toBeUndefined();
   });
 
-  it("updates solvability badge to Solvable when given a solvable graph", () => {
+  it("updates solvability badge and hides detail when given a solvable graph", () => {
     const solvableGraph = {
       nodes: [
         { id: 1, labels: ["Animal"], props: { name: "Milo" } },
@@ -114,16 +115,25 @@ describe("LevelTab Component with Live Solvability & Auto-Par", () => {
     expect(badge.className).toContain("solvable");
     expect(badge.textContent).toContain("Solvable · 2 moves");
 
-    // Auto-Par button should be enabled
-    expect(levelTab.autoParBtn.disabled).toBe(false);
+    const detail = levelTab.shadowRoot.querySelector("#solvabilityDetail");
+    expect(detail.style.display).toBe("none");
 
-    // Clicking Auto-Par should set par moves input
-    levelTab.parInput.value = "20";
-    levelTab.autoParBtn.dispatchEvent({ type: "click" });
-    expect(levelTab.parInput.value).toBe(2);
+    // Saving dispatches event with auto-calculated parMoves from solver
+    let dispatchedEvent = null;
+    levelTab.dispatchEvent = (e) => {
+      dispatchedEvent = e;
+      return true;
+    };
+
+    const saveBtn = levelTab.shadowRoot.querySelector("#saveBtn");
+    saveBtn.dispatchEvent({ type: "click" });
+
+    expect(dispatchedEvent).toBeTruthy();
+    expect(dispatchedEvent.type).toBe("level-save-server");
+    expect(dispatchedEvent.detail.parMoves).toBe(2);
   });
 
-  it("updates solvability badge to Unsolvable when level has no exit zone", () => {
+  it("updates solvability badge to Unsolvable and reveals detail when level has no exit zone", () => {
     const brokenGraph = {
       nodes: [
         { id: 1, labels: ["Animal"], props: { name: "Milo" } },
@@ -137,7 +147,10 @@ describe("LevelTab Component with Live Solvability & Auto-Par", () => {
     const badge = levelTab.shadowRoot.querySelector("#solvabilityBadge");
     expect(badge.className).toContain("unsolvable");
     expect(badge.textContent).toContain("Unsolvable");
-    expect(levelTab.autoParBtn.disabled).toBe(true);
+
+    const detail = levelTab.shadowRoot.querySelector("#solvabilityDetail");
+    expect(detail.style.display).toBe("block");
+    expect(detail.textContent).toContain("no Zone with isExit=true");
   });
 
   it("prompts confirmation when saving an unsolvable level", () => {
