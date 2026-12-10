@@ -25,11 +25,11 @@ CREATE (h2:Hero {id: 'h2', name: 'Ellie', role: 'elephant', glb: 'ellie.glb', hp
 CREATE (h2)-[:IN_ZONE {slot: 'center'}]->(z1)
 CREATE (h3:Hero {id: 'h3', name: 'Waddles', role: 'aquatic', glb: 'waddles.glb', hp: 20, maxHp: 20})
 CREATE (h3)-[:IN_ZONE {slot: 'center'}]->(z6)
-CREATE (item_peanuts:Entity {id: 'item_peanuts', name: 'Peanuts', kind: 'item', glb: 'potion.glb', state: 'floor'})
+CREATE (item_peanuts:Entity {id: 'item_peanuts', name: 'Peanuts', kind: 'item', glb: 'peanuts.glb', state: 'floor'})
 CREATE (item_peanuts)-[:IN_ZONE {slot: 'south_west'}]->(z3)
 CREATE (k0:Entity {id: 'k0', name: 'Keycard', kind: 'item', glb: 'key.glb', state: 'floor'})
 CREATE (k0)-[:IN_ZONE {slot: 'south_west'}]->(z2)
-CREATE (item_fish:Entity {id: 'item_fish', name: 'Fish', kind: 'item', glb: 'potion.glb', state: 'carried'})
+CREATE (item_fish:Entity {id: 'item_fish', name: 'Fish', kind: 'item', glb: 'fish.glb', state: 'carried'})
 CREATE (h3)-[:CARRIES]->(item_fish)
 CREATE (h2)-[:WANTS]->(item_peanuts)
 CREATE (h1)-[:WANTS]->(item_fish);

@@ -9,6 +9,12 @@ import type { DungeonRepository } from "../db/queries";
 import { createDungeonMaterials, type RoomMaterials } from "./materials";
 import { buildRoomGroup, disposeRoomGroup, resolveSlotPosition } from "./room-builder";
 
+export const TARGET_HEIGHTS: Record<string, number> = {
+  npc: 3.0,
+  prop: 1.5,
+  item: 0.7,
+};
+
 export class DungeonViewport extends HTMLElement {
   private repo!: DungeonRepository;
   private bus!: DungeonBus;
@@ -16,6 +22,7 @@ export class DungeonViewport extends HTMLElement {
   private camera!: THREE.PerspectiveCamera;
   private renderer!: THREE.WebGLRenderer;
   private loader = new GLTFLoader();
+  private rawGlbCache = new Map<string, THREE.Group>();
   private glbCache = new Map<string, THREE.Group>();
   private currentRoomGroup: THREE.Group | null = null;
   private materialsByBiome = new Map<string, RoomMaterials>();
@@ -46,7 +53,12 @@ export class DungeonViewport extends HTMLElement {
     this.bus.addEventListener("camera-turn", (ev) => {
       const detail = (ev as CustomEvent<{ deltaYaw: number }>).detail;
       this.targetYaw += detail.deltaYaw;
+      this.bus.emitCameraHeading(this.targetYaw);
     });
+  }
+
+  getYaw(): number {
+    return this.targetYaw;
   }
 
   private setupThree() {
@@ -92,26 +104,32 @@ export class DungeonViewport extends HTMLElement {
     requestAnimationFrame(animate);
   }
 
-  private async loadGlb(filename: string): Promise<THREE.Object3D> {
-    if (!this.glbCache.has(filename)) {
-      const gltf = await this.loader.loadAsync(`/assets/${filename}`);
-      const model = gltf.scene;
+  private async loadGlb(filename: string, targetHeight = 3.0): Promise<THREE.Object3D> {
+    const cacheKey = `${filename}:${targetHeight}`;
+    if (!this.glbCache.has(cacheKey)) {
+      let raw = this.rawGlbCache.get(filename);
+      if (!raw) {
+        const gltf = await this.loader.loadAsync(`/assets/${filename}`);
+        raw = gltf.scene;
+        this.rawGlbCache.set(filename, raw);
+      }
 
-      // Auto-normalize height to ~1.8 units and sit feet flush on y = 0
+      // Clone from raw and auto-normalize height to targetHeight units, feet flush on y = 0
+      const model = SkeletonUtils.clone(raw);
       const box = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       box.getSize(size);
       if (size.y > 0) {
-        const scale = 3.0 / size.y;
+        const scale = targetHeight / size.y;
         model.scale.setScalar(scale);
         model.position.y = -box.min.y * scale;
       }
 
-      this.glbCache.set(filename, model);
+      this.glbCache.set(cacheKey, model);
     }
 
     // SkeletonUtils.clone preserves bone rigs on animated/rigged .glb characters
-    return SkeletonUtils.clone(this.glbCache.get(filename)!);
+    return SkeletonUtils.clone(this.glbCache.get(cacheKey)!);
   }
 
   private computeEntryPose(width: number, depth: number, dx: number, dy: number) {
@@ -158,8 +176,9 @@ export class DungeonViewport extends HTMLElement {
     const renderables = [...state.entities, ...(state.teammates ?? [])];
 
     for (const entity of renderables) {
+      const targetHeight = (entity.kind && TARGET_HEIGHTS[entity.kind]) ?? 3.0;
       try {
-        const model = await this.loadGlb(entity.glb);
+        const model = await this.loadGlb(entity.glb, targetHeight);
         if (seq !== this.renderSeq) {
           disposeRoomGroup(roomGroup);
           return;
@@ -171,12 +190,13 @@ export class DungeonViewport extends HTMLElement {
         roomGroup.add(model);
       } catch (err) {
         console.warn(`Failed to load /assets/${entity.glb}:`, err);
+        const radius = Math.min(0.35, targetHeight * 0.2);
         const placeholder = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.35, 1.0),
+          new THREE.CapsuleGeometry(radius, Math.max(0.2, targetHeight - radius * 2)),
           new THREE.MeshStandardMaterial({ color: 0xc97b42 })
         );
         const pos = resolveSlotPosition(entity.slot, state.zone.width, state.zone.depth);
-        placeholder.position.set(pos.x, 0.85, pos.z);
+        placeholder.position.set(pos.x, targetHeight / 2, pos.z);
         roomGroup.add(placeholder);
       }
     }
@@ -198,5 +218,6 @@ export class DungeonViewport extends HTMLElement {
     this.targetPos.copy(pose.pos);
     this.targetYaw = pose.yaw;
     this.camera.position.copy(pose.pos);
+    this.bus.emitCameraHeading(this.targetYaw);
   }
 }

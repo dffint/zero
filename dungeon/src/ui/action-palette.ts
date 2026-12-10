@@ -63,17 +63,5 @@ export class ActionPalette extends HTMLElement {
       }
       this.appendChild(btn);
     }
-
-    // Camera Turn Controls
-    const turnLeftBtn = document.createElement("button");
-    turnLeftBtn.textContent = "↺ Turn Left";
-    turnLeftBtn.onclick = () => this.bus.emitCameraTurn(Math.PI / 2);
-
-    const turnRightBtn = document.createElement("button");
-    turnRightBtn.textContent = "↻ Turn Right";
-    turnRightBtn.onclick = () => this.bus.emitCameraTurn(-Math.PI / 2);
-
-    this.appendChild(turnLeftBtn);
-    this.appendChild(turnRightBtn);
   }
 }

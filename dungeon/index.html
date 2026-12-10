@@ -25,6 +25,7 @@
         gap: 0.5rem;
         align-items: center;
         padding: 1rem;
+        padding-right: 11.5rem;
         background: #181a20;
         border-top: 1px solid #2b2f3a;
       }
@@ -294,6 +295,59 @@
         font-family: ui-monospace, monospace;
         font-size: 0.8rem;
       }
+      dungeon-compass {
+        position: fixed;
+        bottom: 0.75rem;
+        right: 1.25rem;
+        z-index: 20;
+      }
+      .compass-wrapper {
+        display: flex;
+        align-items: center;
+        gap: 0.35rem;
+        background: rgba(15, 17, 23, 0.92);
+        border: 1px solid #3d4454;
+        border-radius: 999px;
+        padding: 0.25rem 0.45rem;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      }
+      .compass-dial {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        cursor: pointer;
+        user-select: none;
+      }
+      .compass-heading-text {
+        font-size: 0.65rem;
+        color: #94a3b8;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        line-height: 1;
+        margin-top: -2px;
+      }
+      .compass-turn-btn {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.85rem;
+        line-height: 1;
+        background: #1e222b;
+        color: #cbd5e1;
+        border: 1px solid #3d4454;
+        cursor: pointer;
+        transition: background-color 0.15s, color 0.15s;
+      }
+      .compass-turn-btn:hover {
+        background: #2b2f3a;
+        color: #f8fafc;
+        border-color: #535c70;
+      }
     </style>
   </head>
   <body>
@@ -303,6 +357,7 @@
     <inventory-drawer></inventory-drawer>
     <team-roster></team-roster>
     <action-palette></action-palette>
+    <dungeon-compass></dungeon-compass>
     <victory-overlay></victory-overlay>
     <div id="swarm-toast"></div>
     <cypher-console></cypher-console>

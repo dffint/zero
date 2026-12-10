@@ -77,11 +77,14 @@ export function resolveHeroGlb(name: string, species?: string, trait?: string): 
   if (n.includes("ellie") || s.includes("elephant") || t.includes("heavy")) {
     return { glb: "ellie.glb", role: "elephant" };
   }
+  if (n.includes("waddles")) {
+    return { glb: "waddles.glb", role: "aquatic" };
+  }
   if (s.includes("monkey") || t.includes("climber")) {
-    return { glb: "skeleton.glb", role: "climber" };
+    return { glb: "milo.glb", role: "climber" };
   }
   if (t.includes("lockpick") || s.includes("raccoon")) {
-    return { glb: "skeleton.glb", role: "rogue" };
+    return { glb: "bandit.glb", role: "rogue" };
   }
   return { glb: "skeleton.glb", role: trait || species || "adventurer" };
 }
@@ -93,6 +96,12 @@ export function resolveItemGlb(name: string, unlocks?: string): { glb: string; i
   const n = name.toLowerCase();
   if (unlocks || n.includes("key") || n.includes("card") || n.includes("pass")) {
     return { glb: "key.glb", idPrefix: "k" };
+  }
+  if (n.includes("peanuts")) {
+    return { glb: "peanuts.glb", idPrefix: "item" };
+  }
+  if (n.includes("fish")) {
+    return { glb: "fish.glb", idPrefix: "item" };
   }
   return { glb: "potion.glb", idPrefix: "item" };
 }

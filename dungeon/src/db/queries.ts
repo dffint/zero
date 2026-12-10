@@ -10,6 +10,7 @@ export interface GraphDriver {
 
 export interface RoomExit {
   targetId: string;
+  targetName?: string;
   type: string;
   locked: boolean;
   dx: number;
@@ -115,6 +116,7 @@ export class DungeonRepository {
              z.isExit AS isExit,
              collect(DISTINCT {
                targetId: next.id,
+               targetName: next.name,
                type: exit.type,
                locked: exit.locked,
                dx: next.x - z.x,
@@ -197,10 +199,11 @@ export class DungeonRepository {
     const hasKey = inventory.some((i) => i.kind === "item");
     for (const exit of (rawExits ?? [])) {
       if (!exit || !exit.targetId) continue;
+      const targetDisplayName = exit.targetName || exit.targetId;
       if (exit.locked) {
         commands.push({
           type: "UNLOCK",
-          label: `Unlock ${exit.targetId}`,
+          label: `Unlock ${targetDisplayName}`,
           actorId: heroId,
           targetId: exit.targetId,
           disabled: !hasKey,
@@ -209,7 +212,9 @@ export class DungeonRepository {
         const disabled = unmetWants.length > 0;
         commands.push({
           type: "MOVE",
-          label: disabled ? `Move ${exit.targetId} [Needs ${unmetWants.join(", ")}]` : `Move ${exit.targetId}`,
+          label: disabled
+            ? `Move to ${targetDisplayName} [Needs ${unmetWants.join(", ")}]`
+            : `Move to ${targetDisplayName}`,
           actorId: heroId,
           targetId: exit.targetId,
           payload: { dx: exit.dx, dy: exit.dy },

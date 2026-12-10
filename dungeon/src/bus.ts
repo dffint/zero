@@ -24,4 +24,12 @@ export class DungeonBus extends EventTarget {
       })
     );
   }
+
+  emitCameraHeading(yaw: number) {
+    this.dispatchEvent(
+      new CustomEvent<{ yaw: number }>("camera-heading", {
+        detail: { yaw },
+      })
+    );
+  }
 }

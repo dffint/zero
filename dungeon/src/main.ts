@@ -13,6 +13,7 @@ import { LevelSelect, matchLevelFromRoster, type LevelManifestEntry } from "./ui
 import { DungeonMinimap } from "./ui/minimap";
 import { TeamRoster } from "./ui/team-roster";
 import { VictoryOverlay } from "./ui/victory-overlay";
+import { DungeonCompass } from "./ui/compass";
 
 customElements.define("dungeon-viewport", DungeonViewport);
 customElements.define("action-palette", ActionPalette);
@@ -22,6 +23,7 @@ customElements.define("team-roster", TeamRoster);
 customElements.define("victory-overlay", VictoryOverlay);
 customElements.define("level-select", LevelSelect);
 customElements.define("cypher-console", CypherConsole);
+customElements.define("dungeon-compass", DungeonCompass);
 
 async function bootstrap() {
   const bus = new DungeonBus();
@@ -52,6 +54,7 @@ async function bootstrap() {
   const victory = document.querySelector<VictoryOverlay>("victory-overlay");
   const levelSelect = document.querySelector<LevelSelect>("level-select");
   const cypherConsole = document.querySelector<CypherConsole>("cypher-console");
+  const compass = document.querySelector<DungeonCompass>("dungeon-compass");
 
   let currentLevelId = "floor-01";
 
@@ -143,6 +146,7 @@ async function bootstrap() {
   minimap?.init(repo, bus);
   drawer?.init(repo, bus);
   teamRoster?.init(repo, bus);
+  compass?.init(bus, viewport?.getYaw() ?? 0);
   cypherConsole?.init(repo, activeDriver, bus, async (seed, rooms) => {
     await loadLevel({ id: seed, title: seed, roomCount: rooms });
   });
