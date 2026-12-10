@@ -1,4 +1,31 @@
-import { formatMultiLineEdgeCypher, buildEdgeMatchQuery } from "../graph/edge-renderer.js";
+const PRESET_MAP = {
+  door: { icon: '🚪', locked: false, lockType: '', trait: '', label: 'Door', desc: 'Open Passage (Any Animal)' },
+  locked: { icon: '🔒', locked: true, lockType: 'security_gate', trait: '', label: 'Gate', desc: 'Security Gate (Keycard)' },
+  valve: { icon: '🚰', locked: true, lockType: 'pipe_valve', trait: '', label: 'Valve', desc: 'Pipe Valve (Wrench / Heavy)' },
+  cage: { icon: '🗝️', locked: true, lockType: 'cage_lock', trait: '', label: 'Cage', desc: 'Cage Lock (Brass Key)' },
+  grate: { icon: '💥', locked: true, lockType: 'heavy_grate', trait: '', label: 'Grate', desc: 'Heavy Grate (Crowbar / Heavy)' },
+  pipe: { icon: '🕳️', locked: false, lockType: '', trait: 'aquatic', label: 'Pipe', desc: 'Water Pipe (Aquatic only)' },
+  vent: { icon: '🪜', locked: false, lockType: '', trait: 'climber', label: 'Vent', desc: 'Climbing Vent (Climber only)' },
+  chute: { icon: '➡️', locked: false, lockType: '', trait: '', label: 'Chute', desc: 'One-Way Transit' }
+};
+
+const getActivePresetKey = (props) => {
+  const locked = Boolean(props.locked);
+  const lockType = props.lockType || '';
+  const trait = props.trait || '';
+  const icon = props.icon || '';
+
+  if (lockType === 'security_gate' && locked) return 'locked';
+  if (lockType === 'pipe_valve' && locked) return 'valve';
+  if (lockType === 'cage_lock' && locked) return 'cage';
+  if (lockType === 'heavy_grate' && locked) return 'grate';
+  if (trait === 'aquatic') return 'pipe';
+  if (trait === 'climber') return 'vent';
+  if ((icon === '➡️' || icon === '➔') && !locked && !lockType && !trait) return 'chute';
+  if (icon === '🚪' && !locked && !lockType && !trait) return 'door';
+  if (locked) return 'locked';
+  return 'door';
+};
 
 export class InspectorTab extends HTMLElement {
   constructor() {
@@ -155,42 +182,6 @@ export class InspectorTab extends HTMLElement {
           border-color: #22c55e;
           color: #ffffff;
         }
-        .cypher-card {
-          background: #020617;
-          border: 1px solid #1e293b;
-          border-radius: 8px;
-          padding: 8px 10px;
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-        }
-        .cypher-card-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          font-size: 10px;
-          color: #94a3b8;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-        .cypher-snippet {
-          margin: 0;
-          font-family: ui-monospace, monospace;
-          font-size: 11px;
-          line-height: 1.45;
-          color: #38bdf8;
-          white-space: pre-wrap;
-          word-break: break-word;
-          background: rgba(15, 23, 42, 0.6);
-          border: 1px solid #1e293b;
-          border-radius: 6px;
-          padding: 8px 10px;
-        }
-        .cypher-actions {
-          display: flex;
-          gap: 5px;
-        }
         .btn-mini {
           background: #1e293b;
           border: 1px solid #334155;
@@ -205,14 +196,6 @@ export class InspectorTab extends HTMLElement {
         .btn-mini:hover {
           border-color: #38bdf8;
           color: #ffffff;
-        }
-        .btn-mini.primary {
-          background: #0284c7;
-          border-color: #38bdf8;
-          color: #ffffff;
-        }
-        .btn-mini.primary:hover {
-          background: #0369a1;
         }
         .empty-state {
           color: #64748b;
@@ -308,25 +291,13 @@ export class InspectorTab extends HTMLElement {
 
     const nodeName = n.name || p.name || '';
     const nodeEmoji = n.emoji || p.emoji || '⚪';
-    const cypherPattern = `(:${n.label || 'Node'} {name: "${nodeName}"})`;
-    const cypherQuery = `MATCH (n:${n.label || 'Node'} {name: "${nodeName}"}) RETURN n;`;
 
     this.contentEl.innerHTML = `
       <div class="header-badge">
         <span class="kind-title">${nodeEmoji} :${n.label || 'Node'}</span>
         <span class="sub-badge">ID #${n.id}</span>
       </div>
-      <div class="cypher-card">
-        <div class="cypher-card-header">
-          <span>Cypher Snippet</span>
-          <div class="cypher-actions">
-            <button class="btn-mini" id="copyCypherBtn" title="Copy Cypher pattern">📋 Copy</button>
-            <button class="btn-mini primary" id="runInReplBtn" title="Run MATCH query in REPL">▶ Run in REPL</button>
-          </div>
-        </div>
-        <pre class="cypher-snippet">${cypherPattern}</pre>
-      </div>
-      <div class="form-group">
+      <div class="form-group" style="margin-top: 8px;">
         <div class="form-row inline">
           <label class="form-label">Emoji</label>
           <input class="form-input" data-field="emoji" value="${nodeEmoji}" style="width:52px; text-align:center; font-size:16px;" />
@@ -370,46 +341,6 @@ export class InspectorTab extends HTMLElement {
         detail: { id }
       }));
     });
-
-    const nodeSnippetEl = this.contentEl.querySelector('.cypher-snippet');
-    const updateNodeLiveSnippet = () => {
-      const nameInput = this.contentEl.querySelector('[data-field="name"]');
-      const name = nameInput ? nameInput.value.trim() : (n.name || '');
-      const newPattern = `(:${n.label || 'Node'} {name: "${name}"})`;
-      const newQuery = `MATCH (n:${n.label || 'Node'} {name: "${name}"}) RETURN n;`;
-      if (nodeSnippetEl) {
-        nodeSnippetEl.textContent = newPattern;
-      }
-      this._bindCypherActions(newPattern, newQuery);
-    };
-
-    this.contentEl.querySelectorAll('[data-field]').forEach((input) => {
-      input.addEventListener('input', updateNodeLiveSnippet);
-      input.addEventListener('change', updateNodeLiveSnippet);
-    });
-
-    this._bindCypherActions(cypherPattern, cypherQuery);
-  }
-
-  _bindCypherActions(pattern, query) {
-    const copyBtn = this.contentEl.querySelector('#copyCypherBtn');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', () => {
-        navigator.clipboard?.writeText(pattern);
-        copyBtn.textContent = '✓ Copied';
-        setTimeout(() => { copyBtn.textContent = '📋 Copy'; }, 1500);
-      });
-    }
-    const runBtn = this.contentEl.querySelector('#runInReplBtn');
-    if (runBtn) {
-      runBtn.addEventListener('click', () => {
-        this.dispatchEvent(new CustomEvent('run-in-repl', {
-          bubbles: true,
-          composed: true,
-          detail: { cypher: query }
-        }));
-      });
-    }
   }
 
   _renderEdgeForm(e) {
@@ -420,8 +351,6 @@ export class InspectorTab extends HTMLElement {
     const tName = t?.name || e.target;
 
     if (e.type !== "CONNECTS_TO") {
-      const cypherPattern = formatMultiLineEdgeCypher(e, s, t);
-      const cypherQuery = buildEdgeMatchQuery(e, s, t);
       let description = `Relationship between ${sName} and ${tName}.`;
       let badgeEmoji = "🔗";
       if (e.type === "CARRIES") {
@@ -443,16 +372,6 @@ export class InspectorTab extends HTMLElement {
           <span class="kind-title">${badgeEmoji} :${e.type}</span>
           <span class="sub-badge">ID #${e.id}</span>
         </div>
-        <div class="cypher-card">
-          <div class="cypher-card-header">
-            <span>Cypher Snippet</span>
-            <div class="cypher-actions">
-              <button class="btn-mini" id="copyCypherBtn" title="Copy Cypher pattern">📋 Copy</button>
-              <button class="btn-mini primary" id="runInReplBtn" title="Run MATCH query in REPL">▶ Run in REPL</button>
-            </div>
-          </div>
-          <pre class="cypher-snippet">${cypherPattern}</pre>
-        </div>
         <div class="form-group" style="margin-top: 10px;">
           <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid #334155; border-radius: 8px; padding: 12px; font-size: 12px; line-height: 1.5; color: #cbd5e1;">
             ${description}
@@ -473,7 +392,6 @@ export class InspectorTab extends HTMLElement {
           detail: { id }
         }));
       });
-      this._bindCypherActions(cypherPattern, cypherQuery);
       return;
     }
 
@@ -485,38 +403,6 @@ export class InspectorTab extends HTMLElement {
         other.target === e.source &&
         other.type === e.type
     ) : null;
-
-    const cypherPattern = formatMultiLineEdgeCypher(e, s, t);
-    const cypherQuery = buildEdgeMatchQuery(e, s, t);
-
-    const PRESET_MAP = {
-      door: { icon: '🚪', locked: false, lockType: '', trait: '', label: 'Door', desc: 'Open Passage (Any Animal)' },
-      locked: { icon: '🔒', locked: true, lockType: 'security_gate', trait: '', label: 'Gate', desc: 'Security Gate (Keycard)' },
-      valve: { icon: '🚰', locked: true, lockType: 'pipe_valve', trait: '', label: 'Valve', desc: 'Pipe Valve (Wrench / Heavy)' },
-      cage: { icon: '🗝️', locked: true, lockType: 'cage_lock', trait: '', label: 'Cage', desc: 'Cage Lock (Brass Key)' },
-      grate: { icon: '💥', locked: true, lockType: 'heavy_grate', trait: '', label: 'Grate', desc: 'Heavy Grate (Crowbar / Heavy)' },
-      pipe: { icon: '🕳️', locked: false, lockType: '', trait: 'aquatic', label: 'Pipe', desc: 'Water Pipe (Aquatic only)' },
-      vent: { icon: '🪜', locked: false, lockType: '', trait: 'climber', label: 'Vent', desc: 'Climbing Vent (Climber only)' },
-      chute: { icon: '➡️', locked: false, lockType: '', trait: '', label: 'Chute', desc: 'One-Way Transit' }
-    };
-
-    const getActivePresetKey = (props) => {
-      const locked = Boolean(props.locked);
-      const lockType = props.lockType || '';
-      const trait = props.trait || '';
-      const icon = props.icon || '';
-
-      if (lockType === 'security_gate' && locked) return 'locked';
-      if (lockType === 'pipe_valve' && locked) return 'valve';
-      if (lockType === 'cage_lock' && locked) return 'cage';
-      if (lockType === 'heavy_grate' && locked) return 'grate';
-      if (trait === 'aquatic') return 'pipe';
-      if (trait === 'climber') return 'vent';
-      if ((icon === '➡️' || icon === '➔') && !locked && !lockType && !trait) return 'chute';
-      if (icon === '🚪' && !locked && !lockType && !trait) return 'door';
-      if (locked) return 'locked';
-      return 'door';
-    };
 
     const currentPreset = getActivePresetKey(p);
     const presetConfig = PRESET_MAP[currentPreset] || PRESET_MAP.door;
@@ -533,7 +419,7 @@ export class InspectorTab extends HTMLElement {
         <span class="kind-title">🚪 :CONNECTS_TO</span>
         <span class="sub-badge">ID #${e.id}</span>
       </div>
-      <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px;">
+      <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #334155; border-radius: 8px; padding: 8px 10px; margin-top: 8px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px;">
         <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px;">
           <span style="color: #38bdf8; font-weight: 600;">Direction: ${sName} ➔ ${tName}</span>
           ${reverseEdge ? `
@@ -553,16 +439,6 @@ export class InspectorTab extends HTMLElement {
             </button>
           </div>
         </div>
-      </div>
-      <div class="cypher-card">
-        <div class="cypher-card-header">
-          <span>Cypher Snippet</span>
-          <div class="cypher-actions">
-            <button class="btn-mini" id="copyCypherBtn" title="Copy Cypher pattern">📋 Copy</button>
-            <button class="btn-mini primary" id="runInReplBtn" title="Run MATCH query in REPL">▶ Run in REPL</button>
-          </div>
-        </div>
-        <pre class="cypher-snippet">${cypherPattern}</pre>
       </div>
       <div class="form-group" style="margin-top: 4px;">
         <div class="form-row">
@@ -667,11 +543,6 @@ export class InspectorTab extends HTMLElement {
             summaryTag.textContent = config.lockType ? `lockType: ${config.lockType}` : (config.trait ? `trait: ${config.trait}` : 'unrestricted');
           }
 
-          const newPattern = formatMultiLineEdgeCypher(e, s, t);
-          const newQuery = buildEdgeMatchQuery(e, s, t);
-          if (snippetEl) snippetEl.textContent = newPattern;
-          this._bindCypherActions(newPattern, newQuery);
-
           this.dispatchEvent(new CustomEvent('edge-update', {
             bubbles: true,
             composed: true,
@@ -694,8 +565,6 @@ export class InspectorTab extends HTMLElement {
         }));
       });
     }
-
-    this._bindCypherActions(cypherPattern, cypherQuery);
   }
 }
 

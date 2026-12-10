@@ -107,6 +107,12 @@ export class PaletteTab extends HTMLElement {
         }
       </style>
 
+      <div>
+        <div class="section-title">Spawn Entity</div>
+        <div class="edge-pills" id="paletteTabs" style="margin-top:6px; margin-bottom:8px;"></div>
+        <div class="palette-grid" id="paletteGrid"></div>
+      </div>
+
       <div class="tip-box">
         <div style="font-weight:700; color:#38bdf8; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
           <span>⚡ Canvas Shortcuts</span>
@@ -118,11 +124,6 @@ export class PaletteTab extends HTMLElement {
         </div>
       </div>
 
-      <div>
-        <div class="section-title">Spawn Entity</div>
-        <div class="edge-pills" id="paletteTabs" style="margin-top:6px; margin-bottom:8px;"></div>
-        <div class="palette-grid" id="paletteGrid"></div>
-      </div>
     `;
 
     this._renderTabs();

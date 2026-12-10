@@ -80,8 +80,6 @@ function apiLevelsPlugin() {
               const id = Number(match[1]);
               parsed.id = id;
               const padded = String(id).padStart(2, "0");
-              const jsonPath = join(levelsDir, `level-${padded}.json`);
-              await writeFile(jsonPath, JSON.stringify(parsed, null, 2), "utf-8");
               if (parsed.cypherSeed) {
                 const cypherPath = join(levelsDir, `level-${padded}.cypher`);
                 await writeFile(cypherPath, parsed.cypherSeed, "utf-8");

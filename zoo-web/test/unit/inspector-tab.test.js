@@ -41,7 +41,7 @@ if (!globalThis.customElements) {
 }
 
 describe("InspectorTab Unit Tests", () => {
-  it("renders CONNECTS_TO edge form with Cypher card and properties", async () => {
+  it("renders CONNECTS_TO edge form with Passage Presets and properties", async () => {
     const { InspectorTab } = await import("../../src/components/studio/inspector-tab.js");
     const tab = new InspectorTab();
 
@@ -64,7 +64,8 @@ describe("InspectorTab Unit Tests", () => {
 
     expect(tab.contentEl.innerHTML).toContain("🚪 :CONNECTS_TO");
     expect(tab.contentEl.innerHTML).toContain("ID #42");
-    expect(tab.contentEl.innerHTML).toContain("cypher-card");
+    expect(tab.contentEl.innerHTML).not.toContain("cypher-card");
+    expect(tab.contentEl.innerHTML).toContain("Passage Presets");
     expect(tab.contentEl.innerHTML).toContain("Primate Enclosure");
     expect(tab.contentEl.innerHTML).toContain("Main Plaza");
     expect(tab.contentEl.innerHTML).toContain("security_gate");
@@ -96,7 +97,7 @@ describe("InspectorTab Unit Tests", () => {
     expect(tab.contentEl.innerHTML).toContain("Keycard");
   });
 
-  it("renders Node form with Cypher snippet cleanly", async () => {
+  it("renders Node form with editable properties cleanly", async () => {
     const { InspectorTab } = await import("../../src/components/studio/inspector-tab.js");
     const tab = new InspectorTab();
 
@@ -115,7 +116,8 @@ describe("InspectorTab Unit Tests", () => {
     expect(tab.contentEl.innerHTML).toContain(":Animal");
     expect(tab.contentEl.innerHTML).toContain("ID #5");
     expect(tab.contentEl.innerHTML).toContain("Inky");
-    expect(tab.contentEl.innerHTML).toContain("cypher-card");
+    expect(tab.contentEl.innerHTML).not.toContain("cypher-card");
+    expect(tab.contentEl.innerHTML).toContain("Save Properties");
     expect(tab.contentEl.innerHTML).toContain("aquatic");
   });
 

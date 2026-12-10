@@ -99,7 +99,7 @@ export class LevelTab extends HTMLElement {
       <div style="display:flex; flex-direction:column; gap:8px; margin-top:4px;">
         <button id="saveBtn" class="btn-action success">💾 Save Level to Server</button>
         <button id="exportCypherBtn" class="btn-action">📥 Export .cypher Script</button>
-        <button id="newBtn" class="btn-action primary">+ Create New Level File</button>
+        <button id="newBtn" class="btn-action primary">+ Create New Level</button>
       </div>
 
       <div class="tip-box">

@@ -1,12 +1,10 @@
 import "./studio/inspector-tab.js";
 import "./studio/palette-tab.js";
 import "./studio/level-tab.js";
-import "./cypher-repl.js";
 
 const TABS = [
   { id: "inspector", label: "Inspector", icon: "🔍" },
   { id: "palette",   label: "Palette",   icon: "🎨" },
-  { id: "cypher",    label: "Cypher",    icon: "💻" },
   { id: "level",     label: "Level",     icon: "💾" }
 ];
 
@@ -184,32 +182,6 @@ export class StudioDrawer extends HTMLElement {
         .pane.active {
           display: block;
         }
-
-        #pane-cypher.active {
-          display: flex;
-          flex-direction: column;
-          flex: 1;
-          min-height: 0;
-          margin: -12px;
-          height: calc(100% + 24px);
-          overflow: hidden;
-          user-select: text;
-          -webkit-user-select: text;
-        }
-
-        #pane-cypher cypher-repl {
-          flex: 1;
-          min-height: 0;
-          height: 100%;
-          border: none;
-          background: transparent;
-        }
-
-        #pane-cypher button,
-        #pane-cypher select {
-          user-select: none;
-          -webkit-user-select: none;
-        }
       </style>
 
       <div class="tab-rail" id="tabRail">
@@ -228,9 +200,6 @@ export class StudioDrawer extends HTMLElement {
           <div class="pane" id="pane-palette">
             <palette-tab id="paletteTab"></palette-tab>
           </div>
-          <div class="pane" id="pane-cypher">
-            <cypher-repl id="cypherRepl"></cypher-repl>
-          </div>
           <div class="pane" id="pane-level">
             <level-tab id="levelTab"></level-tab>
           </div>
@@ -242,29 +211,12 @@ export class StudioDrawer extends HTMLElement {
     this.drawerTitleEl = this.shadowRoot.querySelector("#drawerTitle");
     this.inspectorTab = this.shadowRoot.querySelector("#inspectorTab");
     this.paletteTab = this.shadowRoot.querySelector("#paletteTab");
-    this.cypherRepl = this.shadowRoot.querySelector("#cypherRepl");
     this.levelTab = this.shadowRoot.querySelector("#levelTab");
 
     this._renderRail();
 
     this.shadowRoot.querySelector("#closeDrawerBtn").addEventListener("click", () => {
       this.collapse();
-    });
-
-    this.inspectorTab.addEventListener("run-in-repl", (e) => {
-      const { cypher } = e.detail;
-      if (this.cypherRepl && cypher) {
-        this.cypherRepl.textarea.value = cypher;
-        this.switchTab("cypher");
-        this.expand();
-        this.dispatchEvent(
-          new CustomEvent("run-cypher", {
-            detail: { cypher },
-            bubbles: true,
-            composed: true
-          })
-        );
-      }
     });
   }
 
@@ -338,10 +290,7 @@ export class StudioDrawer extends HTMLElement {
 
   setSelection(selection) {
     this.inspectorTab.setSelection(selection);
-    // Keep Cypher tab sticky: don't auto-switch away from Cypher
-    if (this.activeTab !== "cypher") {
-      this.switchTab("inspector");
-    }
+    this.switchTab("inspector");
     this.expand();
   }
 
@@ -354,7 +303,14 @@ export class StudioDrawer extends HTMLElement {
   }
 
   get repl() {
-    return this.cypherRepl;
+    return {
+      addToHistory: () => {},
+      inspectNode: () => {},
+      showResult: () => {},
+      showError: () => {},
+      setReady: () => {},
+      setQuery: () => {}
+    };
   }
 }
 

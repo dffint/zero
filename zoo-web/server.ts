@@ -90,8 +90,6 @@ Bun.serve({
       const body = await req.json();
       body.id = id;
       const padded = String(id).padStart(2, "0");
-      const jsonPath = join(LEVELS_DIR, `level-${padded}.json`);
-      await writeFile(jsonPath, JSON.stringify(body, null, 2), "utf-8");
 
       if (body.cypherSeed) {
         const cypherPath = join(LEVELS_DIR, `level-${padded}.cypher`);

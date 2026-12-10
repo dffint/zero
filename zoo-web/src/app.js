@@ -257,7 +257,6 @@ commsPanel.addEventListener("entity-select", (e) => {
     }
     if (typeof zooMap._render === "function") zooMap._render();
   }
-  studioDrawer.repl.inspectNode(selectedNode);
   commsPanel.setSelection(selectedNode, latestSnapshot);
   studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
 });
@@ -265,7 +264,6 @@ commsPanel.addEventListener("entity-select", (e) => {
 visualizer.addEventListener("node-select", (e) => {
   selectedNode = e.detail.node;
   selectedEdge = null;
-  studioDrawer.repl.inspectNode(selectedNode);
   commsPanel.setSelection(selectedNode, latestSnapshot);
   studioDrawer.setSelection(e.detail);
 });
@@ -280,7 +278,6 @@ if (visualizer3d) {
   visualizer3d.addEventListener("node-select", (e) => {
     selectedNode = e.detail.node;
     selectedEdge = null;
-    studioDrawer.repl.inspectNode(selectedNode);
     commsPanel.setSelection(selectedNode, latestSnapshot);
     studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer3d.nodeMap });
   });
@@ -297,7 +294,6 @@ if (zooMap3d) {
     selectedNode = e.detail.node;
     selectedEdge = null;
     if (selectedNode) {
-      studioDrawer.repl.inspectNode(selectedNode);
       commsPanel.setSelection(selectedNode, latestSnapshot);
       studioDrawer.setSelection({ node: selectedNode, nodeMap: visualizer.nodeMap });
     }
@@ -323,16 +319,6 @@ studioDrawer.addEventListener("edge-type-change", (e) => {
   visualizer.setEdgeType(e.detail.relType);
 });
 
-studioDrawer.addEventListener("run-cypher", async (e) => {
-  try {
-    const res = await executeStatements(e.detail.cypher);
-    studioDrawer.repl.showResult(res);
-    await refreshAll();
-  } catch (err) {
-    studioDrawer.repl.showError(err.message);
-  }
-});
-
 // Gameplay Action Dispatching
 commsPanel.addEventListener("execute-action", async (e) => {
   const { cypher, verb } = e.detail;
@@ -343,8 +329,6 @@ commsPanel.addEventListener("execute-action", async (e) => {
   const res = await executeStatements(cypher);
   commsPanel.setCypherTelemetry(cypher, res.durationMs);
   cypherConsole?.logTelemetry({ verb, cypher, durationMs: res.durationMs });
-  studioDrawer.repl.addToHistory(cypher);
-  studioDrawer.repl.showResult(res);
   await refreshAll();
 });
 
@@ -355,17 +339,6 @@ commsPanel.addEventListener("open-cypher-repl", (e) => {
       cypherConsole.close();
     } else {
       cypherConsole.open(cypher);
-    }
-  } else {
-    // If in map mode, switch to Graph view
-    if (!btnGraph.classList.contains("active") && !btnGraph3D?.classList.contains("active")) {
-      btnGraph.click();
-    }
-    studioDrawer.classList.remove("hidden");
-    studioDrawer.switchTab("cypher");
-    studioDrawer.expand();
-    if (cypher && studioDrawer.repl) {
-      studioDrawer.repl.setQuery(cypher);
     }
   }
 });
@@ -405,15 +378,13 @@ hud.addEventListener("show-victory", () => {
 // Graph Mutations (Studio Palette & Inspector)
 document.addEventListener("node-create", async (e) => {
   const cypher = CypherMutations.createNode(e.detail);
-  const res = await executeStatements(cypher);
-  studioDrawer.repl.showResult(res);
+  await executeStatements(cypher);
   await refreshAll();
 });
 
 document.addEventListener("edge-create", async (e) => {
   const cypher = CypherMutations.createEdge(e.detail);
-  const res = await executeStatements(cypher);
-  studioDrawer.repl.showResult(res);
+  await executeStatements(cypher);
   await refreshAll();
 });
 
@@ -465,10 +436,7 @@ document.addEventListener("node-update", async (e) => {
 // Level Persistence & Creation
 document.addEventListener("level-save-server", async (e) => {
   await saveCurrentLevelToServer(e.detail);
-  studioDrawer.repl.showResult({
-    data: { status: "Saved to disk (.cypher & .rl synced)", levelId: activeLevels[currentLevelIndex]?.id },
-    durationMs: 0
-  });
+  cypherConsole?.appendLog("Saved to disk (.cypher & .rl synced)", "info");
 });
 
 document.addEventListener("level-export-cypher", (e) => {
@@ -480,16 +448,14 @@ document.addEventListener("level-export-cypher", (e) => {
     parMoves: e.detail?.parMoves ?? current.parMoves
   });
   downloadLevelCypher(levelObj);
-  studioDrawer.repl.showResult({
-    data: { status: `Exported level-${String(current.id).padStart(2, "0")}.cypher`, levelId: current.id },
-    durationMs: 0
-  });
+  cypherConsole?.appendLog(`Exported level-${String(current.id).padStart(2, "0")}.cypher`, "info");
 });
 
 document.addEventListener("level-create-new", async () => {
   const nextId = activeLevels.reduce((max, l) => Math.max(max, l.id), 0) + 1;
   const starterSeed = `MATCH (n) DETACH DELETE n;
 CREATE
+  (lvl:Level {id: ${nextId}, title: 'Level ${nextId}: New Heist', parMoves: 3}),
   (milo:Animal {name: 'Milo', species: 'Monkey', emoji: '🐒', trait: 'climber', escaped: false}),
   (cage:Zone {name: 'Primate Pen', emoji: '🌿', biome: 'grass', isExit: false}),
   (exit:Zone {name: 'Service Exit', emoji: '🚪', biome: 'exit', isExit: true}),
@@ -498,19 +464,16 @@ CREATE
   const newLevel = {
     id: nextId,
     title: `Level ${nextId}: New Heist`,
-    subtitle: "Custom editor level",
+    subtitle: `Level ${nextId} · Par 3 moves`,
     parMoves: 3,
     unlockedVerbs: ["TRAVERSE", "TAKE", "TRADE", "UNLOCK", "ESCAPE"],
     cypherSeed: starterSeed
   };
-  await fetch(`/api/levels/${nextId}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(newLevel)
-  });
-  await fetchLevels();
-  await loadLevel(activeLevels.findIndex((l) => l.id === nextId));
+  activeLevels.push(newLevel);
+  const newIndex = activeLevels.length - 1;
   hud.setLevels(activeLevels, nextId);
+  await loadLevel(newIndex);
+  cypherConsole?.appendLog(`Created new Level ${nextId}. Click 'Save Level to Server' or 'Export .cypher' to persist.`, "info");
 });
 
 hud.addEventListener("level-change", async (e) => {
@@ -551,15 +514,7 @@ if (cypherConsole) {
 window.addEventListener("keydown", (e) => {
   if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA" && document.activeElement?.tagName !== "INPUT") {
     e.preventDefault();
-    if (cypherConsole) {
-      cypherConsole.toggle();
-    } else {
-      if (studioDrawer.classList.contains("hidden")) {
-        btnGraph.click();
-      }
-      studioDrawer.switchTab("cypher");
-      studioDrawer.expand();
-    }
+    cypherConsole?.toggle();
   }
 });
 
@@ -569,9 +524,9 @@ window.addEventListener("keydown", (e) => {
     await fetchLevels();
     hud.setLevels(activeLevels, activeLevels[currentLevelIndex]?.id || 1);
     await relate.init();
-    studioDrawer.repl.setReady(true);
     await loadLevel(0);
   } catch (err) {
-    studioDrawer.repl.showError(`Failed to boot Relate WASM: ${err.message}`);
+    console.error("Failed to boot Relate WASM:", err);
+    cypherConsole?.appendLog(`Failed to boot Relate WASM: ${err.message}`, "error");
   }
 })();
