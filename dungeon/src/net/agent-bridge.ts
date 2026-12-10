@@ -3,8 +3,7 @@ import type { DungeonCommand, DungeonRepository, GraphDriver } from "../db/queri
 import { RelateWasmDriver } from "../db/relate-driver";
 import { generateDungeon } from "../gen/layout";
 import { dungeonToCypher } from "../gen/to-cypher";
-import { kernelToCypher } from "../gen/kernel";
-import { KernelService } from "../kernel";
+import { kernelToCypher, KernelService, solveDungeon, parseDurationMs, parseSolveArgs } from "../kernel";
 
 export type AgentIncomingMessage =
   | { type: "OBSERVE"; heroId: string; reqId?: string }
@@ -17,6 +16,8 @@ export type AgentIncomingMessage =
 export class AgentBridge {
   private queue: Promise<void> = Promise.resolve();
   private kernelService: KernelService;
+  private activeSolveAbort: AbortController | null = null;
+  private defaultStepDelayMs = 150;
 
   constructor(
     private repo: DungeonRepository,
@@ -51,6 +52,69 @@ export class AgentBridge {
             onLoadLevel: async (seed, rooms) => {
               await this.processMessage(JSON.stringify({ type: "LOAD_LEVEL", seed, rooms }));
             },
+            onSetStepDelay: (delayArg?: string) => {
+              if (delayArg) {
+                this.defaultStepDelayMs = parseDurationMs(delayArg, this.defaultStepDelayMs);
+                const s = (this.defaultStepDelayMs / 1000).toFixed(2).replace(/\.?0+$/, "");
+                const out = `Step delay set to ${this.defaultStepDelayMs}ms (${s}s per turn step).`;
+                this.bus.emitStateChanged("swarm-step", { summary: out });
+                return out;
+              }
+              const s = (this.defaultStepDelayMs / 1000).toFixed(2).replace(/\.?0+$/, "");
+              return `Current step delay: ${this.defaultStepDelayMs}ms (${s}s per turn step).`;
+            },
+            onSolveSwarm: async (rawArg?: string) => {
+              const opts = parseSolveArgs(rawArg, this.defaultStepDelayMs);
+
+              if (opts.action === "stop") {
+                if (this.activeSolveAbort) {
+                  this.activeSolveAbort.abort();
+                  this.activeSolveAbort = null;
+                  this.bus.emitStateChanged("swarm-stopped", { summary: "Autonomous swarm solver stopped." });
+                  return "Autonomous swarm solver stopped.";
+                }
+                return "No active swarm solver running.";
+              }
+
+              if (this.activeSolveAbort) {
+                this.activeSolveAbort.abort();
+                this.activeSolveAbort = null;
+              }
+
+              const controller = new AbortController();
+              this.activeSolveAbort = controller;
+
+              const solvePromise = solveDungeon(this.repo, this.driver, this.bus, {
+                signal: controller.signal,
+                stepDelayMs: opts.stepDelayMs,
+                showCypher: opts.showCypher,
+                expandCypher: opts.expandCypher,
+                onLog: (logMsg, kind) => {
+                  this.bus.emitStateChanged(kind === "error" ? "swarm-error" : "swarm-step", {
+                    summary: logMsg,
+                  });
+                },
+              }).finally(() => {
+                if (this.activeSolveAbort === controller) {
+                  this.activeSolveAbort = null;
+                }
+              });
+
+              if (opts.sync) {
+                const outcome = await solvePromise;
+                return outcome.escaped
+                  ? `Swarm solver finished: All heroes escaped in ${outcome.rounds} rounds (${outcome.totalSteps} steps).`
+                  : `Swarm solver finished with status: escaped=${outcome.escaped}, steps=${outcome.totalSteps}`;
+              }
+
+              const modeTag = opts.expandCypher
+                ? " [Mode: Cypher AST Expansion]"
+                : opts.showCypher
+                ? " [Mode: In-Graph Macro Telemetry]"
+                : "";
+              const s = (opts.stepDelayMs / 1000).toFixed(2).replace(/\.?0+$/, "");
+              return `Autonomous swarm solver started [Step delay: ${opts.stepDelayMs}ms (${s}s)]${modeTag}. Type ':solve stop' to halt.`;
+            },
           });
 
           // Fetch state snapshot if it was a state-altering command
@@ -82,6 +146,10 @@ export class AgentBridge {
         }
 
         case "LOAD_LEVEL": {
+          if (this.activeSolveAbort) {
+            this.activeSolveAbort.abort();
+            this.activeSolveAbort = null;
+          }
           const script = msg.cypher ?? dungeonToCypher(generateDungeon(msg.seed ?? "ws-arena-01", msg.rooms ?? 8));
           const newDriver = await RelateWasmDriver.create(script);
           newDriver.runScript(kernelToCypher());

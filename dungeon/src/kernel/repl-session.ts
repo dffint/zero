@@ -20,7 +20,8 @@ export interface ReplSessionConfig {
 
   // Optional lifecycle hooks:
   onLoadLevel?: (seed: string, rooms: number) => Promise<void>;
-  onSolveSwarm?: () => Promise<void>;
+  onSolveSwarm?: (action?: string) => Promise<string | void>;
+  onSetStepDelay?: (delayArg?: string) => Promise<string> | string;
 }
 
 export interface ReplSessionResult {
@@ -197,6 +198,7 @@ export class ReplSession {
       actorId,
       onLoadLevel: this.config.onLoadLevel,
       onSolveSwarm: this.config.onSolveSwarm,
+      onSetStepDelay: this.config.onSetStepDelay,
     });
 
     return {

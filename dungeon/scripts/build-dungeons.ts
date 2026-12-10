@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { generateDungeon, type HeroTemplate } from "../src/gen/layout";
 import { dungeonToCypher } from "../src/gen/to-cypher";
@@ -140,6 +140,22 @@ export async function buildCampaignManifest(
   }
 
   const manifestPath = join(outDir, "manifest.json");
+
+  // Preserve any non-campaign levels already registered in the manifest (e.g. transpiled zoo levels)
+  if (existsSync(manifestPath)) {
+    try {
+      const existing = JSON.parse(readFileSync(manifestPath, "utf-8")) as LevelManifestEntry[];
+      const campaignIds = new Set(CAMPAIGN_LEVELS.map((lvl) => lvl.id));
+      for (const entry of existing) {
+        if (!campaignIds.has(entry.id)) {
+          manifest.push(entry);
+        }
+      }
+    } catch {
+      // Ignore parse error and proceed with campaign levels
+    }
+  }
+
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf-8");
 
   // Generate composable kernel packs

@@ -43,7 +43,7 @@ MERGE (m_7_arg_0:Arg {name: 'packName', kind: 'string'})
   ON CREATE SET m_7_arg_0.pos = 0;
 MERGE (m_7)-[:HAS_ARG {pos: 0}]->(m_7_arg_0);
 MERGE (m_8:Macro {verb: ':solve'})
-  SET m_8.usage = ':solve', m_8.description = 'Run autonomous co-op swarm solver on the current floor', m_8.mode = 'SYSTEM', m_8.systemAction = 'SOLVE_SWARM';
+  SET m_8.usage = ':solve [stop|--cypher|--expand|--step <dur>]', m_8.description = 'Run autonomous co-op swarm solver (supports --cypher, --expand, --step <dur>, stop)', m_8.mode = 'SYSTEM', m_8.systemAction = 'SOLVE_SWARM';
 MERGE (pack_custom)-[:CONTAINS]->(m_8);
 MERGE (m_9:Macro {verb: ':spawn_hero'})
   SET m_9.usage = ':spawn_hero <heroId> <name> <zoneId>', m_9.description = 'Spawn a new teammate into a target zone', m_9.mode = 'CYPHER', m_9.cypher = 'MATCH (z:Zone {id: $zoneId}) CREATE (h:Hero {id: $heroId, name: $name, role: \'mercenary\', glb: \'skeleton.glb\', hp: 18, maxHp: 18})-[:IN_ZONE {slot: \'north_east\'}]->(z) RETURN h.id AS id, h.name AS name';
@@ -57,30 +57,33 @@ MERGE (m_9)-[:HAS_ARG {pos: 1}]->(m_9_arg_1);
 MERGE (m_9_arg_2:Arg {name: 'zoneId', kind: 'zone'})
   ON CREATE SET m_9_arg_2.pos = 2;
 MERGE (m_9)-[:HAS_ARG {pos: 2}]->(m_9_arg_2);
-MERGE (m_10:Macro {verb: ':take'})
-  SET m_10.usage = ':take <targetId>', m_10.description = 'Pick up an item in the current room', m_10.mode = 'COMMAND', m_10.commandType = 'TAKE';
+MERGE (m_10:Macro {verb: ':step'})
+  SET m_10.usage = ':step [duration]', m_10.description = 'Set or inspect swarm turn step speed (e.g. :step 0.5, :step 200ms)', m_10.mode = 'SYSTEM', m_10.systemAction = 'SET_STEP_DELAY';
 MERGE (pack_custom)-[:CONTAINS]->(m_10);
-MERGE (m_10_arg_0:Arg {name: 'targetId', kind: 'item'})
-  ON CREATE SET m_10_arg_0.pos = 0;
-MERGE (m_10)-[:HAS_ARG {pos: 0}]->(m_10_arg_0);
-MERGE (m_11:Macro {verb: ':test_persist'})
-  SET m_11.usage = ':test_persist', m_11.description = 'Test', m_11.mode = 'CYPHER', m_11.cypher = 'RETURN 1';
+MERGE (m_11:Macro {verb: ':take'})
+  SET m_11.usage = ':take <targetId>', m_11.description = 'Pick up an item in the current room', m_11.mode = 'COMMAND', m_11.commandType = 'TAKE';
 MERGE (pack_custom)-[:CONTAINS]->(m_11);
-MERGE (m_12:Macro {verb: ':trade'})
-  SET m_12.usage = ':trade <targetId> <recipientId>', m_12.description = 'Give a carried item to a co-located teammate', m_12.mode = 'COMMAND', m_12.commandType = 'TRADE';
+MERGE (m_11_arg_0:Arg {name: 'targetId', kind: 'item'})
+  ON CREATE SET m_11_arg_0.pos = 0;
+MERGE (m_11)-[:HAS_ARG {pos: 0}]->(m_11_arg_0);
+MERGE (m_12:Macro {verb: ':test_persist'})
+  SET m_12.usage = ':test_persist', m_12.description = 'Test', m_12.mode = 'CYPHER', m_12.cypher = 'RETURN 1';
 MERGE (pack_custom)-[:CONTAINS]->(m_12);
-MERGE (m_12_arg_0:Arg {name: 'targetId', kind: 'item'})
-  ON CREATE SET m_12_arg_0.pos = 0;
-MERGE (m_12)-[:HAS_ARG {pos: 0}]->(m_12_arg_0);
-MERGE (m_12_arg_1:Arg {name: 'recipientId', kind: 'hero'})
-  ON CREATE SET m_12_arg_1.pos = 1;
-MERGE (m_12)-[:HAS_ARG {pos: 1}]->(m_12_arg_1);
-MERGE (m_13:Macro {verb: ':unlock'})
-  SET m_13.usage = ':unlock <targetId>', m_13.description = 'Unlock a door to target zone using a carried key', m_13.mode = 'COMMAND', m_13.commandType = 'UNLOCK';
+MERGE (m_13:Macro {verb: ':trade'})
+  SET m_13.usage = ':trade <targetId> <recipientId>', m_13.description = 'Give a carried item to a co-located teammate', m_13.mode = 'COMMAND', m_13.commandType = 'TRADE';
 MERGE (pack_custom)-[:CONTAINS]->(m_13);
-MERGE (m_13_arg_0:Arg {name: 'targetId', kind: 'zone'})
+MERGE (m_13_arg_0:Arg {name: 'targetId', kind: 'item'})
   ON CREATE SET m_13_arg_0.pos = 0;
 MERGE (m_13)-[:HAS_ARG {pos: 0}]->(m_13_arg_0);
-MERGE (m_14:Macro {verb: ':unlock_all'})
-  SET m_14.usage = ':unlock_all', m_14.description = '[DM] Unlock every door in the current dungeon', m_14.mode = 'CYPHER', m_14.cypher = 'MATCH ()-[c:CONNECTS_TO]->() SET c.locked = false RETURN count(c) AS unlocked';
+MERGE (m_13_arg_1:Arg {name: 'recipientId', kind: 'hero'})
+  ON CREATE SET m_13_arg_1.pos = 1;
+MERGE (m_13)-[:HAS_ARG {pos: 1}]->(m_13_arg_1);
+MERGE (m_14:Macro {verb: ':unlock'})
+  SET m_14.usage = ':unlock <targetId>', m_14.description = 'Unlock a door to target zone using a carried key', m_14.mode = 'COMMAND', m_14.commandType = 'UNLOCK';
 MERGE (pack_custom)-[:CONTAINS]->(m_14);
+MERGE (m_14_arg_0:Arg {name: 'targetId', kind: 'zone'})
+  ON CREATE SET m_14_arg_0.pos = 0;
+MERGE (m_14)-[:HAS_ARG {pos: 0}]->(m_14_arg_0);
+MERGE (m_15:Macro {verb: ':unlock_all'})
+  SET m_15.usage = ':unlock_all', m_15.description = '[DM] Unlock every door in the current dungeon', m_15.mode = 'CYPHER', m_15.cypher = 'MATCH ()-[c:CONNECTS_TO]->() SET c.locked = false RETURN count(c) AS unlocked';
+MERGE (pack_custom)-[:CONTAINS]->(m_15);

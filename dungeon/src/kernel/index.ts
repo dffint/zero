@@ -7,5 +7,6 @@ export * from "./serializer";
 export * from "./kernel-service";
 export * from "./repl-session";
 export * from "./packs";
+export * from "./swarm-solver";
 
 export const kernelToCypher = getBuiltinPackCypher;

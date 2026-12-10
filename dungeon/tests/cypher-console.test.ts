@@ -96,4 +96,77 @@ describe("<cypher-console> Slide-Out Drawer & Graph AST Execution", () => {
     expect(updatedRoster.some((h) => h.id === "h_test")).toBe(true);
     expect(repo.getActiveHeroId()).toBe("h0"); // active hero remains h0
   });
+
+  test(":solve runs autonomous swarm solver to escape and logs steps in console", async () => {
+    const layout = generateDungeon("solve-console-seed", 4);
+    const driver = await RelateWasmDriver.create(dungeonToCypher(layout));
+    const { kernelToCypher } = await import("../src/gen/kernel");
+    driver.runScript(kernelToCypher());
+
+    const bus = new DungeonBus();
+    const repo = new DungeonRepository(driver, bus, "h0");
+    const consoleEl = new CypherConsole();
+    consoleEl.init(repo, driver, bus);
+    document.body.appendChild(consoleEl);
+
+    const input = consoleEl.querySelector<HTMLInputElement>("input")!;
+    const form = consoleEl.querySelector<HTMLFormElement>("form")!;
+    const logEl = consoleEl.querySelector<HTMLDivElement>(".console-log")!;
+
+    expect(await repo.checkLevelEscaped()).toBe(false);
+
+    // Run :solve sync for deterministic synchronous completion in test
+    input.value = ":solve sync";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await Bun.sleep(100);
+
+    expect(await repo.checkLevelEscaped()).toBe(true);
+    expect(logEl.textContent).toContain("Swarm solver finished: All heroes escaped");
+    expect(logEl.textContent).toContain("All heroes escaped safely");
+
+    // Test :solve stop when nothing is running
+    input.value = ":solve stop";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await Bun.sleep(25);
+    expect(logEl.textContent).toContain("No active swarm solver running.");
+  });
+
+  test(":step inspects and configures turn step speed, and :solve --cypher --expand logs AST telemetry", async () => {
+    const layout = generateDungeon("solve-telemetry-seed", 4);
+    const driver = await RelateWasmDriver.create(dungeonToCypher(layout));
+    const { kernelToCypher } = await import("../src/gen/kernel");
+    driver.runScript(kernelToCypher());
+
+    const bus = new DungeonBus();
+    const repo = new DungeonRepository(driver, bus, "h0");
+    const consoleEl = new CypherConsole();
+    consoleEl.init(repo, driver, bus);
+    document.body.appendChild(consoleEl);
+
+    const input = consoleEl.querySelector<HTMLInputElement>("input")!;
+    const form = consoleEl.querySelector<HTMLFormElement>("form")!;
+    const logEl = consoleEl.querySelector<HTMLDivElement>(".console-log")!;
+
+    // 1. Inspect default step delay
+    input.value = ":step";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await Bun.sleep(25);
+    expect(logEl.textContent).toContain("Current step delay: 150ms");
+
+    // 2. Configure step delay with human duration (e.g. 0.5 -> 500ms)
+    input.value = ":step 0.5";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await Bun.sleep(25);
+    expect(logEl.textContent).toContain("Step delay set to 500ms (0.5s per turn step)");
+
+    // 3. Run :solve with --cypher and --expand
+    input.value = ":solve --cypher --expand sync";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    await Bun.sleep(120);
+
+    // Verify macro telemetry and AST expansions appear in console output
+    expect(logEl.textContent).toContain("⚡ MACRO");
+    expect(logEl.textContent).toContain("↳ MATCH");
+    expect(await repo.checkLevelEscaped()).toBe(true);
+  });
 });

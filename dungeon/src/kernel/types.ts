@@ -30,7 +30,8 @@ export interface KernelExecutionContext {
   actorId: string;
   role?: "hero" | "dm";
   onLoadLevel?: (seed: string, rooms: number) => Promise<void>;
-  onSolveSwarm?: () => Promise<void>;
+  onSolveSwarm?: (action?: string) => Promise<string | void>;
+  onSetStepDelay?: (delayArg?: string) => Promise<string> | string;
 }
 
 export interface KernelExecutionResult {

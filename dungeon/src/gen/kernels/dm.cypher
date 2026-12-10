@@ -1,6 +1,8 @@
 CREATE (pack_dm:KernelPack {name: 'dm', description: 'Dungeon Master & autonomous swarm orchestration commands'});
-CREATE (m_solve:Macro {verb: ':solve', usage: ':solve', description: 'Run autonomous co-op swarm solver on the current floor', mode: 'SYSTEM', systemAction: 'SOLVE_SWARM'});
+CREATE (m_solve:Macro {verb: ':solve', usage: ':solve [stop|--cypher|--expand|--step <dur>]', description: 'Run autonomous co-op swarm solver (supports --cypher, --expand, --step <dur>, stop)', mode: 'SYSTEM', systemAction: 'SOLVE_SWARM'});
 MATCH (p:KernelPack {name:'dm'}), (m:Macro {verb:':solve'}) CREATE (p)-[:CONTAINS]->(m);
+CREATE (m_step:Macro {verb: ':step', usage: ':step [duration]', description: 'Set or inspect swarm turn step speed (e.g. :step 0.5, :step 200ms)', mode: 'SYSTEM', systemAction: 'SET_STEP_DELAY'});
+MATCH (p:KernelPack {name:'dm'}), (m:Macro {verb:':step'}) CREATE (p)-[:CONTAINS]->(m);
 CREATE (m_unlock_all:Macro {verb: ':unlock_all', usage: ':unlock_all', description: '[DM] Unlock every door in the current dungeon', mode: 'CYPHER', cypher: 'MATCH ()-[c:CONNECTS_TO]->() SET c.locked = false RETURN count(c) AS unlocked'});
 MATCH (p:KernelPack {name:'dm'}), (m:Macro {verb:':unlock_all'}) CREATE (p)-[:CONTAINS]->(m);
 MATCH (m:Macro {verb: ':spawn_hero'}) DETACH DELETE m;

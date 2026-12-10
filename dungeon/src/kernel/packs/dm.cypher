@@ -3,10 +3,18 @@ MERGE (p:KernelPack {name: 'dm'})
 
 MATCH (p:KernelPack {name: 'dm'})
 MERGE (m:Macro {verb: ':solve'})
-  SET m.usage = ':solve',
-      m.description = 'Run autonomous co-op swarm solver on the current floor',
+  SET m.usage = ':solve [stop|--cypher|--expand|--step <dur>]',
+      m.description = 'Run autonomous co-op swarm solver (supports --cypher, --expand, --step <dur>, stop)',
       m.mode = 'SYSTEM',
       m.systemAction = 'SOLVE_SWARM'
+MERGE (p)-[:CONTAINS]->(m);
+
+MATCH (p:KernelPack {name: 'dm'})
+MERGE (m:Macro {verb: ':step'})
+  SET m.usage = ':step [duration]',
+      m.description = 'Set or inspect swarm turn step speed (e.g. :step 0.5, :step 200ms)',
+      m.mode = 'SYSTEM',
+      m.systemAction = 'SET_STEP_DELAY'
 MERGE (p)-[:CONTAINS]->(m);
 
 MATCH (p:KernelPack {name: 'dm'})

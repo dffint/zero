@@ -1,6 +1,6 @@
 import type { DungeonBus } from "../bus";
 import type { DungeonRepository, GraphDriver } from "../db/queries";
-import { ReplSession } from "../kernel";
+import { parseDurationMs, parseSolveArgs, ReplSession, solveDungeon } from "../kernel";
 
 export class CypherConsole extends HTMLElement {
   private repo!: DungeonRepository;
@@ -11,6 +11,8 @@ export class CypherConsole extends HTMLElement {
   private historyIdx = -1;
   private logEl!: HTMLDivElement;
   private session!: ReplSession;
+  private activeSolveAbort: AbortController | null = null;
+  private defaultStepDelayMs = 150;
 
   init(
     repo: DungeonRepository,
@@ -25,9 +27,20 @@ export class CypherConsole extends HTMLElement {
 
     this.initSession();
     this.renderShell();
+
+    this.bus.addEventListener("state-changed", (ev: Event) => {
+      const detail = (ev as CustomEvent<{ reason: string; summary?: string; actorId?: string }>).detail;
+      if (detail?.summary && detail.reason.startsWith("swarm-")) {
+        this.appendLog(detail.summary, detail.reason === "swarm-error" ? "error" : "info");
+      }
+    });
   }
 
   setDriver(driver: GraphDriver) {
+    if (this.activeSolveAbort) {
+      this.activeSolveAbort.abort();
+      this.activeSolveAbort = null;
+    }
     this.driver = driver;
     this.initSession();
   }
@@ -43,8 +56,66 @@ export class CypherConsole extends HTMLElement {
       bus: this.bus,
       sendEnvelope: isWs ? (p) => (this.driver as any).sendEnvelope(p) : undefined,
       onLoadLevel: this.onLoadLevel,
-      onSolveSwarm: async () => {
-        this.bus.emitStateChanged("swarm-step");
+      onSetStepDelay: (delayArg?: string) => {
+        if (delayArg) {
+          this.defaultStepDelayMs = parseDurationMs(delayArg, this.defaultStepDelayMs);
+          const s = (this.defaultStepDelayMs / 1000).toFixed(2).replace(/\.?0+$/, "");
+          return `Step delay set to ${this.defaultStepDelayMs}ms (${s}s per turn step).`;
+        }
+        const s = (this.defaultStepDelayMs / 1000).toFixed(2).replace(/\.?0+$/, "");
+        return `Current step delay: ${this.defaultStepDelayMs}ms (${s}s per turn step).`;
+      },
+      onSolveSwarm: async (rawArg?: string) => {
+        const opts = parseSolveArgs(rawArg, this.defaultStepDelayMs);
+
+        if (opts.action === "stop") {
+          if (this.activeSolveAbort) {
+            this.activeSolveAbort.abort();
+            this.activeSolveAbort = null;
+            this.bus.emitStateChanged("swarm-stopped", { summary: "Autonomous swarm solver stopped." });
+            return "Autonomous swarm solver stopped.";
+          }
+          return "No active swarm solver running.";
+        }
+
+        if (this.activeSolveAbort) {
+          this.activeSolveAbort.abort();
+          this.activeSolveAbort = null;
+        }
+
+        const controller = new AbortController();
+        this.activeSolveAbort = controller;
+
+        const solvePromise = solveDungeon(this.repo, this.driver, this.bus, {
+          signal: controller.signal,
+          stepDelayMs: opts.stepDelayMs,
+          showCypher: opts.showCypher,
+          expandCypher: opts.expandCypher,
+          onLog: (msg, kind) => {
+            this.bus.emitStateChanged(kind === "error" ? "swarm-error" : "swarm-step", {
+              summary: msg,
+            });
+          },
+        }).finally(() => {
+          if (this.activeSolveAbort === controller) {
+            this.activeSolveAbort = null;
+          }
+        });
+
+        if (opts.sync) {
+          const outcome = await solvePromise;
+          return outcome.escaped
+            ? `Swarm solver finished: All heroes escaped in ${outcome.rounds} rounds (${outcome.totalSteps} steps).`
+            : `Swarm solver finished with status: escaped=${outcome.escaped}, steps=${outcome.totalSteps}`;
+        }
+
+        const modeTag = opts.expandCypher
+          ? " [Mode: Cypher AST Expansion]"
+          : opts.showCypher
+          ? " [Mode: In-Graph Macro Telemetry]"
+          : "";
+        const s = (opts.stepDelayMs / 1000).toFixed(2).replace(/\.?0+$/, "");
+        return `Autonomous swarm solver started [Step delay: ${opts.stepDelayMs}ms (${s}s)]${modeTag}. Type ':solve stop' to halt.`;
       },
     });
   }

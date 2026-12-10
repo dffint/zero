@@ -17,6 +17,11 @@ export function resolveMacroPayload(
     }
   });
 
+  if (sortedArgs.length === 0 && tokens.length > 0) {
+    bound.arg = tokens[0];
+    bound.rawArgs = tokens.join(" ");
+  }
+
   switch (ast.mode) {
     case "OBSERVE":
       return { type: "OBSERVE", heroId: activeHero };

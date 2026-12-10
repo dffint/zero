@@ -38,7 +38,7 @@ async function bootstrap() {
     wsDriver = await WsGraphDriver.connect(`${proto}//${location.host}/ws`, bus);
     activeDriver = wsDriver;
   } else {
-    const initialCypher = `${dungeonToCypher(generateDungeon("floor-01", 6))}\n${kernelToCypher("core")}`;
+    const initialCypher = `${dungeonToCypher(generateDungeon("floor-01", 6))}\n${kernelToCypher()}`;
     activeDriver = await RelateWasmDriver.create(initialCypher);
   }
 
@@ -73,7 +73,7 @@ async function bootstrap() {
       const nextHeroId = res.roster?.[0]?.id ?? entry.party?.[0]?.id ?? "h0";
       repo.setActiveHero(nextHeroId);
     } else {
-      const localDriver = await RelateWasmDriver.create(`${cypherScript}\n${kernelToCypher("core")}`);
+      const localDriver = await RelateWasmDriver.create(`${cypherScript}\n${kernelToCypher()}`);
       repo.setDriver(localDriver, entry.party?.[0]?.id ?? "h0");
       cypherConsole?.setDriver(localDriver);
       const roster = await repo.getTeamRoster();

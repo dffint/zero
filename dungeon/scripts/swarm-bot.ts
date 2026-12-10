@@ -1,4 +1,5 @@
 import type { DungeonCommand, RoomState } from "../src/db/queries";
+import { parseDurationMs } from "../src/kernel";
 
 interface GraphEdge {
   from: string;
@@ -157,7 +158,7 @@ export async function runHeroAgent(
   while (steps++ < 600) {
     const stateMsg = await rpc({ type: "OBSERVE", heroId });
     if (stateMsg.escaped) {
-      console.log(`[${heroId}] Escaped in ${steps} steps!`);
+      console.log(`[${heroId}] Escaped in ${steps - 1} steps!`);
       break;
     }
 
@@ -318,8 +319,25 @@ if (import.meta.main) {
   const showCypher = Boolean(Bun.env.CYPHER || Bun.argv.includes("--cypher") || Bun.argv.includes("--expand"));
   const expandCypher = Boolean(Bun.env.EXPAND || Bun.argv.includes("--expand"));
   const modeTag = expandCypher ? " [Mode: Cypher AST Expansion]" : showCypher ? " [Mode: In-Graph Macro Telemetry]" : "";
-  console.log(`Launching swarm for [${heroIds.join(", ")}] -> ${wsUrl}${modeTag}`);
-  const stepDelay = Bun.env.STEP_DELAY_MS ? Number(Bun.env.STEP_DELAY_MS) : 650;
+
+  function getCliArg(names: string[]): string | undefined {
+    for (let i = 0; i < Bun.argv.length; i++) {
+      const arg = Bun.argv[i];
+      for (const name of names) {
+        if (arg === name && i + 1 < Bun.argv.length) return Bun.argv[i + 1];
+        if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
+      }
+    }
+    return undefined;
+  }
+
+  const stepArg = getCliArg(["--step", "-s", "--delay", "-d"]);
+  const stepDelay = stepArg
+    ? parseDurationMs(stepArg, 650)
+    : (Bun.env.STEP_DELAY_MS ? parseDurationMs(Bun.env.STEP_DELAY_MS, 650) : 650);
+  const s = (stepDelay / 1000).toFixed(2).replace(/\.?0+$/, "");
+
+  console.log(`Launching swarm for [${heroIds.join(", ")}] -> ${wsUrl} [Step delay: ${stepDelay}ms (${s}s)]${modeTag}`);
   await Promise.all(heroIds.map((id) => runHeroAgent(wsUrl, id, { stepDelayMs: stepDelay, showCypher, expandCypher })));
   console.log("All swarm agents escaped!");
 }

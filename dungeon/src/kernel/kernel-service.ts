@@ -291,11 +291,24 @@ export class KernelService {
         };
       }
       case "SOLVE_SWARM": {
+        const actionArg = typeof params.rawArgs === "string"
+          ? params.rawArgs
+          : (typeof params.arg === "string" ? params.arg : (typeof params.action === "string" ? params.action : undefined));
         if (context.onSolveSwarm) {
-          await context.onSolveSwarm();
-          return { ok: true, type: "SWARM_SOLVED", output: "Swarm solver executed." };
+          const out = await context.onSolveSwarm(actionArg);
+          return { ok: true, type: "SWARM_SOLVED", output: typeof out === "string" ? out : "Swarm solver executed." };
         }
         return { ok: true, type: "SWARM_REQUESTED", output: "Autonomous swarm solver requested." };
+      }
+      case "SET_STEP_DELAY": {
+        const delayArg = typeof params.rawArgs === "string"
+          ? params.rawArgs
+          : (typeof params.arg === "string" ? params.arg : undefined);
+        if (context.onSetStepDelay) {
+          const out = await context.onSetStepDelay(delayArg);
+          return { ok: true, type: "STEP_DELAY_SET", output: typeof out === "string" ? out : "Step delay updated." };
+        }
+        return { ok: true, type: "STEP_DELAY_SET", output: "Step delay handler not configured." };
       }
       default:
         return { ok: false, type: "ERROR", error: `Unknown system action '${action}'` };
