@@ -9,7 +9,8 @@
   ],
   "scripts": {
     "demo": "bun scripts/demo.ts",
-    "game:dev": "bun --cwd zoo-web dev",
+    "game:zoo-web": "bun --cwd zoo-web dev",
+    "game:dungeon": "bun --cwd dungeon server.ts",
     "game:build": "bun --cwd zoo-web build",
     "game:serve": "bun --cwd zoo-web server.ts",
     "game:cli": "bun --cwd zoo-web cli",
@@ -26,6 +27,9 @@
     "cards:generate": "python3 scripts/generate-cards.py",
     "video:build": "bash scripts/build-video.sh",
     "zoo2dungeon": "bun scripts/zoo2dungeon/index.ts",
+    "dungeon:build": "bun --cwd dungeon scripts/build-dungeons.ts",
+    "dungeon:build-db": "bun --cwd dungeon scripts/build-dungeons.ts --rl",
+    "dungeon:build-rl": "bun --cwd dungeon scripts/build-dungeons.ts --rl",
     "test:all": "bun --cwd zoo-web test && uv run --directory zoo-gen python -m pytest && (cd zoo-eval && go test -p 1 ./...) && bun --cwd dungeon test"
   }
 }

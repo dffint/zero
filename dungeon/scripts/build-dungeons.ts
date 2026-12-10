@@ -53,12 +53,23 @@ export async function defaultRelateCompiler(cypherPath: string, rlPath: string) 
   rmSync(rlPath, { force: true });
   const proc = Bun.spawn(["relate", "--database", rlPath, "query"], {
     stdin: Bun.file(cypherPath),
-    stdout: "inherit",
-    stderr: "inherit",
+    stdout: "pipe",
+    stderr: "pipe",
   });
   const exitCode = await proc.exited;
+  const stderrText = await new Response(proc.stderr).text();
+
   if (exitCode !== 0) {
-    throw new Error(`Relate CLI failed with exit code ${exitCode}`);
+    throw new Error(`Relate CLI failed with exit code ${exitCode}:\n${stderrText}`);
+  }
+
+  // Benign notice filter: suppress advisory "note: write statement ... changed nothing"
+  const warnings = stderrText
+    .split("\n")
+    .filter((line) => line.trim() && !line.startsWith("note:"))
+    .join("\n");
+  if (warnings) {
+    console.warn(warnings);
   }
 }
 

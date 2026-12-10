@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "fs";
 import { basename, dirname, join, resolve } from "path";
 import { RelateWasmDriver } from "../../dungeon/src/db/relate-driver";
+import { defaultRelateCompiler } from "../../dungeon/scripts/build-dungeons";
 import { registerInManifest, transpileZooToDungeon } from "./compiler";
 
 function printUsage(): void {
@@ -17,15 +18,16 @@ Usage:
 Options:
   -o, --out <path>         Output path for converted .cypher file
   --register               Automatically register in dungeon/public/dungeons/manifest.json
+  --rl                     Compile binary .rl database using Relate CLI
   --all                    Transpile all levels in zoo-web/levels/
   -h, --help               Display this guide
 
 Example:
-  bun run zoo2dungeon zoo-web/levels/level-11.cypher --register
+  bun run zoo2dungeon zoo-web/levels/level-11.cypher --register --rl
 `);
 }
 
-async function processFile(filePath: string, options: { out?: string; register?: boolean }) {
+async function processFile(filePath: string, options: { out?: string; register?: boolean; rl?: boolean }) {
   const fullInputPath = resolve(process.cwd(), filePath);
   if (!existsSync(fullInputPath)) {
     console.error(`❌ Input file not found: ${filePath}`);
@@ -66,6 +68,18 @@ async function processFile(filePath: string, options: { out?: string; register?:
     console.log(`  📋 Manifest: Registered '${result.manifestEntry.id}' into ${manifestPath}`);
   }
 
+  // Handle Relate Binary Compilation (.rl)
+  if (options.rl) {
+    const rlPath = outPath.replace(/\.cypher$/, ".rl");
+    try {
+      await defaultRelateCompiler(outPath, rlPath);
+      console.log(`  ⚡ Relate Binary: Compiled ${rlPath}`);
+    } catch (err: any) {
+      console.error(`  ❌ Failed to compile .rl binary: ${err.message}`);
+      process.exit(1);
+    }
+  }
+
   // Print Summary
   console.log(`  🎮 Floor Title: "${result.title}"`);
   console.log(`  🗺️  Topology:    ${result.zones.length} cardinal rooms mapped to Three.js grid`);
@@ -89,6 +103,7 @@ async function main() {
   }
 
   const register = args.includes("--register");
+  const rl = args.includes("--rl");
   const all = args.includes("--all");
   const outIdx = args.indexOf("-o") !== -1 ? args.indexOf("-o") : args.indexOf("--out");
   const outPath = outIdx !== -1 ? args[outIdx + 1] : undefined;
@@ -98,7 +113,7 @@ async function main() {
     const files = readdirSync(levelsDir).filter((f) => f.endsWith(".cypher")).sort();
     console.log(`\n🚀 Batch transpiling ${files.length} levels from ${levelsDir}...`);
     for (const f of files) {
-      await processFile(join("zoo-web/levels", f), { register });
+      await processFile(join("zoo-web/levels", f), { register, rl });
     }
     console.log(`\n🎉 Batch transpilation complete!`);
     return;
@@ -110,7 +125,7 @@ async function main() {
     return;
   }
 
-  await processFile(inputFile, { out: outPath, register });
+  await processFile(inputFile, { out: outPath, register, rl });
 }
 
 main().catch((err) => {
