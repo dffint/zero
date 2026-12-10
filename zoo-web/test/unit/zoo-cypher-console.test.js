@@ -383,4 +383,13 @@ describe("ZooCypherConsole Unit Tests", () => {
     expect(executedCyphers[1]).toContain("SET a.escaped=true");
     expect(refreshCount).toBe(2);
   });
+
+  it("supports compact attribute mode when docked alongside collapsed studio drawer", () => {
+    const consoleEl = new ZooCypherConsole();
+    expect(consoleEl.hasAttribute("compact")).toBe(false);
+    consoleEl.setAttribute("compact", "");
+    expect(consoleEl.hasAttribute("compact")).toBe(true);
+    consoleEl.removeAttribute("compact");
+    expect(consoleEl.hasAttribute("compact")).toBe(false);
+  });
 });

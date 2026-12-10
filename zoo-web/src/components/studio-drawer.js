@@ -12,18 +12,28 @@ export class StudioDrawer extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this.activeTab = "inspector";
+    this.activeTab = "level";
     this.isCollapsed = false;
 
     this.shadowRoot.innerHTML = `
       <style>
+        *, *::before, *::after {
+          box-sizing: border-box;
+        }
+
         :host {
           display: flex;
           height: 100%;
+          width: 364px;
           position: relative;
           z-index: 30;
           font-family: system-ui, -apple-system, sans-serif;
           user-select: none;
+          transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        :host([collapsed]) {
+          width: 44px;
         }
 
         /* The vertical navigation rail */
@@ -39,6 +49,10 @@ export class StudioDrawer extends HTMLElement {
           gap: 6px;
           flex-shrink: 0;
           z-index: 2;
+        }
+
+        :host([collapsed]) .tab-rail {
+          border-right: none;
         }
 
         .rail-btn {
@@ -190,17 +204,17 @@ export class StudioDrawer extends HTMLElement {
 
       <div class="drawer-body" id="drawerBody">
         <div class="drawer-header">
-          <div class="drawer-title" id="drawerTitle">🔍 Inspector</div>
+          <div class="drawer-title" id="drawerTitle">💾 Level</div>
           <button class="close-icon-btn" id="closeDrawerBtn" title="Collapse Drawer">✕</button>
         </div>
         <div class="tab-content">
-          <div class="pane active" id="pane-inspector">
+          <div class="pane" id="pane-inspector">
             <inspector-tab id="inspectorTab"></inspector-tab>
           </div>
           <div class="pane" id="pane-palette">
             <palette-tab id="paletteTab"></palette-tab>
           </div>
-          <div class="pane" id="pane-level">
+          <div class="pane active" id="pane-level">
             <level-tab id="levelTab"></level-tab>
           </div>
         </div>
@@ -225,6 +239,7 @@ export class StudioDrawer extends HTMLElement {
     TABS.forEach((t) => {
       const btn = document.createElement("button");
       btn.className = "rail-btn" + (t.id === this.activeTab && !this.isCollapsed ? " active" : "");
+      if (!btn.dataset) btn.dataset = {};
       btn.dataset.tab = t.id;
       btn.title = `${t.label} (Click to toggle)`;
       btn.textContent = t.icon;
@@ -272,12 +287,22 @@ export class StudioDrawer extends HTMLElement {
     this.isCollapsed = false;
     this.removeAttribute("collapsed");
     this._renderRail();
+    this.dispatchEvent(new CustomEvent("studio-toggle", {
+      bubbles: true,
+      composed: true,
+      detail: { collapsed: false }
+    }));
   }
 
   collapse() {
     this.isCollapsed = true;
     this.setAttribute("collapsed", "");
     this._renderRail();
+    this.dispatchEvent(new CustomEvent("studio-toggle", {
+      bubbles: true,
+      composed: true,
+      detail: { collapsed: true }
+    }));
   }
 
   toggleCollapse() {
@@ -289,13 +314,13 @@ export class StudioDrawer extends HTMLElement {
   }
 
   setSelection(selection) {
-    this.inspectorTab.setSelection(selection);
+    this.inspectorTab?.setSelection?.(selection);
     this.switchTab("inspector");
     this.expand();
   }
 
   clearSelection() {
-    this.inspectorTab.clearSelection();
+    this.inspectorTab?.clearSelection?.();
   }
 
   setLevelMeta(meta) {
@@ -318,4 +343,6 @@ export class StudioDrawer extends HTMLElement {
   }
 }
 
-customElements.define("studio-drawer", StudioDrawer);
+if (typeof customElements !== "undefined" && (!customElements.get || !customElements.get("studio-drawer"))) {
+  customElements.define("studio-drawer", StudioDrawer);
+}

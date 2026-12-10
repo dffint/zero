@@ -73,6 +73,10 @@ html, body {
   z-index: 20;
 }
 
+.right-dock:has(studio-drawer[collapsed]) {
+  width: 44px;
+}
+
 zoo-comms-panel {
   width: 360px;
   flex: 1;
@@ -90,34 +94,53 @@ zoo-cypher-console {
   flex-shrink: 0;
 }
 
-.mode-switch {
+.view-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode-switch,
+.dim-switch {
   display: flex;
   background: #1e293b;
   border: 1px solid #334155;
   border-radius: 999px;
   padding: 3px;
-  gap: 4px;
+  gap: 3px;
 }
 
-.mode-switch button {
+.mode-switch button,
+.dim-switch button {
   background: transparent;
   border: none;
   color: #94a3b8;
-  padding: 5px 13px;
+  padding: 5px 12px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
-.mode-switch button:hover {
+.dim-switch button {
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.mode-switch button:hover,
+.dim-switch button:hover {
   color: #f8fafc;
 }
 
-.mode-switch button.active {
+.mode-switch button.active,
+.dim-switch button.active {
   background: #0284c7;
   color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .header-tools {

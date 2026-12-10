@@ -11,11 +11,15 @@
     <div class="stage">
       <div class="main-view">
         <header class="view-header">
-          <div class="mode-switch">
-            <button id="btnMap" class="active">🗺️ Zoo Map</button>
-            <button id="btnMap3D">🏛️ 3D Diorama</button>
-            <button id="btnGraph">🕸️ Graph X-Ray</button>
-            <button id="btnGraph3D">⚡ 3D Strata</button>
+          <div class="view-nav">
+            <div class="mode-switch" id="modeSwitch">
+              <button id="btnModeMap" class="active" title="Play Zoo Map">🗺️ Map</button>
+              <button id="btnModeGraph" title="Inspect Graph X-Ray">🕸️ Graph</button>
+            </div>
+            <div class="dim-switch" id="dimSwitch">
+              <button id="btnDim2D" class="active" title="2D Zoo Map">2D</button>
+              <button id="btnDim3D" title="3D Diorama">3D</button>
+            </div>
           </div>
           <div class="header-tools">
             <zoo-hud-bar id="hud"></zoo-hud-bar>

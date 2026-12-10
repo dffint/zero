@@ -9,6 +9,7 @@ const createMockEl = () => {
     className: "",
     disabled: false,
     title: "",
+    dataset: {},
     style: { setProperty: () => {} },
     classList: {
       add: (c) => el._classes?.add(c),
@@ -52,16 +53,50 @@ if (!globalThis.document) {
 
 if (!globalThis.HTMLElement) {
   globalThis.HTMLElement = class {
+    constructor() {
+      this._attrs = new Map();
+    }
     attachShadow() {
       this.shadowRoot = createMockEl();
       return this.shadowRoot;
     }
-    dispatchEvent() {}
+    setAttribute(k, v) { (this._attrs = this._attrs || new Map()).set(k, String(v)); }
+    removeAttribute(k) { (this._attrs = this._attrs || new Map()).delete(k); }
+    hasAttribute(k) { return (this._attrs = this._attrs || new Map()).has(k); }
+    getAttribute(k) { return (this._attrs = this._attrs || new Map()).get(k) ?? null; }
+    dispatchEvent() { return true; }
   };
+} else {
+  if (!HTMLElement.prototype.setAttribute) {
+    HTMLElement.prototype.setAttribute = function(k, v) {
+      this._attrs = this._attrs || new Map();
+      this._attrs.set(k, String(v));
+    };
+  }
+  if (!HTMLElement.prototype.removeAttribute) {
+    HTMLElement.prototype.removeAttribute = function(k) {
+      this._attrs = this._attrs || new Map();
+      this._attrs.delete(k);
+    };
+  }
+  if (!HTMLElement.prototype.hasAttribute) {
+    HTMLElement.prototype.hasAttribute = function(k) {
+      this._attrs = this._attrs || new Map();
+      return this._attrs.has(k);
+    };
+  }
+  if (!HTMLElement.prototype.getAttribute) {
+    HTMLElement.prototype.getAttribute = function(k) {
+      this._attrs = this._attrs || new Map();
+      return this._attrs.get(k) ?? null;
+    };
+  }
 }
 
 if (!globalThis.customElements) {
-  globalThis.customElements = { define: () => {} };
+  globalThis.customElements = { define: () => {}, get: () => null };
+} else if (!globalThis.customElements.get) {
+  globalThis.customElements.get = () => null;
 }
 
 describe("InspectorTab Unit Tests", () => {

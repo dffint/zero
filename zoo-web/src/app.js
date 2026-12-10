@@ -24,14 +24,16 @@ const commsPanel = document.getElementById("commsPanel");
 const victoryModal = document.getElementById("victoryModal");
 const cypherConsole = document.getElementById("cypherConsole");
 const btnReplToggle = document.getElementById("btnReplToggle");
-const btnMap = document.getElementById("btnMap");
-const btnMap3D = document.getElementById("btnMap3D");
-const btnGraph = document.getElementById("btnGraph");
-const btnGraph3D = document.getElementById("btnGraph3D");
+const btnModeMap = document.getElementById("btnModeMap");
+const btnModeGraph = document.getElementById("btnModeGraph");
+const btnDim2D = document.getElementById("btnDim2D");
+const btnDim3D = document.getElementById("btnDim3D");
 
 // Application State
 const relate = new RelateClient();
 const heistSession = new HeistSession();
+let activeMode = "map"; // "map" | "graph"
+let activeDimension = "2d"; // "2d" | "3d"
 let currentLevelIndex = 0;
 let selectedNode = null;
 let selectedEdge = null;
@@ -164,58 +166,68 @@ async function refreshAll(levelOverride) {
   }
 }
 
-// Mode Switching (Zoo Map vs 3D Diorama vs Graph X-Ray vs 3D Strata)
-btnMap.addEventListener("click", () => {
-  btnMap.classList.add("active");
-  btnMap3D?.classList.remove("active");
-  btnGraph.classList.remove("active");
-  btnGraph3D?.classList.remove("active");
-  zooMap.classList.remove("hidden");
-  zooMap3d?.classList.add("hidden");
-  visualizer.classList.add("hidden");
-  visualizer3d?.classList.add("hidden");
-  commsPanel.classList.remove("hidden");
-  studioDrawer.classList.add("hidden");
+// Mode & Dimension Switching (Map/Graph × 2D/3D)
+function updateView() {
+  btnModeMap?.classList.toggle("active", activeMode === "map");
+  btnModeGraph?.classList.toggle("active", activeMode === "graph");
+  btnDim2D?.classList.toggle("active", activeDimension === "2d");
+  btnDim3D?.classList.toggle("active", activeDimension === "3d");
+
+  // Contextual tooltips
+  if (activeMode === "map") {
+    if (btnDim2D) btnDim2D.title = "2D Zoo Map";
+    if (btnDim3D) btnDim3D.title = "3D Diorama";
+  } else {
+    if (btnDim2D) btnDim2D.title = "2D Graph X-Ray";
+    if (btnDim3D) btnDim3D.title = "3D Strata";
+  }
+
+  const isMap = activeMode === "map";
+  const is2D = activeDimension === "2d";
+
+  zooMap?.classList.toggle("hidden", !(isMap && is2D));
+  zooMap3d?.classList.toggle("hidden", !(isMap && !is2D));
+  visualizer?.classList.toggle("hidden", !(!isMap && is2D));
+  visualizer3d?.classList.toggle("hidden", !(!isMap && !is2D));
+
+  commsPanel?.classList.toggle("hidden", !isMap);
+  studioDrawer?.classList.toggle("hidden", isMap);
+
+  if (isMap) {
+    cypherConsole?.removeAttribute("compact");
+  } else if (studioDrawer?.isCollapsed) {
+    cypherConsole?.setAttribute("compact", "");
+  } else {
+    cypherConsole?.removeAttribute("compact");
+  }
+
+  if (!isMap && is2D) {
+    visualizer?.recenter?.();
+  }
+}
+
+btnModeMap?.addEventListener("click", () => {
+  if (activeMode === "map") return;
+  activeMode = "map";
+  updateView();
 });
 
-btnMap3D?.addEventListener("click", () => {
-  btnMap3D.classList.add("active");
-  btnMap.classList.remove("active");
-  btnGraph.classList.remove("active");
-  btnGraph3D?.classList.remove("active");
-  zooMap3d?.classList.remove("hidden");
-  zooMap.classList.add("hidden");
-  visualizer.classList.add("hidden");
-  visualizer3d?.classList.add("hidden");
-  commsPanel.classList.remove("hidden");
-  studioDrawer.classList.add("hidden");
+btnModeGraph?.addEventListener("click", () => {
+  if (activeMode === "graph") return;
+  activeMode = "graph";
+  updateView();
 });
 
-btnGraph.addEventListener("click", () => {
-  btnGraph.classList.add("active");
-  btnMap.classList.remove("active");
-  btnMap3D?.classList.remove("active");
-  btnGraph3D?.classList.remove("active");
-  visualizer.classList.remove("hidden");
-  visualizer3d?.classList.add("hidden");
-  zooMap.classList.add("hidden");
-  zooMap3d?.classList.add("hidden");
-  commsPanel.classList.add("hidden");
-  studioDrawer.classList.remove("hidden");
-  visualizer.recenter?.();
+btnDim2D?.addEventListener("click", () => {
+  if (activeDimension === "2d") return;
+  activeDimension = "2d";
+  updateView();
 });
 
-btnGraph3D?.addEventListener("click", () => {
-  btnGraph3D.classList.add("active");
-  btnMap.classList.remove("active");
-  btnMap3D?.classList.remove("active");
-  btnGraph.classList.remove("active");
-  visualizer3d?.classList.remove("hidden");
-  visualizer.classList.add("hidden");
-  zooMap.classList.add("hidden");
-  zooMap3d?.classList.add("hidden");
-  commsPanel.classList.add("hidden");
-  studioDrawer.classList.remove("hidden");
+btnDim3D?.addEventListener("click", () => {
+  if (activeDimension === "3d") return;
+  activeDimension = "3d";
+  updateView();
 });
 
 // Selection & Inspection Wiring
@@ -319,6 +331,16 @@ document.addEventListener("edge-select", (e) => {
 
 studioDrawer.addEventListener("edge-type-change", (e) => {
   visualizer.setEdgeType(e.detail.relType);
+});
+
+studioDrawer.addEventListener("studio-toggle", (e) => {
+  if (activeMode === "graph") {
+    if (e.detail?.collapsed) {
+      cypherConsole?.setAttribute("compact", "");
+    } else {
+      cypherConsole?.removeAttribute("compact");
+    }
+  }
 });
 
 // Gameplay Action Dispatching
@@ -512,11 +534,18 @@ if (cypherConsole) {
   });
 }
 
-// Keyboard Hotkeys (` tilde to toggle Cypher Console on any view)
+// Keyboard Hotkeys (` tilde to toggle Cypher Console; E/C to toggle Studio Drawer on graph)
 window.addEventListener("keydown", (e) => {
   if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA" && document.activeElement?.tagName !== "INPUT") {
     e.preventDefault();
     cypherConsole?.toggle();
+  }
+  if ((e.key === "e" || e.key === "E" || e.key === "c" || e.key === "C") &&
+      activeMode === "graph" &&
+      document.activeElement?.tagName !== "TEXTAREA" &&
+      document.activeElement?.tagName !== "INPUT") {
+    e.preventDefault();
+    studioDrawer?.toggleCollapse();
   }
 });
 

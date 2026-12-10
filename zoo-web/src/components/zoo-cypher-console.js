@@ -39,6 +39,12 @@ export class ZooCypherConsole extends HTMLElement {
           position: relative;
           z-index: 95;
           user-select: none;
+          transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        :host([compact]) {
+          width: 44px;
+          max-width: 44px;
         }
 
         .dock-bar {
@@ -53,13 +59,19 @@ export class ZooCypherConsole extends HTMLElement {
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: 11px;
           flex-shrink: 0;
+          overflow: hidden;
+          transition: padding 0.2s ease;
         }
 
-        .dock-telemetry-group {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          flex-shrink: 0;
+        :host([compact]) .dock-bar {
+          padding: 0;
+          justify-content: center;
+          width: 44px;
+          border-right: none;
+        }
+
+        :host([compact]) .dock-telemetry-group {
+          display: none;
         }
 
         .dock-tag {
@@ -92,6 +104,22 @@ export class ZooCypherConsole extends HTMLElement {
           transition: all 0.15s ease;
           font-family: system-ui, -apple-system, sans-serif;
           line-height: 1.2;
+        }
+
+        :host([compact]) .dock-repl-btn {
+          width: 34px;
+          height: 30px;
+          padding: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 14px;
+          gap: 0;
+          border-radius: 8px;
+        }
+
+        :host([compact]) .dock-repl-text {
+          display: none;
         }
 
         .dock-repl-btn:hover {
@@ -539,7 +567,9 @@ export class ZooCypherConsole extends HTMLElement {
           <span class="dock-tag">⚡ Relate WASM</span>
           <span class="dock-time" id="dockTime">0.00ms</span>
         </div>
-        <button class="dock-repl-btn" id="btnDockRepl" title="Toggle Cypher REPL (~)">⚡ REPL</button>
+        <button class="dock-repl-btn" id="btnDockRepl" title="Toggle Cypher REPL (~)">
+          <span class="dock-repl-icon">⚡</span><span class="dock-repl-text"> REPL</span>
+        </button>
       </div>
 
       <div class="console-drawer" id="drawer">
