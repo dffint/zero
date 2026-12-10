@@ -29,28 +29,31 @@ export class ZooCypherConsole extends HTMLElement {
         :host {
           display: block;
           position: absolute;
-          top: 0;
-          right: 0;
-          bottom: 0;
+          right: 12px;
+          bottom: 12px;
           z-index: 95;
           pointer-events: none;
         }
 
         .console-drawer {
           position: absolute;
-          top: 0;
           right: 0;
           bottom: 0;
-          width: 440px;
+          width: 480px;
+          height: 380px;
           min-width: 340px;
-          max-width: 90vw;
+          min-height: 220px;
+          max-width: calc(100vw - 24px);
+          max-height: calc(100vh - 80px);
           background: #090e1a;
-          border-left: 1px solid #1e293b;
-          box-shadow: -10px 0 35px rgba(0, 0, 0, 0.7);
+          border: 1px solid #1e293b;
+          border-radius: 8px;
+          box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(56, 189, 248, 0.2);
           display: flex;
           flex-direction: column;
-          transform: translateX(100%);
-          transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+          opacity: 0;
+          transform: translateY(16px) scale(0.98);
+          transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
           pointer-events: auto;
           font-family: system-ui, -apple-system, sans-serif;
           color: #f8fafc;
@@ -58,11 +61,12 @@ export class ZooCypherConsole extends HTMLElement {
         }
 
         :host([open]) .console-drawer {
-          transform: translateX(0);
+          opacity: 1;
+          transform: translateY(0) scale(1);
         }
 
-        /* Left edge resize handle */
-        .resize-handle {
+        /* Resizer handles (anchored to bottom-right corner) */
+        .resize-handle-left {
           position: absolute;
           left: 0;
           top: 0;
@@ -73,8 +77,34 @@ export class ZooCypherConsole extends HTMLElement {
           transition: background 0.15s ease;
           z-index: 10;
         }
-        .resize-handle:hover,
-        .resize-handle.active {
+        .resize-handle-top {
+          position: absolute;
+          left: 0;
+          right: 0;
+          top: 0;
+          height: 6px;
+          cursor: ns-resize;
+          background: transparent;
+          transition: background 0.15s ease;
+          z-index: 10;
+        }
+        .resize-handle-corner {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 14px;
+          height: 14px;
+          cursor: nwse-resize;
+          background: transparent;
+          transition: background 0.15s ease;
+          z-index: 12;
+        }
+        .resize-handle-left:hover,
+        .resize-handle-left.active,
+        .resize-handle-top:hover,
+        .resize-handle-top.active,
+        .resize-handle-corner:hover,
+        .resize-handle-corner.active {
           background: #38bdf8;
         }
 
@@ -354,7 +384,7 @@ export class ZooCypherConsole extends HTMLElement {
           background: #0f172a;
           border-top: 1px solid #1e293b;
           display: flex;
-          align-items: center;
+          align-items: flex-end;
           gap: 8px;
           flex-shrink: 0;
         }
@@ -365,6 +395,7 @@ export class ZooCypherConsole extends HTMLElement {
           font-weight: 700;
           font-size: 12px;
           user-select: none;
+          padding-bottom: 7px;
         }
 
         .console-input {
@@ -376,8 +407,15 @@ export class ZooCypherConsole extends HTMLElement {
           padding: 7px 10px;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: 12px;
+          line-height: 1.4;
+          height: 32px;
+          min-height: 32px;
+          max-height: 130px;
+          resize: none;
           outline: none;
+          overflow-y: auto;
           transition: border-color 0.15s ease, box-shadow 0.15s ease;
+          scrollbar-width: thin;
         }
         .console-input:focus {
           border-color: #38bdf8;
@@ -395,6 +433,7 @@ export class ZooCypherConsole extends HTMLElement {
           cursor: pointer;
           transition: background 0.15s ease, transform 0.05s ease;
           flex-shrink: 0;
+          margin-bottom: 1px;
         }
         .btn-run:hover {
           background: #0369a1;
@@ -405,7 +444,9 @@ export class ZooCypherConsole extends HTMLElement {
       </style>
 
       <div class="console-drawer" id="drawer">
-        <div class="resize-handle" id="resizeHandle" title="Drag to resize console width"></div>
+        <div class="resize-handle-left" id="resizeHandle" title="Drag to resize width"></div>
+        <div class="resize-handle-top" id="resizeHandleTop" title="Drag to resize height"></div>
+        <div class="resize-handle-corner" id="resizeHandleCorner" title="Drag to resize width and height"></div>
 
         <div class="console-header">
           <div class="header-title-group">
@@ -437,14 +478,14 @@ export class ZooCypherConsole extends HTMLElement {
 
         <form class="console-form" id="form">
           <span class="prompt-symbol">zoo&gt;</span>
-          <input
-            type="text"
+          <textarea
             class="console-input"
             id="input"
-            placeholder="Cypher (MATCH ...), macro ('milo move Savannah'), or :squad..."
+            rows="1"
+            placeholder="Cypher (MATCH ...), macro ('milo move Savannah'), or :squad... (Shift+Enter for newline)"
             autocomplete="off"
             spellcheck="false"
-          />
+          ></textarea>
           <button type="submit" class="btn-run" id="btnRun">Run</button>
         </form>
       </div>
@@ -459,6 +500,8 @@ export class ZooCypherConsole extends HTMLElement {
     this._btnClear = this.shadowRoot.querySelector("#btnClear");
     this._btnClose = this.shadowRoot.querySelector("#btnClose");
     this._resizeHandle = this.shadowRoot.querySelector("#resizeHandle");
+    this._resizeHandleTop = this.shadowRoot.querySelector("#resizeHandleTop");
+    this._resizeHandleCorner = this.shadowRoot.querySelector("#resizeHandleCorner");
 
     this._bindEvents();
     this.appendLog(
@@ -490,21 +533,49 @@ export class ZooCypherConsole extends HTMLElement {
       const val = this._inputEl.value.trim();
       if (!val) return;
       this._inputEl.value = "";
+      this._adjustInputHeight();
       this.executeInput(val);
     });
 
-    // History navigation
+    // Auto-expanding textarea height
+    this._inputEl?.addEventListener("input", () => {
+      this._adjustInputHeight();
+    });
+
+    // Key handling (Enter to run, Shift+Enter for newline, Up/Down for history)
     this._inputEl?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        const val = this._inputEl.value.trim();
+        if (!val) return;
+        this._inputEl.value = "";
+        this._adjustInputHeight();
+        this.executeInput(val);
+        return;
+      }
+
       if (e.key === "ArrowUp") {
-        if (this._history.length === 0) return;
-        e.preventDefault();
-        this._historyIdx = Math.max(0, this._historyIdx - 1);
-        this._inputEl.value = this._history[this._historyIdx] || "";
+        const text = this._inputEl.value;
+        const selStart = this._inputEl.selectionStart ?? 0;
+        const firstLineEnd = text.indexOf("\n");
+        if (firstLineEnd === -1 || selStart <= firstLineEnd) {
+          if (this._history.length === 0) return;
+          e.preventDefault();
+          this._historyIdx = Math.max(0, this._historyIdx - 1);
+          this._inputEl.value = this._history[this._historyIdx] || "";
+          this._adjustInputHeight();
+        }
       } else if (e.key === "ArrowDown") {
-        if (this._history.length === 0) return;
-        e.preventDefault();
-        this._historyIdx = Math.min(this._history.length, this._historyIdx + 1);
-        this._inputEl.value = this._history[this._historyIdx] || "";
+        const text = this._inputEl.value;
+        const selStart = this._inputEl.selectionStart ?? 0;
+        const lastLineStart = text.lastIndexOf("\n");
+        if (lastLineStart === -1 || selStart > lastLineStart) {
+          if (this._history.length === 0) return;
+          e.preventDefault();
+          this._historyIdx = Math.min(this._history.length, this._historyIdx + 1);
+          this._inputEl.value = this._history[this._historyIdx] || "";
+          this._adjustInputHeight();
+        }
       } else if (e.key === "Escape") {
         this.close();
       }
@@ -514,37 +585,66 @@ export class ZooCypherConsole extends HTMLElement {
     this._initResizer();
   }
 
+  _adjustInputHeight() {
+    if (!this._inputEl) return;
+    this._inputEl.style.height = "auto";
+    const nextHeight = Math.min(130, Math.max(32, this._inputEl.scrollHeight || 32));
+    this._inputEl.style.height = `${nextHeight}px`;
+  }
+
   _initResizer() {
-    if (!this._resizeHandle || !this._drawer) return;
+    if (!this._drawer) return;
 
     let isResizing = false;
+    let resizeMode = null; // "left", "top", "corner"
     let startX = 0;
-    let startWidth = 440;
+    let startY = 0;
+    let startWidth = 480;
+    let startHeight = 380;
 
     const onMouseMove = (e) => {
       if (!isResizing) return;
-      const dx = startX - e.clientX;
-      const newWidth = Math.min(Math.max(startWidth + dx, 340), window.innerWidth - 40);
-      this._drawer.style.width = `${newWidth}px`;
+      if (resizeMode === "left" || resizeMode === "corner") {
+        const dx = startX - e.clientX;
+        const newWidth = Math.min(Math.max(startWidth + dx, 340), window.innerWidth - 30);
+        this._drawer.style.width = `${newWidth}px`;
+      }
+      if (resizeMode === "top" || resizeMode === "corner") {
+        const dy = startY - e.clientY;
+        const newHeight = Math.min(Math.max(startHeight + dy, 220), window.innerHeight - 80);
+        this._drawer.style.height = `${newHeight}px`;
+      }
     };
 
     const onMouseUp = () => {
       if (!isResizing) return;
       isResizing = false;
-      this._resizeHandle.classList.remove("active");
+      this._resizeHandle?.classList.remove("active");
+      this._resizeHandleTop?.classList.remove("active");
+      this._resizeHandleCorner?.classList.remove("active");
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
     };
 
-    this._resizeHandle.addEventListener("mousedown", (e) => {
-      isResizing = true;
-      startX = e.clientX;
-      startWidth = this._drawer.getBoundingClientRect().width;
-      this._resizeHandle.classList.add("active");
-      document.addEventListener("mousemove", onMouseMove);
-      document.addEventListener("mouseup", onMouseUp);
-      e.preventDefault();
-    });
+    const bindHandle = (el, mode) => {
+      el?.addEventListener("mousedown", (e) => {
+        isResizing = true;
+        resizeMode = mode;
+        startX = e.clientX;
+        startY = e.clientY;
+        const rect = this._drawer.getBoundingClientRect();
+        startWidth = rect.width;
+        startHeight = rect.height;
+        el.classList.add("active");
+        document.addEventListener("mousemove", onMouseMove);
+        document.addEventListener("mouseup", onMouseUp);
+        e.preventDefault();
+      });
+    };
+
+    bindHandle(this._resizeHandle, "left");
+    bindHandle(this._resizeHandleTop, "top");
+    bindHandle(this._resizeHandleCorner, "corner");
   }
 
   init(options = {}) {
@@ -559,6 +659,7 @@ export class ZooCypherConsole extends HTMLElement {
     this.setAttribute("open", "");
     if (prefillQuery && this._inputEl) {
       this._inputEl.value = prefillQuery;
+      this._adjustInputHeight();
     }
     setTimeout(() => {
       try {
