@@ -538,14 +538,26 @@ if (cypherConsole) {
 
 // Keyboard Hotkeys (` tilde to toggle Cypher Console; E/C to toggle Studio Drawer on graph)
 window.addEventListener("keydown", (e) => {
-  if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA" && document.activeElement?.tagName !== "INPUT") {
+  const target = e.composedPath?.()[0] || e.target;
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement;
+  }
+  const isInput =
+    target?.tagName === "TEXTAREA" ||
+    target?.tagName === "INPUT" ||
+    target?.isContentEditable ||
+    active?.tagName === "TEXTAREA" ||
+    active?.tagName === "INPUT" ||
+    active?.isContentEditable;
+
+  if (isInput) return;
+
+  if (e.key === "`") {
     e.preventDefault();
     cypherConsole?.toggle();
   }
-  if ((e.key === "e" || e.key === "E" || e.key === "c" || e.key === "C") &&
-      activeMode === "graph" &&
-      document.activeElement?.tagName !== "TEXTAREA" &&
-      document.activeElement?.tagName !== "INPUT") {
+  if ((e.key === "e" || e.key === "E" || e.key === "c" || e.key === "C") && activeMode === "graph") {
     e.preventDefault();
     studioDrawer?.toggleCollapse();
   }

@@ -681,6 +681,8 @@ export class ZooCypherConsole extends HTMLElement {
 
     // Key handling (Enter to run, Shift+Enter for newline, Up/Down for history)
     this._inputEl?.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         const val = this._inputEl.value.trim();

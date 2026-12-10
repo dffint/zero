@@ -308,6 +308,24 @@ describe("ZooCypherConsole Unit Tests", () => {
     expect(updatedLog).toContain("🐘 Ellie");
   });
 
+  it("stops keydown propagation from textarea so global shortcuts do not intercept typing", () => {
+    const consoleEl = new ZooCypherConsole();
+    const inputEl = consoleEl._inputEl;
+
+    let stopped = false;
+    const evt = {
+      type: "keydown",
+      key: "c",
+      stopPropagation: () => {
+        stopped = true;
+      },
+      preventDefault: () => {}
+    };
+    inputEl.dispatchEvent(evt);
+
+    expect(stopped).toBe(true);
+  });
+
   it("handles copyTrace gracefully when clipboard is available", () => {
     let copiedText = "";
     globalThis.navigator = {
