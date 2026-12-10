@@ -41,12 +41,16 @@ export async function startDungeonService(
   const targetPort = opts.port !== undefined ? opts.port : 4000;
 
   let cypherScript: string;
+  let initialLevelId = "floor-01";
   if (opts.cypherFile) {
     const fileCypher = readFileSync(opts.cypherFile, "utf-8");
     cypherScript = `${fileCypher}\n${kernelToCypher()}`;
+    const m = opts.cypherFile.match(/([^\/\\]+?)(?:\.cypher)?$/);
+    if (m) initialLevelId = m[1]!;
   } else {
+    initialLevelId = opts.seed ?? "ws-arena-01";
     const layout = generateDungeon(
-      opts.seed ?? "ws-arena-01",
+      initialLevelId,
       opts.rooms ?? 8,
       opts.party
     );
@@ -57,7 +61,7 @@ export async function startDungeonService(
   const bus = new DungeonBus();
   const repo = new DungeonRepository(driver, bus);
   const kernelService = new KernelService(driver, repo, bus);
-  const bridge = new AgentBridge(repo, driver, bus, kernelService);
+  const bridge = new AgentBridge(repo, driver, bus, kernelService, initialLevelId);
 
   const server = Bun.serve({
     port: targetPort,

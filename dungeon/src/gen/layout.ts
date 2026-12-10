@@ -22,7 +22,7 @@ export interface Entity {
   kind: "npc" | "prop" | "item";
   glb: string;
   zoneId: string;
-  slot: "center" | "north_east" | "south_west";
+  slot: "center" | "north_east" | "south_west" | "north_west" | "south_east";
   state: string;
 }
 
@@ -32,7 +32,7 @@ export interface Hero {
   role: string;
   glb: string;
   zoneId: string;
-  slot: "center" | "north_east" | "south_west";
+  slot: "center" | "north_east" | "south_west" | "north_west" | "south_east";
   hp: number;
   maxHp: number;
 }

@@ -21,7 +21,7 @@ if (wsEnabled) {
   serverBus = new DungeonBus();
   const repo = new DungeonRepository(driver, serverBus);
   kernelService = new KernelService(driver, repo, serverBus);
-  bridge = new AgentBridge(repo, driver, serverBus, kernelService);
+  bridge = new AgentBridge(repo, driver, serverBus, kernelService, "floor-01");
 }
 
 // Ensure kernels bundle is up to date on server start

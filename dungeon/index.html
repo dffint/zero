@@ -60,6 +60,9 @@
         top: 1rem;
         left: 1rem;
         z-index: 20;
+        display: flex;
+        gap: 0.4rem;
+        align-items: center;
       }
       level-select select {
         padding: 0.45rem 0.75rem;
@@ -69,6 +72,24 @@
         border-radius: 6px;
         font-size: 0.9rem;
         cursor: pointer;
+      }
+      level-select button {
+        padding: 0.45rem 0.65rem;
+        background: #181a20;
+        color: #e4e6eb;
+        border: 1px solid #3d4454;
+        border-radius: 6px;
+        font-size: 0.95rem;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      level-select button:hover {
+        background: #2b2f3a;
+        border-color: #535c70;
+        color: #fff;
       }
       inventory-drawer {
         position: fixed;
@@ -142,12 +163,31 @@
         display: grid;
       }
       .victory-card {
+        position: relative;
         background: #181a20;
         border: 1px solid #facc15;
         border-radius: 8px;
         padding: 1.5rem 2rem;
         max-width: 380px;
         text-align: center;
+      }
+      .victory-card .close-btn {
+        position: absolute;
+        top: 0.6rem;
+        right: 0.6rem;
+        background: transparent;
+        border: none;
+        color: #94a3b8;
+        font-size: 1.15rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0.25rem 0.5rem;
+        border-radius: 4px;
+        transition: color 0.15s, background-color 0.15s;
+      }
+      .victory-card .close-btn:hover {
+        color: #f8fafc;
+        background: rgba(255, 255, 255, 0.1);
       }
       .victory-card ul {
         list-style: none;

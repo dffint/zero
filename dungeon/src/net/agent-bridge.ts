@@ -11,21 +11,29 @@ export type AgentIncomingMessage =
   | { type: "CYPHER"; cypher: string; params?: Record<string, unknown>; reqId?: string }
   | { type: "EXEC"; input: string; actorId?: string; reqId?: string }
   | { type: "RUN_SCRIPT"; script: string; reqId?: string }
-  | { type: "LOAD_LEVEL"; seed?: string; rooms?: number; cypher?: string; reqId?: string };
+  | { type: "LOAD_LEVEL"; levelId?: string; seed?: string; rooms?: number; cypher?: string; reqId?: string }
+  | { type: "GET_LEVEL"; reqId?: string };
 
 export class AgentBridge {
   private queue: Promise<void> = Promise.resolve();
   private kernelService: KernelService;
   private activeSolveAbort: AbortController | null = null;
   private defaultStepDelayMs = 150;
+  private currentLevelId = "floor-01";
 
   constructor(
     private repo: DungeonRepository,
     private driver: GraphDriver,
     private bus: DungeonBus,
-    kernelService?: KernelService
+    kernelService?: KernelService,
+    initialLevelId = "floor-01"
   ) {
+    this.currentLevelId = initialLevelId;
     this.kernelService = kernelService ?? new KernelService(this.driver, this.repo, this.bus);
+  }
+
+  getCurrentLevelId(): string {
+    return this.currentLevelId;
   }
 
   getKernelService(): KernelService {
@@ -150,7 +158,9 @@ export class AgentBridge {
             this.activeSolveAbort.abort();
             this.activeSolveAbort = null;
           }
-          const script = msg.cypher ?? dungeonToCypher(generateDungeon(msg.seed ?? "ws-arena-01", msg.rooms ?? 8));
+          const levelId = msg.levelId ?? msg.seed ?? "ws-arena-01";
+          this.currentLevelId = levelId;
+          const script = msg.cypher ?? dungeonToCypher(generateDungeon(levelId, msg.rooms ?? 8));
           const newDriver = await RelateWasmDriver.create(script);
           newDriver.runScript(kernelToCypher());
           // Query first hero before switching driver so setDriver gets a valid initial hero
@@ -161,8 +171,16 @@ export class AgentBridge {
           this.driver = newDriver;
           this.kernelService.setDriver(newDriver, this.repo);
           const roster = await this.repo.getTeamRoster();
-          this.bus.emitStateChanged("level-loaded");
-          return JSON.stringify({ type: "LEVEL_LOADED", roster, ...(msg.reqId ? { reqId: msg.reqId } : {}) });
+          this.bus.emitStateChanged("level-loaded", { summary: `Level loaded: ${levelId}` });
+          return JSON.stringify({ type: "LEVEL_LOADED", levelId: this.currentLevelId, roster, ...(msg.reqId ? { reqId: msg.reqId } : {}) });
+        }
+
+        case "GET_LEVEL": {
+          return JSON.stringify({
+            type: "LEVEL_INFO",
+            levelId: this.currentLevelId,
+            ...(msg.reqId ? { reqId: msg.reqId } : {}),
+          });
         }
 
         case "OBSERVE": {
@@ -174,6 +192,7 @@ export class AgentBridge {
           return JSON.stringify({
             type: "STATE",
             heroId: msg.heroId,
+            levelId: this.currentLevelId,
             room,
             roster,
             escaped,

@@ -9,7 +9,7 @@ import { DungeonViewport } from "./render/viewport";
 import { ActionPalette } from "./ui/action-palette";
 import { CypherConsole } from "./ui/cypher-console";
 import { InventoryDrawer } from "./ui/inventory-drawer";
-import { LevelSelect, type LevelManifestEntry } from "./ui/level-select";
+import { LevelSelect, matchLevelFromRoster, type LevelManifestEntry } from "./ui/level-select";
 import { DungeonMinimap } from "./ui/minimap";
 import { TeamRoster } from "./ui/team-roster";
 import { VictoryOverlay } from "./ui/victory-overlay";
@@ -69,7 +69,7 @@ async function bootstrap() {
     }
 
     if (wsDriver) {
-      const res = await wsDriver.sendEnvelope({ type: "LOAD_LEVEL", cypher: cypherScript });
+      const res = await wsDriver.sendEnvelope({ type: "LOAD_LEVEL", levelId: entry.id, cypher: cypherScript });
       const nextHeroId = res.roster?.[0]?.id ?? entry.party?.[0]?.id ?? "h0";
       repo.setActiveHero(nextHeroId);
     } else {
@@ -83,6 +83,14 @@ async function bootstrap() {
     }
 
     levelSelect?.setSelectedId(dropdownValue ?? entry.id);
+
+    if (typeof window !== "undefined" && window.location) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("level") !== entry.id) {
+        url.searchParams.set("level", entry.id);
+        window.history.replaceState({}, "", url.toString());
+      }
+    }
   };
 
   const toastEl = document.getElementById("swarm-toast");
@@ -90,10 +98,31 @@ async function bootstrap() {
   bus.addEventListener("state-changed", (ev) => {
     const detail = (ev as CustomEvent<{ reason: string; actorId?: string; summary?: string }>).detail;
     if (detail?.reason === "level-loaded") {
-      // Ensure active hero is valid for the new floor before any UI refresh
-      repo.getTeamRoster().then(roster => {
+      // Ensure active hero and dropdown match newly loaded floor
+      repo.getTeamRoster().then(async (roster) => {
         if (roster.length > 0 && roster[0]!.id !== repo.getActiveHeroId()) {
           repo.setActiveHero(roster[0]!.id, true);
+        }
+        let levelId: string | null = null;
+        if (wsDriver) {
+          try {
+            const info = await wsDriver.sendEnvelope({ type: "GET_LEVEL" });
+            if (info?.levelId) levelId = String(info.levelId);
+          } catch {}
+        }
+        if (!levelId) {
+          levelId = matchLevelFromRoster(roster, levelSelect?.getLevels() ?? []);
+        }
+        if (levelId) {
+          currentLevelId = levelId;
+          levelSelect?.setSelectedId(levelId);
+          if (typeof window !== "undefined" && window.location) {
+            const url = new URL(window.location.href);
+            if (url.searchParams.get("level") !== levelId) {
+              url.searchParams.set("level", levelId);
+              window.history.replaceState({}, "", url.toString());
+            }
+          }
         }
       }).catch(() => {});
     }
@@ -136,17 +165,48 @@ async function bootstrap() {
     }
   });
 
-  const firstLevel = levelSelect?.getLevels()[0] ?? { id: "floor-01", title: "Floor 1", roomCount: 6 };
+  const levels = levelSelect?.getLevels() ?? [];
+  const firstLevel = levels[0] ?? { id: "floor-01", title: "Floor 1", roomCount: 6 };
+
+  const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const requestedLevelId = urlParams?.get("level");
+  const requestedLevel = requestedLevelId ? levels.find((l) => l.id === requestedLevelId) : null;
 
   if (wsDriver) {
     const existingRoster = await repo.getTeamRoster();
     if (existingRoster.length > 0) {
-      repo.setActiveHero(existingRoster[0]!.id);
+      let activeLevelId: string | null = null;
+      try {
+        const info = await wsDriver.sendEnvelope({ type: "GET_LEVEL" });
+        if (info?.levelId) activeLevelId = String(info.levelId);
+      } catch {}
+
+      if (!activeLevelId) {
+        activeLevelId = matchLevelFromRoster(existingRoster, levels);
+      }
+
+      // If user explicitly navigated to a different floor via URL, load that floor
+      if (requestedLevel && activeLevelId && requestedLevel.id !== activeLevelId) {
+        await loadLevel(requestedLevel);
+      } else {
+        const finalId = activeLevelId ?? requestedLevelId ?? firstLevel.id;
+        currentLevelId = finalId;
+        levelSelect?.setSelectedId(finalId);
+        repo.setActiveHero(existingRoster[0]!.id);
+
+        if (typeof window !== "undefined" && window.location) {
+          const url = new URL(window.location.href);
+          if (url.searchParams.get("level") !== finalId) {
+            url.searchParams.set("level", finalId);
+            window.history.replaceState({}, "", url.toString());
+          }
+        }
+      }
     } else {
-      await loadLevel(firstLevel);
+      await loadLevel(requestedLevel ?? firstLevel);
     }
   } else {
-    await loadLevel(firstLevel);
+    await loadLevel(requestedLevel ?? firstLevel);
   }
 
   await Promise.all([

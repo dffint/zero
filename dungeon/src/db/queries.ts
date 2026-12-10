@@ -185,11 +185,12 @@ export class DungeonRepository {
 
     const inventory = await this.getInventory(heroId);
 
+    const QUADRANT_SLOTS = ["north_east", "south_west", "north_west", "south_east"] as const;
     const teammates = (rawTeammates ?? [])
       .filter((t) => t && t.id != null)
       .map((t, idx) => ({
         ...t,
-        slot: t.slot === "center" ? (idx % 2 === 0 ? "north_east" : "south_west") : t.slot,
+        slot: t.slot === "center" ? QUADRANT_SLOTS[idx % QUADRANT_SLOTS.length]! : t.slot,
       }));
 
     const commands: DungeonCommand[] = [];

@@ -89,7 +89,7 @@
         "id": "h0",
         "name": "Milo",
         "role": "climber",
-        "glb": "skeleton.glb",
+        "glb": "milo.glb",
         "hp": 20,
         "maxHp": 20
       },
@@ -113,7 +113,7 @@
         "id": "h3",
         "name": "Waddles",
         "role": "aquatic",
-        "glb": "skeleton.glb",
+        "glb": "waddles.glb",
         "hp": 20,
         "maxHp": 20
       }

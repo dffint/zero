@@ -4,7 +4,8 @@ import { DungeonBus } from "../src/bus";
 import { generateDungeon } from "../src/gen/layout";
 import { dungeonToCypher } from "../src/gen/to-cypher";
 import { DungeonRepository, type GraphDriver } from "../src/db/queries";
-import { LevelSelect, type LevelManifestEntry } from "../src/ui/level-select";
+import { LevelSelect, matchLevelFromRoster, type LevelManifestEntry } from "../src/ui/level-select";
+import { AgentBridge } from "../src/net/agent-bridge";
 import { buildCampaignManifest, CAMPAIGN_LEVELS } from "../scripts/build-dungeons";
 
 beforeAll(() => {
@@ -67,6 +68,62 @@ describe("Multi-Level Dropdown & Per-Level Party Composition", () => {
     selectEl.dispatchEvent(new Event("change"));
 
     expect(chosen).toEqual(entries[1]!);
+
+    // Restart button triggers onSelect for currently selected level
+    chosen = null;
+    const restartBtn = selector.querySelector<HTMLButtonElement>("#restart-level-btn");
+    expect(restartBtn).toBeDefined();
+    restartBtn?.click();
+    expect(chosen).toEqual(entries[1]!);
+  });
+
+  test("matchLevelFromRoster identifies correct floor from hero composition", () => {
+    const manifest: LevelManifestEntry[] = [
+      {
+        id: "floor-01",
+        title: "Floor 1",
+        roomCount: 6,
+        party: [
+          { id: "h0", name: "Aric", role: "fighter", glb: "skeleton.glb", hp: 20, maxHp: 20 },
+          { id: "h1", name: "Lyra", role: "rogue", glb: "skeleton.glb", hp: 14, maxHp: 14 },
+        ],
+      },
+      {
+        id: "floor-zoo-11",
+        title: "Floor 11: Peanuts for a Passport",
+        roomCount: 7,
+        party: [
+          { id: "h0", name: "Milo", role: "climber", glb: "milo.glb", hp: 20, maxHp: 20 },
+          { id: "h1", name: "Inky", role: "octopus", glb: "inky.glb", hp: 20, maxHp: 20 },
+          { id: "h2", name: "Ellie", role: "elephant", glb: "ellie.glb", hp: 20, maxHp: 20 },
+          { id: "h3", name: "Waddles", role: "aquatic", glb: "waddles.glb", hp: 20, maxHp: 20 },
+        ],
+      },
+    ];
+
+    expect(matchLevelFromRoster([{ id: "h0", name: "Milo" }, { id: "h1", name: "Inky" }, { id: "h2", name: "Ellie" }, { id: "h3", name: "Waddles" }], manifest)).toBe("floor-zoo-11");
+    expect(matchLevelFromRoster([{ id: "h0", name: "Aric" }, { id: "h1", name: "Lyra" }], manifest)).toBe("floor-01");
+    expect(matchLevelFromRoster([{ id: "unknown" }], manifest)).toBeNull();
+    expect(matchLevelFromRoster([], manifest)).toBeNull();
+  });
+
+  test("AgentBridge tracks levelId across GET_LEVEL and LOAD_LEVEL envelopes", async () => {
+    const bus = new DungeonBus();
+    const mockDriver: GraphDriver = {
+      query: async () => [{ id: "h0", name: "Aric", role: "fighter", glb: "skeleton.glb", hp: 20, maxHp: 20 }],
+    };
+    const repo = new DungeonRepository(mockDriver, bus, "h0");
+    const bridge = new AgentBridge(repo, mockDriver, bus, undefined, "floor-zoo-11");
+
+    expect(bridge.getCurrentLevelId()).toBe("floor-zoo-11");
+
+    const getRes = JSON.parse(await bridge.handleMessage(JSON.stringify({ type: "GET_LEVEL", reqId: "req-1" })));
+    expect(getRes).toEqual({ type: "LEVEL_INFO", levelId: "floor-zoo-11", reqId: "req-1" });
+
+    const loadRes = JSON.parse(await bridge.handleMessage(JSON.stringify({ type: "LOAD_LEVEL", levelId: "floor-02", reqId: "req-2" })));
+    expect(loadRes.type).toBe("LEVEL_LOADED");
+    expect(loadRes.levelId).toBe("floor-02");
+    expect(bridge.getCurrentLevelId()).toBe("floor-02");
   });
 
   test("buildCampaignManifest writes manifest.json and .cypher files for every campaign floor", async () => {

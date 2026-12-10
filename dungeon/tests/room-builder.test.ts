@@ -65,5 +65,17 @@ describe("Phase 4: Modular Tile-Based 3D Room Builder", () => {
     expect(Math.abs(ne.z)).toBeLessThan(depth / 2);
     expect(ne.x).toBeGreaterThan(0);
     expect(ne.z).toBeLessThan(0);
+
+    const sw = resolveSlotPosition("south_west", width, depth);
+    expect(sw.x).toBeLessThan(0);
+    expect(sw.z).toBeGreaterThan(0);
+
+    const nw = resolveSlotPosition("north_west", width, depth);
+    expect(nw.x).toBeLessThan(0);
+    expect(nw.z).toBeLessThan(0);
+
+    const se = resolveSlotPosition("south_east", width, depth);
+    expect(se.x).toBeGreaterThan(0);
+    expect(se.z).toBeGreaterThan(0);
   });
 });

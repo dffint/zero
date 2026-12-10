@@ -32,7 +32,7 @@ export interface DungeonHero {
   hp: number;
   maxHp: number;
   zoneId: string;
-  slot: "center" | "north_east" | "south_west";
+  slot: "center" | "north_east" | "south_west" | "north_west" | "south_east";
 }
 
 export interface DungeonEntity {
@@ -42,7 +42,7 @@ export interface DungeonEntity {
   glb: string;
   state: string;
   zoneId?: string;
-  slot: "center" | "north_east" | "south_west";
+  slot: "center" | "north_east" | "south_west" | "north_west" | "south_east";
   carriedBy?: string;
 }
 

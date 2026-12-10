@@ -8,6 +8,24 @@ export interface LevelManifestEntry {
   party?: HeroTemplate[];
 }
 
+export function matchLevelFromRoster(
+  roster: Array<{ id: string; name?: string }>,
+  levels: LevelManifestEntry[]
+): string | null {
+  if (!roster || roster.length === 0) return null;
+  for (const lvl of levels) {
+    if (lvl.party && lvl.party.length === roster.length) {
+      const allMatch = lvl.party.every((p, idx) => {
+        const r = roster[idx];
+        if (!r) return false;
+        return p.id === r.id || (p.name && r.name && p.name === r.name);
+      });
+      if (allMatch) return lvl.id;
+    }
+  }
+  return null;
+}
+
 export class LevelSelect extends HTMLElement {
   private levels: LevelManifestEntry[] = [];
   private onSelect!: (level: LevelManifestEntry) => void;
@@ -54,7 +72,13 @@ export class LevelSelect extends HTMLElement {
 
   setSelectedId(id: string) {
     const select = this.querySelector("select");
-    if (select) select.value = id;
+    if (!select) return;
+    const exists = Array.from(select.options).some((opt) => opt.value === id);
+    if (exists) {
+      select.value = id;
+    } else if (id.startsWith("endless-")) {
+      select.value = "__random__";
+    }
   }
 
   getSelectedId(): string {
@@ -88,6 +112,23 @@ export class LevelSelect extends HTMLElement {
       }
     };
 
+    const resetBtn = document.createElement("button");
+    resetBtn.id = "restart-level-btn";
+    resetBtn.setAttribute("aria-label", "Restart current floor");
+    resetBtn.title = "Restart current floor";
+    resetBtn.textContent = "↺";
+    resetBtn.onclick = () => {
+      const currentId = select.value;
+      if (currentId === "__random__") {
+        const seed = `endless-${Date.now().toString(36)}`;
+        this.onSelect({ id: seed, title: `Endless (${seed})`, roomCount: 10 });
+      } else {
+        const chosen = this.levels.find((l) => l.id === currentId);
+        if (chosen) this.onSelect(chosen);
+      }
+    };
+
     this.appendChild(select);
+    this.appendChild(resetBtn);
   }
 }

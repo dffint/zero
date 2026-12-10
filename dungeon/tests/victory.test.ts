@@ -67,5 +67,28 @@ describe("Co-Op Exit Portal & <victory-overlay>", () => {
     expect(overlay.textContent).toContain("Party Escaped!");
     expect(overlay.textContent).toContain("Aric");
     expect(overlay.textContent).toContain("Lyra");
+
+    // 3. User clicks 'X' cancel button to skip descending to next floor
+    const closeBtn = overlay.querySelector<HTMLButtonElement>("#close-victory-btn");
+    expect(closeBtn).toBeDefined();
+    expect(closeBtn?.textContent).toBe("✕");
+
+    closeBtn?.click();
+    expect(overlay.hasAttribute("open")).toBe(false);
+
+    // 4. Subsequent state changes on the same floor do not reopen the dismissed modal
+    bus.emitStateChanged("hero-moved");
+    await Bun.sleep(0);
+    expect(overlay.hasAttribute("open")).toBe(false);
+
+    // 5. Loading a new level resets dismissal
+    bus.emitStateChanged("level-loaded");
+    await Bun.sleep(0);
+    // Since escaped is still true here, level-loaded re-renders
+    expect(overlay.hasAttribute("open")).toBe(true);
+
+    // 6. Escape key dismisses modal
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(overlay.hasAttribute("open")).toBe(false);
   });
 });

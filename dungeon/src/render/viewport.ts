@@ -102,7 +102,7 @@ export class DungeonViewport extends HTMLElement {
       const size = new THREE.Vector3();
       box.getSize(size);
       if (size.y > 0) {
-        const scale = 1.8 / size.y;
+        const scale = 3.0 / size.y;
         model.scale.setScalar(scale);
         model.position.y = -box.min.y * scale;
       }

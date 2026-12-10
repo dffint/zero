@@ -24,10 +24,14 @@ export function resolveSlotPosition(
   const marginZ = Math.max(1, depth * 0.28);
 
   switch (slot) {
+    case "north_west":
+      return new THREE.Vector3(-marginX, 0, -marginZ);
     case "north_east":
       return new THREE.Vector3(marginX, 0, -marginZ);
     case "south_west":
       return new THREE.Vector3(-marginX, 0, marginZ);
+    case "south_east":
+      return new THREE.Vector3(marginX, 0, marginZ);
     case "center":
     default:
       return new THREE.Vector3(0, 0, 0);
