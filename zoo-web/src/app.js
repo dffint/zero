@@ -194,6 +194,7 @@ btnGraph.addEventListener("click", () => {
   zooMap3d?.classList.add("hidden");
   commsPanel.classList.add("hidden");
   studioDrawer.classList.remove("hidden");
+  visualizer.recenter?.();
 });
 
 btnGraph3D?.addEventListener("click", () => {

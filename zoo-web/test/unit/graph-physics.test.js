@@ -64,6 +64,36 @@ describe("Graph Physics & Spatial Untangling", () => {
     expect(DEFAULT_PHYSICS_CONFIG.springLengthCarries).toBeLessThan(DEFAULT_PHYSICS_CONFIG.springLengthDefault);
   });
 
+  it("repels nodes from the bottom-left stats badge and bottom-right mini-legend cushions", () => {
+    const width = 800;
+    const height = 600;
+
+    // Node in bottom-left stats badge zone (badge is ~190px wide, ~64px high)
+    const badgeNode = { id: "badge", x: 100, y: height - 40, vx: 0, vy: 0, radius: 24 };
+    // Node in bottom-right mini-legend zone (legend is ~350px wide, ~64px high)
+    const legendNode = { id: "legend", x: width - 100, y: height - 40, vx: 0, vy: 0, radius: 24 };
+
+    const nodes = [badgeNode, legendNode];
+    const nodeMap = new Map([["badge", badgeNode], ["legend", legendNode]]);
+
+    stepPhysicsSimulation({
+      nodes,
+      edges: [],
+      nodeMap,
+      width,
+      height,
+      alpha: 1.0
+    });
+
+    // Badge node should receive upward (vy < 0) and rightward (vx > 0) impulse
+    expect(badgeNode.vy).toBeLessThan(0);
+    expect(badgeNode.vx).toBeGreaterThan(0);
+
+    // Legend node should receive upward (vy < 0) and leftward (vx < 0) impulse
+    expect(legendNode.vy).toBeLessThan(0);
+    expect(legendNode.vx).toBeLessThan(0);
+  });
+
   it("decays alpha temperature towards resting state", () => {
     const a = { id: "a", x: 200, y: 200, vx: 0, vy: 0, radius: 24 };
     const nextAlpha = stepPhysicsSimulation({

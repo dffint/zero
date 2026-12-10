@@ -1,18 +1,18 @@
 import { segmentsIntersect, pointToSegmentPush } from "./edge-geometry.js";
 
 export const DEFAULT_PHYSICS_CONFIG = {
-  minNodeDist: 185,
-  repulsionForce: 0.15,
-  centerGravity: 0.0008,
-  springLengthDefault: 190,
-  springLengthInZone: 85,
-  springLengthCarries: 75,
+  minNodeDist: 215,
+  repulsionForce: 0.16,
+  centerGravity: 0.003,
+  springLengthDefault: 225,
+  springLengthInZone: 95,
+  springLengthCarries: 85,
   springStrength: 0.025,
   crossingPush: 1.8,
-  nodeToEdgeDist: 75,
+  nodeToEdgeDist: 85,
   damping: 0.82,
-  maxVel: 6.0,
-  margin: 56,
+  maxVel: 7.0,
+  margin: 60,
   alphaDecay: 0.985,
   minAlpha: 0.015
 };
@@ -178,6 +178,21 @@ export function stepPhysicsSimulation({
     if (n.y < config.margin) n.vy += (config.margin - n.y) * 0.08;
     if (n.y > height - config.margin) n.vy -= (n.y - (height - config.margin)) * 0.08;
 
+    // Corner HUD cushions: prevent nodes from settling beneath the bottom-left stats badge or bottom-right legend
+    const badgeW = 190;
+    const badgeH = 64;
+    if (n.x < badgeW && n.y > height - badgeH) {
+      n.vx += (badgeW - n.x) * 0.12;
+      n.vy -= (n.y - (height - badgeH)) * 0.15;
+    }
+
+    const legendW = 350;
+    const legendH = 64;
+    if (n.x > width - legendW && n.y > height - legendH) {
+      n.vx -= (n.x - (width - legendW)) * 0.12;
+      n.vy -= (n.y - (height - legendH)) * 0.15;
+    }
+
     const speed = Math.hypot(n.vx, n.vy);
     if (speed > config.maxVel) {
       n.vx = (n.vx / speed) * config.maxVel;
@@ -185,7 +200,7 @@ export function stepPhysicsSimulation({
     }
 
     n.x = Math.max(36, Math.min(width - 36, n.x + n.vx));
-    n.y = Math.max(36, Math.min(height - 36, n.y + n.vy));
+    n.y = Math.max(36, Math.min(height - 44, n.y + n.vy));
   }
 
   return currentAlpha;

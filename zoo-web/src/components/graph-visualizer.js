@@ -43,13 +43,21 @@ export class GraphVisualizer extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host {
-          display: block;
+          display: flex;
+          flex-direction: column;
           width: 100%;
           height: 100%;
           position: relative;
           background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
           overflow: hidden;
           user-select: none;
+        }
+        .canvas-area {
+          flex: 1;
+          min-height: 0;
+          width: 100%;
+          position: relative;
+          overflow: hidden;
         }
         canvas {
           display: block;
@@ -63,37 +71,38 @@ export class GraphVisualizer extends HTMLElement {
         canvas.pointer {
           cursor: pointer !important;
         }
+        .graph-footer {
+          height: 36px;
+          flex-shrink: 0;
+          width: 100%;
+          background: #0b1120;
+          border-top: 1px solid #1e293b;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 16px;
+          z-index: 10;
+          box-sizing: border-box;
+        }
         .badge {
-          position: absolute;
-          bottom: 12px;
-          left: 12px;
           background: rgba(15, 23, 42, 0.85);
           border: 1px solid #334155;
           color: #94a3b8;
           font-family: ui-monospace, monospace;
           font-size: 11.5px;
-          padding: 4px 10px;
+          padding: 3px 10px;
           border-radius: 999px;
           pointer-events: none;
         }
         .mini-legend {
-          position: absolute;
-          bottom: 12px;
-          right: 12px;
-          background: rgba(15, 23, 42, 0.88);
-          border: 1px solid #334155;
-          backdrop-filter: blur(4px);
-          border-radius: 8px;
-          padding: 5px 10px;
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 12px;
           font-family: system-ui, -apple-system, sans-serif;
           font-size: 10.5px;
           font-weight: 600;
           color: #94a3b8;
           pointer-events: none;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
         }
         .legend-item {
           display: flex;
@@ -182,17 +191,21 @@ export class GraphVisualizer extends HTMLElement {
           color: #e9d5ff;
         }
       </style>
-      <canvas></canvas>
-      <div class="badge" id="stats">0 nodes · 0 edges</div>
-      <div class="edge-tooltip" id="edgeTooltip"></div>
-      <div class="mini-legend">
-        <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> IN_ZONE</div>
-        <div class="legend-item"><span class="legend-swatch" style="background:#10b981;"></span> CARRIES</div>
-        <div class="legend-item"><span class="legend-swatch dashed"></span> WANTS</div>
-        <div class="legend-item"><span class="legend-swatch" style="background:#64748b;"></span> PATH</div>
-        <div class="legend-item"><span class="legend-swatch" style="background:#eab308;"></span> 🔒 LOCKED</div>
+      <div class="canvas-area">
+        <canvas></canvas>
+        <div class="edge-tooltip" id="edgeTooltip"></div>
+        <div id="popoverHost"></div>
       </div>
-      <div id="popoverHost"></div>
+      <footer class="graph-footer">
+        <div class="badge" id="stats">0 nodes · 0 edges</div>
+        <div class="mini-legend">
+          <div class="legend-item"><span class="legend-swatch" style="background:#38bdf8;"></span> IN_ZONE</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#10b981;"></span> CARRIES</div>
+          <div class="legend-item"><span class="legend-swatch dashed"></span> WANTS</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#64748b;"></span> PATH</div>
+          <div class="legend-item"><span class="legend-swatch" style="background:#eab308;"></span> 🔒 LOCKED</div>
+        </div>
+      </footer>
     `;
 
     this.canvas = this.shadowRoot.querySelector("canvas");
@@ -206,11 +219,28 @@ export class GraphVisualizer extends HTMLElement {
     this._resize();
     this._bindEvents();
     this._startLoop();
+
+    if (typeof ResizeObserver !== "undefined") {
+      this._resizeObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect;
+          if (width > 0 && height > 0) {
+            this._handleResize(width, height);
+          }
+        }
+      });
+      const target = this.shadowRoot.querySelector(".canvas-area") || this;
+      this._resizeObserver.observe(target);
+    }
   }
 
   disconnectedCallback() {
     cancelAnimationFrame(this.animFrameId);
     window.removeEventListener("resize", this._onResize);
+    if (this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver = null;
+    }
   }
 
   setEdgeType(relType) {
@@ -231,6 +261,7 @@ export class GraphVisualizer extends HTMLElement {
 
     const w = this.canvas.clientWidth || 600;
     const h = this.canvas.clientHeight || 400;
+    this._hasRealLayout = Boolean(this.canvas.clientWidth > 0 && this.canvas.clientHeight > 0);
 
     const nextNodes = nodes.map((raw, index) => {
       const nodeId = raw.id ?? index;
@@ -269,6 +300,52 @@ export class GraphVisualizer extends HTMLElement {
     if (this.statsEl) {
       this.statsEl.textContent = `${this.nodes.length} nodes · ${this.edges.length} edges`;
     }
+  }
+
+  recenter() {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h || !this.nodes || this.nodes.length === 0) return;
+
+    let sumX = 0, sumY = 0;
+    for (const n of this.nodes) {
+      sumX += n.x;
+      sumY += n.y;
+    }
+    const avgX = sumX / this.nodes.length;
+    const avgY = sumY / this.nodes.length;
+
+    const targetX = w / 2;
+    const targetY = h / 2;
+
+    const dx = targetX - avgX;
+    const dy = targetY - avgY;
+
+    for (const n of this.nodes) {
+      n.x += dx;
+      n.y += dy;
+    }
+    this.alpha = 0.85;
+  }
+
+  _handleResize(width, height) {
+    if (this._lastWidth && this._lastHeight) {
+      const deltaW = width - this._lastWidth;
+      // If width changed significantly (e.g. drawer toggle, window resize)
+      if (Math.abs(deltaW) > 8 && this.nodes && this.nodes.length > 0) {
+        // Shift nodes by deltaW / 2 so the graph centroid glides with the changing viewport center
+        const shiftX = deltaW / 2;
+        for (const n of this.nodes) {
+          n.x += shiftX;
+          n.x = Math.max(36, Math.min(width - 36, n.x));
+        }
+        // Reheat simulation alpha so forces relax and adapt smoothly to the new layout width
+        this.alpha = Math.max(this.alpha, 0.55);
+      }
+    }
+    this._lastWidth = width;
+    this._lastHeight = height;
+    this._resize();
   }
 
   _resize() {
@@ -347,8 +424,10 @@ export class GraphVisualizer extends HTMLElement {
       if (this.linkStartNode) return;
 
       if (this.draggedNode) {
-        this.draggedNode.x = pos.x;
-        this.draggedNode.y = pos.y;
+        const w = this.canvas.clientWidth || 600;
+        const h = this.canvas.clientHeight || 400;
+        this.draggedNode.x = Math.max(28, Math.min(w - 28, pos.x));
+        this.draggedNode.y = Math.max(28, Math.min(h - 44, pos.y));
         this.draggedNode.vx = 0;
         this.draggedNode.vy = 0;
       } else {
@@ -506,12 +585,21 @@ export class GraphVisualizer extends HTMLElement {
   }
 
   _stepPhysics() {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h || this.nodes.length === 0) return;
+
+    if (!this._hasRealLayout && w > 0 && h > 0) {
+      this._hasRealLayout = true;
+      this.recenter();
+    }
+
     this.alpha = stepPhysicsSimulation({
       nodes: this.nodes,
       edges: this.edges,
       nodeMap: this.nodeMap,
-      width: this.canvas.clientWidth,
-      height: this.canvas.clientHeight,
+      width: w,
+      height: h,
       alpha: this.alpha,
       draggedNode: this.draggedNode
     });
