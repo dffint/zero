@@ -13,6 +13,8 @@ export interface RoomExit {
   targetName?: string;
   type: string;
   locked: boolean;
+  lockType?: string;
+  trait?: string;
   dx: number;
   dy: number;
 }
@@ -24,6 +26,7 @@ export interface RoomEntity {
   glb: string;
   state: string;
   slot: string;
+  unlocks?: string;
 }
 
 export interface RoomState {
@@ -119,6 +122,8 @@ export class DungeonRepository {
                targetName: next.name,
                type: exit.type,
                locked: exit.locked,
+               lockType: exit.lockType,
+               trait: exit.trait,
                dx: next.x - z.x,
                dy: next.y - z.y
              }) AS exits,
@@ -138,7 +143,8 @@ export class DungeonRepository {
                state: ally.role,
                slot: allyLoc.slot
              }) AS teammates,
-             collect(DISTINCT req.name) AS unmetWants
+             collect(DISTINCT req.name) AS unmetWants,
+             h.trait AS trait
     `;
 
     const rows = await this.driver.query<Record<string, unknown>>(cypher, {
@@ -184,6 +190,7 @@ export class DungeonRepository {
     const rawTeammates = (isArr ? row[10] : row.teammates) as RoomEntity[] | undefined;
     const rawUnmetWants = (isArr ? row[11] : row.unmetWants) as string[] | undefined;
     const unmetWants = (rawUnmetWants ?? []).filter(Boolean);
+    const heroTrait = String(isArr ? row[12] ?? "" : (row.trait as string) ?? "");
 
     const inventory = await this.getInventory(heroId);
 
@@ -196,17 +203,25 @@ export class DungeonRepository {
       }));
 
     const commands: DungeonCommand[] = [];
-    const hasKey = inventory.some((i) => i.kind === "item");
     for (const exit of (rawExits ?? [])) {
       if (!exit || !exit.targetId) continue;
       const targetDisplayName = exit.targetName || exit.targetId;
       if (exit.locked) {
+        const canTraitBypass =
+          (heroTrait === "heavy" && (exit.lockType === "heavy_grate" || exit.lockType === "pipe_valve")) ||
+          (heroTrait === "lockpick" && (exit.lockType === "padlock" || exit.lockType === "cage_lock" || exit.lockType === "safe_dial"));
+
+        const hasMatchingKey = exit.lockType
+          ? inventory.some((i) => i.unlocks === exit.lockType || (!i.unlocks && (i.kind === "item" || i.glb === "key.glb")))
+          : inventory.some((i) => i.kind === "item" || i.glb === "key.glb");
+
+        const canUnlock = canTraitBypass || hasMatchingKey;
         commands.push({
           type: "UNLOCK",
           label: `Unlock ${targetDisplayName}`,
           actorId: heroId,
           targetId: exit.targetId,
-          disabled: !hasKey,
+          disabled: !canUnlock,
         });
       } else {
         const disabled = unmetWants.length > 0;
@@ -306,7 +321,7 @@ export class DungeonRepository {
   async getInventory(heroId = this.activeHeroId): Promise<RoomEntity[]> {
     const cypher = `
       MATCH (h:Hero {id: $heroId})-[:CARRIES]->(item:Entity)
-      RETURN item.id AS id, item.name AS name, item.kind AS kind, item.glb AS glb, item.state AS state
+      RETURN item.id AS id, item.name AS name, item.kind AS kind, item.glb AS glb, item.state AS state, item.unlocks AS unlocks
     `;
     const rows = await this.driver.query<Record<string, unknown>>(cypher, {
       heroId,
@@ -314,8 +329,8 @@ export class DungeonRepository {
 
     return rows.map((row) =>
       Array.isArray(row)
-        ? { id: String(row[0]), name: String(row[1]), kind: row[2] as RoomEntity["kind"], glb: String(row[3]), state: String(row[4]), slot: "" }
-        : { id: String(row.id), name: String(row.name), kind: row.kind as RoomEntity["kind"], glb: String(row.glb), state: String(row.state), slot: "" }
+        ? { id: String(row[0]), name: String(row[1]), kind: row[2] as RoomEntity["kind"], glb: String(row[3]), state: String(row[4]), slot: "", unlocks: row[5] ? String(row[5]) : undefined }
+        : { id: String(row.id), name: String(row.name), kind: row.kind as RoomEntity["kind"], glb: String(row.glb), state: String(row.state), slot: "", unlocks: row.unlocks ? String(row.unlocks) : undefined }
     );
   }
 
@@ -332,19 +347,39 @@ export class DungeonRepository {
   }
 
   async unlockExit(heroId: string, targetZoneId: string): Promise<void> {
-    console.log("[DEBUG] unlockExit called:", { heroId, targetZoneId });
-
-    const cypher = `
+    const infoRows = await this.driver.query<Record<string, unknown>>(`
       MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(z:Zone)-[exit:CONNECTS_TO]-(target:Zone {id: $targetZoneId})
-      MATCH (h)-[:CARRIES]->(key:Entity)
-      WHERE key.kind = 'item' OR key.glb = 'key.glb'
-      SET exit.locked = false
-      DETACH DELETE key
-      RETURN count(exit) AS unlocked
-    `;
+      RETURN h.trait AS trait, exit.lockType AS lockType
+    `, { heroId, targetZoneId });
 
-    const res = await this.driver.query(cypher, { heroId, targetZoneId });
-    console.log("[DEBUG] unlockExit result:", res);
+    const info = infoRows[0];
+    const isArr = Array.isArray(info);
+    const trait = String(isArr ? info[0] ?? "" : info?.trait ?? "");
+    const lockType = String(isArr ? info[1] ?? "" : info?.lockType ?? "");
+
+    const canTraitBypass =
+      (trait === "heavy" && (lockType === "heavy_grate" || lockType === "pipe_valve")) ||
+      (trait === "lockpick" && (lockType === "padlock" || lockType === "cage_lock" || lockType === "safe_dial"));
+
+    if (canTraitBypass) {
+      const cypher = `
+        MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(z:Zone)-[exit:CONNECTS_TO]-(target:Zone {id: $targetZoneId})
+        SET exit.locked = false
+        RETURN count(exit) AS unlocked
+      `;
+      await this.driver.query(cypher, { heroId, targetZoneId });
+    } else {
+      const cypher = `
+        MATCH (h:Hero {id: $heroId})-[:IN_ZONE]->(z:Zone)-[exit:CONNECTS_TO]-(target:Zone {id: $targetZoneId})
+        MATCH (h)-[:CARRIES]->(key:Entity)
+        WHERE key.kind = 'item' OR key.glb = 'key.glb'
+        WITH exit, key LIMIT 1
+        SET exit.locked = false
+        DETACH DELETE key
+        RETURN count(exit) AS unlocked
+      `;
+      await this.driver.query(cypher, { heroId, targetZoneId });
+    }
     this.bus.emitStateChanged("door-unlocked");
   }
 

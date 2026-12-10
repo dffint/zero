@@ -28,6 +28,7 @@ export interface DungeonHero {
   id: string;
   name: string;
   role: string;
+  trait?: string;
   glb: string;
   hp: number;
   maxHp: number;
@@ -42,6 +43,7 @@ export interface DungeonEntity {
   glb: string;
   state: string;
   zoneId?: string;
+  unlocks?: string;
   slot: "center" | "north_east" | "south_west" | "north_west" | "south_east";
   carriedBy?: string;
 }
@@ -51,6 +53,8 @@ export interface DungeonConnection {
   to: string;
   type: "wooden_door" | "archway";
   locked: boolean;
+  lockType?: string;
+  trait?: string;
 }
 
 export interface DungeonWant {

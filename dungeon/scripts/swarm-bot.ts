@@ -5,6 +5,19 @@ interface GraphEdge {
   from: string;
   to: string;
   locked: boolean;
+  lockType?: string;
+}
+
+function canHeroUnlock(
+  hasKey: boolean,
+  lockType?: string,
+  heroTrait?: string
+): boolean {
+  if (hasKey) return true;
+  if (!lockType || !heroTrait) return false;
+  if (heroTrait === "heavy" && (lockType === "heavy_grate" || lockType === "pipe_valve")) return true;
+  if (heroTrait === "lockpick" && (lockType === "padlock" || lockType === "cage_lock" || lockType === "safe_dial")) return true;
+  return false;
 }
 
 // Pure BFS shortest-path step on the discovered Zone topology
@@ -12,7 +25,8 @@ function nextStepToward(
   startZoneId: string,
   goalZoneIds: Set<string>,
   edges: GraphEdge[],
-  canUnlock = false
+  canUnlock = false,
+  heroTrait?: string
 ): string | null {
   if (goalZoneIds.has(startZoneId)) return null;
 
@@ -24,7 +38,7 @@ function nextStepToward(
   while (queue.length > 0) {
     const { zone, firstStep } = queue.shift()!;
     for (const e of edges) {
-      if (e.locked && !canUnlock) continue;
+      if (e.locked && !canHeroUnlock(canUnlock, e.lockType, heroTrait)) continue;
       const neighbor = e.from === zone ? e.to : e.to === zone ? e.from : null;
       if (!neighbor || seen.has(neighbor)) continue;
 
@@ -154,6 +168,15 @@ export async function runHeroAgent(
     return rpc({ type: "COMMAND", command: cmd });
   };
 
+  let heroTrait = "";
+  try {
+    const heroInfoRes = await rpc({
+      type: "CYPHER",
+      cypher: `MATCH (h:Hero {id: '${heroId}'}) RETURN h.trait AS trait`,
+    });
+    heroTrait = String(heroInfoRes.rows?.[0]?.[0] ?? heroInfoRes.rows?.[0]?.trait ?? "");
+  } catch {}
+
   let steps = 0;
   while (steps++ < 600) {
     const stateMsg = await rpc({ type: "OBSERVE", heroId });
@@ -185,7 +208,7 @@ export async function runHeroAgent(
         type: "CYPHER",
         cypher: `
           MATCH (a:Zone)-[c:CONNECTS_TO]->(b:Zone)
-          RETURN a.id AS from, b.id AS to, c.locked AS locked
+          RETURN a.id AS from, b.id AS to, c.locked AS locked, c.lockType AS lockType
         `,
       }
     );
@@ -193,7 +216,9 @@ export async function runHeroAgent(
       console.log(`  [${heroId} ⚡ CYPHER]: MATCH (a:Zone)-[:CONNECTS_TO]->(b:Zone) -> Queried Relate topology`);
     }
     const edges: GraphEdge[] = topologyRes.rows.map((r: any) =>
-      Array.isArray(r) ? { from: r[0], to: r[1], locked: Boolean(r[2]) } : r
+      Array.isArray(r)
+        ? { from: r[0], to: r[1], locked: Boolean(r[2]), lockType: r[3] ? String(r[3]) : undefined }
+        : { from: r.from, to: r.to, locked: Boolean(r.locked), lockType: r.lockType ? String(r.lockType) : undefined }
     );
 
     const goalsRes = await rpc(
@@ -240,13 +265,13 @@ export async function runHeroAgent(
         await Bun.sleep(stepDelayMs);
         continue;
       }
-      nextZoneId = nextStepToward(room.zone.id, new Set([delivery.needyZone]), edges, hasKey);
+      nextZoneId = nextStepToward(room.zone.id, new Set([delivery.needyZone]), edges, hasKey, heroTrait);
     } else if (itemZones.size > 0) {
       // 4. Head toward uncollected keys/potions on the floor
-      nextZoneId = nextStepToward(room.zone.id, itemZones, edges, hasKey);
+      nextZoneId = nextStepToward(room.zone.id, itemZones, edges, hasKey, heroTrait);
     } else {
       // 5. All items collected -> converge on the Exit Sanctum!
-      nextZoneId = nextStepToward(room.zone.id, exitZones, edges, hasKey);
+      nextZoneId = nextStepToward(room.zone.id, exitZones, edges, hasKey, heroTrait);
     }
 
     if (nextZoneId) {

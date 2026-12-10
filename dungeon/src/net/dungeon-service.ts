@@ -14,6 +14,7 @@ export interface DungeonServiceOptions {
   rooms?: number;
   party?: HeroTemplate[];
   cypherFile?: string;
+  cypherScript?: string;
   initialPacks?: string[];
 }
 
@@ -42,7 +43,10 @@ export async function startDungeonService(
 
   let cypherScript: string;
   let initialLevelId = "floor-01";
-  if (opts.cypherFile) {
+  if (opts.cypherScript) {
+    cypherScript = `${opts.cypherScript}\n${kernelToCypher()}`;
+    initialLevelId = opts.seed ?? "inline-test-floor";
+  } else if (opts.cypherFile) {
     const fileCypher = readFileSync(opts.cypherFile, "utf-8");
     cypherScript = `${fileCypher}\n${kernelToCypher()}`;
     const m = opts.cypherFile.match(/([^\/\\]+?)(?:\.cypher)?$/);

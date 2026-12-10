@@ -5,6 +5,19 @@ export interface GraphEdge {
   from: string;
   to: string;
   locked: boolean;
+  lockType?: string;
+}
+
+export function canHeroUnlock(
+  hasKey: boolean,
+  lockType?: string,
+  heroTrait?: string
+): boolean {
+  if (hasKey) return true;
+  if (!lockType || !heroTrait) return false;
+  if (heroTrait === "heavy" && (lockType === "heavy_grate" || lockType === "pipe_valve")) return true;
+  if (heroTrait === "lockpick" && (lockType === "padlock" || lockType === "cage_lock" || lockType === "safe_dial")) return true;
+  return false;
 }
 
 // Pure BFS shortest-path step on the discovered Zone topology
@@ -12,7 +25,8 @@ export function nextStepToward(
   startZoneId: string,
   goalZoneIds: Set<string>,
   edges: GraphEdge[],
-  canUnlock = false
+  canUnlock = false,
+  heroTrait?: string
 ): string | null {
   if (goalZoneIds.has(startZoneId)) return null;
 
@@ -24,7 +38,7 @@ export function nextStepToward(
   while (queue.length > 0) {
     const { zone, firstStep } = queue.shift()!;
     for (const e of edges) {
-      if (e.locked && !canUnlock) continue;
+      if (e.locked && !canHeroUnlock(canUnlock, e.lockType, heroTrait)) continue;
       const neighbor = e.from === zone ? e.to : e.to === zone ? e.from : null;
       if (!neighbor || seen.has(neighbor)) continue;
 
@@ -255,9 +269,15 @@ export async function solveDungeon(
   }
 
   const heroRows = await driver.query<Record<string, unknown>>(
-    "MATCH (h:Hero) RETURN h.id AS id ORDER BY h.id"
+    "MATCH (h:Hero) RETURN h.id AS id, h.trait AS trait ORDER BY h.id"
   );
   const heroIds = heroRows.map((r) => String(Array.isArray(r) ? r[0] : r.id));
+  const heroTraits = new Map<string, string>();
+  for (const r of heroRows) {
+    const id = String(Array.isArray(r) ? r[0] : r.id);
+    const trait = String(Array.isArray(r) ? r[1] ?? "" : r.trait ?? "");
+    heroTraits.set(id, trait);
+  }
 
   if (heroIds.length === 0) {
     onLog("No heroes found in current dungeon graph.", "error");
@@ -304,12 +324,12 @@ export async function solveDungeon(
       // 2. Query topology
       const topologyRows = await driver.query<Record<string, unknown>>(`
         MATCH (a:Zone)-[c:CONNECTS_TO]->(b:Zone)
-        RETURN a.id AS from, b.id AS to, c.locked AS locked
+        RETURN a.id AS from, b.id AS to, c.locked AS locked, c.lockType AS lockType
       `);
       const edges: GraphEdge[] = topologyRows.map((r: any) =>
         Array.isArray(r)
-          ? { from: String(r[0]), to: String(r[1]), locked: Boolean(r[2]) }
-          : { from: String(r.from), to: String(r.to), locked: Boolean(r.locked) }
+          ? { from: String(r[0]), to: String(r[1]), locked: Boolean(r[2]), lockType: r[3] ? String(r[3]) : undefined }
+          : { from: String(r.from), to: String(r.to), locked: Boolean(r.locked), lockType: r.lockType ? String(r.lockType) : undefined }
       );
 
       // 3. Query goals (wants, items, exits)
@@ -336,6 +356,7 @@ export async function solveDungeon(
       // 4. Trade if carrying wanted item
       const carriedIds = new Set((room.inventory ?? []).map((i) => i.id));
       const delivery = wants.find((w) => carriedIds.has(w.reqId));
+      const heroTrait = heroTraits.get(heroId);
 
       let nextZoneId: string | null = null;
       if (delivery) {
@@ -350,11 +371,11 @@ export async function solveDungeon(
           await executeCmd(tradeCmd, heroId);
           continue;
         }
-        nextZoneId = nextStepToward(room.zone.id, new Set([delivery.needyZone]), edges, hasKey);
+        nextZoneId = nextStepToward(room.zone.id, new Set([delivery.needyZone]), edges, hasKey, heroTrait);
       } else if (itemZones.size > 0) {
-        nextZoneId = nextStepToward(room.zone.id, itemZones, edges, hasKey);
+        nextZoneId = nextStepToward(room.zone.id, itemZones, edges, hasKey, heroTrait);
       } else {
-        nextZoneId = nextStepToward(room.zone.id, exitZones, edges, hasKey);
+        nextZoneId = nextStepToward(room.zone.id, exitZones, edges, hasKey, heroTrait);
       }
 
       if (nextZoneId) {

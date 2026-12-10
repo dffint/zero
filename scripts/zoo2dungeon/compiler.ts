@@ -98,6 +98,7 @@ export async function transpileZooToDungeon(
       id: `h${idx}`,
       name: rawName,
       role: resolved.role,
+      trait: (r.trait as string) || undefined,
       glb: resolved.glb,
       hp: 20,
       maxHp: 20,
@@ -109,9 +110,10 @@ export async function transpileZooToDungeon(
   // 7. Query Items & Positions
   const itemRows = await driver.query<Record<string, unknown>>(`
     MATCH (i:Item)
-    OPTIONAL MATCH (i)-[:IN_ZONE]->(z:Zone)
+    OPTIONAL MATCH (i)-[:IN_ZONE]->(z1:Zone)
+    OPTIONAL MATCH (c:Container)-[:CARRIES]->(i), (c)-[:IN_ZONE]->(z2:Zone)
     OPTIONAL MATCH (a:Animal)-[:CARRIES]->(i)
-    RETURN id(i) AS id, i.name AS name, i.unlocks AS unlocks, id(z) AS zoneId, id(a) AS carrierAnimalId
+    RETURN id(i) AS id, i.name AS name, i.unlocks AS unlocks, coalesce(id(z1), id(z2)) AS zoneId, id(a) AS carrierAnimalId
   `);
 
   const animalIdToHero = new Map<number | string, DungeonHero>();
@@ -144,6 +146,7 @@ export async function transpileZooToDungeon(
       glb: resolved.glb,
       state: carrierHero ? "carried" : "floor",
       zoneId: placedZone?.dungeonId,
+      unlocks: unlocks || undefined,
       slot: "south_west",
       carriedBy: carrierHero?.id,
     };
@@ -211,6 +214,8 @@ export async function transpileZooToDungeon(
       to: dstPlaced.dungeonId,
       type: c.locked ? "wooden_door" : "archway",
       locked: c.locked,
+      lockType: c.lockType,
+      trait: c.trait,
     };
   });
 
@@ -237,23 +242,28 @@ export async function transpileZooToDungeon(
 
   // Connections
   for (const c of connections) {
+    const cProps: string[] = [`type: '${c.type}'`, `locked: ${c.locked}`];
+    if (c.lockType) cProps.push(`lockType: '${esc(c.lockType)}'`);
+    if (c.trait) cProps.push(`trait: '${esc(c.trait)}'`);
     lines.push(
-      `CREATE (${c.from})-[:CONNECTS_TO {type: '${c.type}', locked: ${c.locked}}]->(${c.to})`
+      `CREATE (${c.from})-[:CONNECTS_TO {${cProps.join(", ")}}]->(${c.to})`
     );
   }
 
   // Heroes
   for (const h of heroes) {
+    const traitProp = h.trait ? `, trait: '${esc(h.trait)}'` : "";
     lines.push(
-      `CREATE (${h.id}:Hero {id: '${esc(h.id)}', name: '${esc(h.name)}', role: '${esc(h.role)}', glb: '${esc(h.glb)}', hp: ${h.hp}, maxHp: ${h.maxHp}})`
+      `CREATE (${h.id}:Hero {id: '${esc(h.id)}', name: '${esc(h.name)}', role: '${esc(h.role)}'${traitProp}, glb: '${esc(h.glb)}', hp: ${h.hp}, maxHp: ${h.maxHp}})`
     );
     lines.push(`CREATE (${h.id})-[:IN_ZONE {slot: '${h.slot}'}]->(${h.zoneId})`);
   }
 
   // Entities (Items & Props)
   for (const e of entities) {
+    const unlocksProp = e.unlocks ? `, unlocks: '${esc(e.unlocks)}'` : "";
     lines.push(
-      `CREATE (${e.id}:Entity {id: '${esc(e.id)}', name: '${esc(e.name)}', kind: '${e.kind}', glb: '${esc(e.glb)}', state: '${esc(e.state)}'})`
+      `CREATE (${e.id}:Entity {id: '${esc(e.id)}', name: '${esc(e.name)}', kind: '${e.kind}'${unlocksProp}, glb: '${esc(e.glb)}', state: '${esc(e.state)}'})`
     );
     if (e.carriedBy) {
       lines.push(`CREATE (${e.carriedBy})-[:CARRIES]->(${e.id})`);
