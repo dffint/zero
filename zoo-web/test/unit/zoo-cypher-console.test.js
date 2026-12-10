@@ -271,6 +271,43 @@ describe("ZooCypherConsole Unit Tests", () => {
     await consoleEl.executeInput(":items");
   });
 
+  it("inspects squad and items correctly with IN_ZONE and WANTS relationships", async () => {
+    const snapshot = {
+      nodes: [
+        { id: "a1", labels: ["Animal"], props: { name: "Inky", emoji: "🐙", trait: "aquatic", escaped: false } },
+        { id: "a2", labels: ["Animal"], props: { name: "Ellie", emoji: "🐘", trait: "heavy", escaped: false } },
+        { id: "z1", labels: ["Zone"], props: { name: "Touch Tank", emoji: "💧" } },
+        { id: "z2", labels: ["Zone"], props: { name: "Savannah", emoji: "🏜️" } },
+        { id: "i1", labels: ["Item"], props: { name: "Fish", emoji: "🐟" } },
+        { id: "i2", labels: ["Item"], props: { name: "Peanuts", emoji: "🥜" } }
+      ],
+      edges: [
+        { source: "a1", target: "z1", type: "IN_ZONE" },
+        { source: "a1", target: "i1", type: "WANTS" },
+        { source: "a2", target: "z2", type: "IN_ZONE" },
+        { source: "a2", target: "i2", type: "CARRIES" },
+        { source: "i1", target: "z2", type: "IN_ZONE" }
+      ]
+    };
+
+    const consoleEl = new ZooCypherConsole();
+    consoleEl.init({
+      getSnapshot: () => snapshot
+    });
+
+    await consoleEl.executeInput(":squad");
+    const logText = consoleEl.shadowRoot.querySelector("#log").textContent;
+    expect(logText).toContain("Touch Tank");
+    expect(logText).toContain("🐟 Fish");
+    expect(logText).toContain("Savannah");
+    expect(logText).toContain("🥜 Peanuts");
+
+    await consoleEl.executeInput(":items");
+    const updatedLog = consoleEl.shadowRoot.querySelector("#log").textContent;
+    expect(updatedLog).toContain("📍 Savannah");
+    expect(updatedLog).toContain("🐘 Ellie");
+  });
+
   it("handles copyTrace gracefully when clipboard is available", () => {
     let copiedText = "";
     globalThis.navigator = {

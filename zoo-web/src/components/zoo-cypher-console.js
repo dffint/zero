@@ -1313,8 +1313,8 @@ export class ZooCypherConsole extends HTMLElement {
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
     const summary = animals.map((a) => {
-      // Find zone
-      const atEdge = edges.find((e) => e.type === "AT" && (e.source === a.id || e.target === a.id));
+      // Find zone (IN_ZONE in game graphs, AT in mock data)
+      const atEdge = edges.find((e) => (e.type === "IN_ZONE" || e.type === "AT") && (e.source === a.id || e.target === a.id));
       let zoneName = "Unknown";
       if (atEdge) {
         const zoneId = atEdge.source === a.id ? atEdge.target : atEdge.source;
@@ -1322,20 +1322,34 @@ export class ZooCypherConsole extends HTMLElement {
       }
 
       // Find items carried
-      const carryEdges = edges.filter((e) => e.type === "CARRIES" && (e.source === a.id || e.target === a.id));
+      const carryEdges = edges.filter((e) => (e.type === "CARRIES" || e.type === "HOLDS") && (e.source === a.id || e.target === a.id));
       const carriedNames = carryEdges
         .map((e) => {
           const itemId = e.source === a.id ? e.target : e.source;
-          return nodeById.get(itemId)?.props?.name;
+          const itemNode = nodeById.get(itemId);
+          if (!itemNode) return null;
+          return `${itemNode.props?.emoji ? itemNode.props.emoji + " " : ""}${itemNode.props?.name || itemId}`;
         })
         .filter(Boolean);
+
+      // Find wants / cravings
+      const wantsEdges = edges.filter((e) => (e.type === "WANTS" || e.type === "CRAVES") && (e.source === a.id || e.target === a.id));
+      const wantsNames = wantsEdges
+        .map((e) => {
+          const targetId = e.source === a.id ? e.target : e.source;
+          const targetNode = nodeById.get(targetId);
+          if (!targetNode) return null;
+          return `${targetNode.props?.emoji ? targetNode.props.emoji + " " : ""}${targetNode.props?.name || targetId}`;
+        })
+        .filter(Boolean);
+      const wantsDisplay = wantsNames.length > 0 ? wantsNames.join(", ") : (a.props?.craves || a.props?.wants || "None");
 
       return {
         Name: `${a.props?.emoji || "🐾"} ${a.props?.name}`,
         Trait: a.props?.trait || "None",
         Zone: zoneName,
         Carrying: carriedNames.length ? carriedNames.join(", ") : "(Empty)",
-        Wants: a.props?.craves || "None",
+        Wants: wantsDisplay,
         Escaped: a.props?.escaped ? "🎉 YES" : "⏳ Active"
       };
     });
@@ -1389,15 +1403,17 @@ export class ZooCypherConsole extends HTMLElement {
       const isContainer = (item.labels || []).includes("Container");
       let holder = "Floor";
 
-      const carryEdge = edges.find((e) => e.type === "CARRIES" && (e.source === item.id || e.target === item.id));
+      const carryEdge = edges.find((e) => (e.type === "CARRIES" || e.type === "HOLDS") && (e.source === item.id || e.target === item.id));
       if (carryEdge) {
         const holderId = carryEdge.source === item.id ? carryEdge.target : carryEdge.source;
-        holder = `🐾 ${nodeById.get(holderId)?.props?.name || holderId}`;
+        const holderNode = nodeById.get(holderId);
+        holder = `${holderNode?.props?.emoji ? holderNode.props.emoji + " " : "🐾 "}${holderNode?.props?.name || holderId}`;
       } else {
-        const atEdge = edges.find((e) => e.type === "AT" && (e.source === item.id || e.target === item.id));
+        const atEdge = edges.find((e) => (e.type === "IN_ZONE" || e.type === "AT") && (e.source === item.id || e.target === item.id));
         if (atEdge) {
           const locId = atEdge.source === item.id ? atEdge.target : atEdge.source;
-          holder = `📍 ${nodeById.get(locId)?.props?.name || locId}`;
+          const locNode = nodeById.get(locId);
+          holder = `📍 ${locNode?.props?.name || locId}`;
         }
       }
 
