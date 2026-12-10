@@ -302,6 +302,10 @@ export class StudioDrawer extends HTMLElement {
     this.levelTab.setLevelMeta(meta);
   }
 
+  updateGraph(graph) {
+    this.levelTab?.updateGraph(graph);
+  }
+
   get repl() {
     return {
       addToHistory: () => {},

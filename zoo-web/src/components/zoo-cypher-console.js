@@ -1,5 +1,6 @@
 // src/components/zoo-cypher-console.js
 import { parseCommand } from "../cli/macro-parser.js";
+import { solveLevel } from "../core/solver.js";
 
 /**
  * ZooCypherConsole: Standalone slide-out Cypher REPL and Live Telemetry Console.
@@ -915,7 +916,7 @@ export class ZooCypherConsole extends HTMLElement {
     const parsed = parseCommand(input, snapshot);
 
     if (parsed.type === "meta") {
-      await this._handleMetaCommand(parsed.action);
+      await this._handleMetaCommand(parsed.action, parsed.args);
       return;
     }
 
@@ -943,6 +944,7 @@ export class ZooCypherConsole extends HTMLElement {
     if (norm === ":help" || norm === ":h") {
       this.appendLog(
         `📚 Cypher REPL Reference:\n` +
+        `• :solve [play/stop] - Prove solvability, calculate par & auto-play on map\n` +
         `• :squad / :roster  - Inspect animals, locations, inventory & status\n` +
         `• :gates            - Inspect zone connections & lock requirements\n` +
         `• :items            - List all items and current carriers\n` +
@@ -1004,17 +1006,123 @@ export class ZooCypherConsole extends HTMLElement {
       return;
     }
 
+    if (norm === ":solve" || norm.startsWith(":solve ")) {
+      const args = norm.replace(/^:solve\s*/, "").trim();
+      await this._handleSolveCommand(args);
+      return;
+    }
+
     this.appendLog(`Unknown shortcut: '${cmd}'. Type ':help' for valid options.`, "error");
   }
 
-  async _handleMetaCommand(action) {
+  async _handleMetaCommand(action, args = "") {
     if (action === "help") {
       await this._handleColonCommand(":help");
+    } else if (action === "solve") {
+      await this._handleSolveCommand(args);
     } else if (action === "status" || action === "map") {
       await this._inspectSquad();
     } else {
       this.appendLog(`Command '${action}' recognized.`, "info");
     }
+  }
+
+  async _handleSolveCommand(args = "") {
+    const normArgs = (args || "").toLowerCase().trim();
+
+    if (normArgs === "stop") {
+      this._isSolvingPlayback = false;
+      this.appendLog("⏹ Solution playback stopped.", "info");
+      return;
+    }
+
+    const isPlayback = normArgs === "run" || normArgs === "play";
+    this.appendLog("🔍 Running in-browser BFS solver across 5 game verbs...", "info");
+
+    const snapshot = this._getSnapshot() || { nodes: [], edges: [] };
+    const t0 = performance.now();
+    const result = solveLevel(snapshot);
+    const duration = (performance.now() - t0).toFixed(2);
+
+    if (!result.solvable) {
+      this.appendLog(
+        `❌ Level is UNSOLVABLE (${duration}ms):\n` +
+        `   ${result.reason}\n` +
+        `   (Explored ${result.statesExplored} graph states)`,
+        "error"
+      );
+      return;
+    }
+
+    const stepsText = result.solutionSteps
+      .map((s, idx) => `  ${idx + 1}. ${s.description}`)
+      .join("\n");
+
+    this.appendLog(
+      `✅ Level is SOLVABLE in ${result.parMoves} moves! (${duration}ms, ${result.statesExplored} states explored)\n\n` +
+      `Optimal Solution Steps:\n${stepsText}`,
+      "info"
+    );
+
+    if (isPlayback) {
+      await this._playbackSolution(result.solutionSteps);
+    } else {
+      this.appendLog("💡 Type ':solve play' or ':solve run' to watch this solution execute live on the map!", "info");
+    }
+  }
+
+  async _playbackSolution(steps = []) {
+    if (!this._executeStatements) {
+      this.appendLog("Execution engine not connected.", "error");
+      return;
+    }
+
+    if (steps.length === 0) {
+      this.appendLog("No steps to play back.", "warn");
+      return;
+    }
+
+    this._isSolvingPlayback = true;
+    this.appendLog(`▶ Executing ${steps.length} optimal steps live on map...`, "info");
+
+    for (let i = 0; i < steps.length; i++) {
+      if (!this._isSolvingPlayback) {
+        this.appendLog("⏹ Playback stopped.", "warn");
+        break;
+      }
+
+      const step = steps[i];
+      try {
+        if (this._heistSession) {
+          this._heistSession.recordMove();
+        }
+
+        const res = await this._executeStatements(step.cypher);
+        this.logTelemetry({
+          verb: step.verb,
+          cypher: step.cypher,
+          durationMs: res?.durationMs || 1,
+          actor: step.actor
+        });
+
+        this.appendLog(`[${i + 1}/${steps.length}] ${step.description}`, "info");
+
+        if (this._refreshAll) {
+          await this._refreshAll();
+        }
+
+        // Animated delay between moves for visual feedback
+        if (i < steps.length - 1) {
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      } catch (err) {
+        this.appendLog(`❌ Playback step ${i + 1} failed: ${err.message}`, "error");
+        break;
+      }
+    }
+
+    this._isSolvingPlayback = false;
+    this.appendLog(`🎉 Solution playback complete!`, "info");
   }
 
   async _runMacroAction(parsed) {

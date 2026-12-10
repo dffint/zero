@@ -113,6 +113,8 @@ async function refreshAll(levelOverride) {
     visualizer3d.setGraph(latestSnapshot);
   }
 
+  studioDrawer.updateGraph(latestSnapshot);
+
   const winStatus = heistSession.checkWin(latestSnapshot);
 
   hud.updateState({

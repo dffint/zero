@@ -5,13 +5,37 @@ const createMockEl = () => {
   const el = {
     innerHTML: "",
     textContent: "",
-    addEventListener: () => {},
-    querySelector: () => createMockEl(),
+    value: "",
+    className: "",
+    disabled: false,
+    title: "",
+    style: { setProperty: () => {} },
+    classList: {
+      add: (c) => el._classes?.add(c),
+      remove: (c) => el._classes?.delete(c),
+      contains: (c) => el._classes?.has(c) || false
+    },
+    _classes: new Set(),
+    addEventListener: (evt, cb) => {
+      el._listeners = el._listeners || {};
+      el._listeners[evt] = el._listeners[evt] || [];
+      el._listeners[evt].push(cb);
+    },
+    dispatchEvent: (e) => {
+      const cbs = el._listeners?.[e.type] || [];
+      cbs.forEach((cb) => cb(e));
+      return true;
+    },
+    querySelector: (sel) => {
+      if (!el._map) el._map = new Map();
+      if (!el._map.has(sel)) {
+        el._map.set(sel, createMockEl());
+      }
+      return el._map.get(sel);
+    },
     querySelectorAll: () => [],
     getContext: () => dummyCtx,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 880, height: 600 }),
-    style: { setProperty: () => {} },
-    classList: { add: () => {}, remove: () => {} },
     appendChild: (child) => {
       el.children = el.children || [];
       el.children.push(child);

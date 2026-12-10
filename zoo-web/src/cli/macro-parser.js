@@ -58,6 +58,7 @@ export function parseCommand(input, snapshot = { nodes: [], edges: [] }) {
 
   // Meta commands
   if (first === "help" || first === "?") return { type: "meta", action: "help" };
+  if (first === "solve") return { type: "meta", action: "solve", args: tokens.slice(1).join(" ") };
   if (first === "map") return { type: "meta", action: "map" };
   if (first === "status") return { type: "meta", action: "status" };
   if (first === "hint") return { type: "meta", action: "hint" };

@@ -325,4 +325,62 @@ describe("ZooCypherConsole Unit Tests", () => {
     expect(consoleEl._inputEl.style.height).toBe("32px");
     expect(consoleEl._inputEl.style.overflowY).toBe("hidden");
   });
+
+  it("evaluates :solve on current snapshot and prints optimal par moves", async () => {
+    const consoleEl = new ZooCypherConsole();
+    let logged = [];
+    consoleEl.appendLog = (msg, type) => logged.push({ msg, type });
+
+    // Solvable 2-room level
+    consoleEl.init({
+      getSnapshot: () => ({
+        nodes: [
+          { id: 1, labels: ["Animal"], props: { name: "Milo" } },
+          { id: 2, labels: ["Zone"], props: { name: "Cell", isExit: false } },
+          { id: 3, labels: ["Zone"], props: { name: "Freedom", isExit: true } }
+        ],
+        edges: [
+          { id: 10, type: "IN_ZONE", source: 1, target: 2 },
+          { id: 20, type: "CONNECTS_TO", source: 2, target: 3, props: { locked: false } }
+        ]
+      })
+    });
+
+    await consoleEl._handleColonCommand(":solve");
+    const successLog = logged.find((l) => l.msg.includes("Level is SOLVABLE in 2 moves!"));
+    expect(successLog).toBeTruthy();
+  });
+
+  it("plays back solution on map via :solve play, calling executeStatements and refreshAll", async () => {
+    const consoleEl = new ZooCypherConsole();
+    const executedCyphers = [];
+    let refreshCount = 0;
+
+    consoleEl.init({
+      executeStatements: async (c) => {
+        executedCyphers.push(c);
+        return { durationMs: 1 };
+      },
+      refreshAll: async () => {
+        refreshCount++;
+      },
+      getSnapshot: () => ({
+        nodes: [
+          { id: 1, labels: ["Animal"], props: { name: "Milo" } },
+          { id: 2, labels: ["Zone"], props: { name: "Cell", isExit: false } },
+          { id: 3, labels: ["Zone"], props: { name: "Freedom", isExit: true } }
+        ],
+        edges: [
+          { id: 10, type: "IN_ZONE", source: 1, target: 2 },
+          { id: 20, type: "CONNECTS_TO", source: 2, target: 3, props: { locked: false } }
+        ]
+      })
+    });
+
+    await consoleEl._handleColonCommand(":solve play");
+    expect(executedCyphers.length).toBe(2);
+    expect(executedCyphers[0]).toContain("CREATE (a)-[:IN_ZONE]->(dest)");
+    expect(executedCyphers[1]).toContain("SET a.escaped=true");
+    expect(refreshCount).toBe(2);
+  });
 });
