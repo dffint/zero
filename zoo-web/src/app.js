@@ -517,6 +517,8 @@ if (cypherConsole) {
     executeStatements,
     relate,
     refreshAll,
+    waitForAnimations: (timeoutMs) => zooMap?.waitForAnimations ? zooMap.waitForAnimations(timeoutMs) : Promise.resolve(),
+    setAnimSpeedMultiplier: (mult) => zooMap?.setAnimSpeedMultiplier?.(mult),
     getSnapshot: () => latestSnapshot,
     heistSession
   });

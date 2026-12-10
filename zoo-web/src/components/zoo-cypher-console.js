@@ -18,6 +18,8 @@ export class ZooCypherConsole extends HTMLElement {
     this._executeStatements = null;
     this._relate = null;
     this._refreshAll = null;
+    this._waitForAnimations = null;
+    this._setAnimSpeedMultiplier = null;
     this._getSnapshot = () => ({ nodes: [], edges: [] });
     this._heistSession = null;
 
@@ -139,7 +141,7 @@ export class ZooCypherConsole extends HTMLElement {
           position: fixed;
           right: 12px;
           bottom: 46px;
-          width: 480px;
+          width: 520px;
           height: 380px;
           min-width: 340px;
           min-height: 220px;
@@ -799,6 +801,8 @@ export class ZooCypherConsole extends HTMLElement {
     this._executeStatements = options.executeStatements;
     this._relate = options.relate;
     this._refreshAll = options.refreshAll;
+    this._waitForAnimations = options.waitForAnimations;
+    this._setAnimSpeedMultiplier = options.setAnimSpeedMultiplier;
     this._getSnapshot = options.getSnapshot || this._getSnapshot;
     this._heistSession = options.heistSession || null;
   }
@@ -974,7 +978,7 @@ export class ZooCypherConsole extends HTMLElement {
     if (norm === ":help" || norm === ":h") {
       this.appendLog(
         `📚 Cypher REPL Reference:\n` +
-        `• :solve [play/stop] - Prove solvability, calculate par & auto-play on map\n` +
+        `• :solve [play|fast|slow|<ms>|stop] - Prove solvability, calculate par & auto-play on map\n` +
         `• :squad / :roster  - Inspect animals, locations, inventory & status\n` +
         `• :gates            - Inspect zone connections & lock requirements\n` +
         `• :items            - List all items and current carriers\n` +
@@ -1058,15 +1062,42 @@ export class ZooCypherConsole extends HTMLElement {
   }
 
   async _handleSolveCommand(args = "") {
-    const normArgs = (args || "").toLowerCase().trim();
+    const tokens = (args || "").trim().split(/\s+/).filter(Boolean);
+    const subCmd = tokens[0]?.toLowerCase() || "";
 
-    if (normArgs === "stop") {
+    if (subCmd === "stop") {
       this._isSolvingPlayback = false;
+      if (this._setAnimSpeedMultiplier) {
+        this._setAnimSpeedMultiplier(1.0);
+      }
       this.appendLog("⏹ Solution playback stopped.", "info");
       return;
     }
 
-    const isPlayback = normArgs === "run" || normArgs === "play";
+    const isPlayback = subCmd === "run" || subCmd === "play";
+    let speedMultiplier = 1.5;
+    let delayMs = 250;
+
+    if (isPlayback) {
+      for (const t of tokens.slice(1)) {
+        const low = t.toLowerCase();
+        if (low === "fast") {
+          speedMultiplier = 2.2;
+          delayMs = 120;
+        } else if (low === "slow") {
+          speedMultiplier = 1.0;
+          delayMs = 600;
+        } else if (low === "normal") {
+          speedMultiplier = 1.5;
+          delayMs = 250;
+        } else if (/^\d+$/.test(low)) {
+          delayMs = Math.max(0, parseInt(low, 10));
+        } else if (/^(\d+(\.\d+)?)x$/.test(low)) {
+          speedMultiplier = Math.max(0.2, parseFloat(low));
+        }
+      }
+    }
+
     this.appendLog("🔍 Running in-browser BFS solver across 5 game verbs...", "info");
 
     const snapshot = this._getSnapshot() || { nodes: [], edges: [] };
@@ -1095,13 +1126,13 @@ export class ZooCypherConsole extends HTMLElement {
     );
 
     if (isPlayback) {
-      await this._playbackSolution(result.solutionSteps);
+      await this._playbackSolution(result.solutionSteps, { delayMs, speedMultiplier });
     } else {
-      this.appendLog("💡 Type ':solve play' or ':solve run' to watch this solution execute live on the map!", "info");
+      this.appendLog("💡 Type ':solve play' (or ':solve play fast' / ':solve play <delayMs>') to watch this solution execute live on the map!", "info");
     }
   }
 
-  async _playbackSolution(steps = []) {
+  async _playbackSolution(steps = [], { delayMs = 250, speedMultiplier = 1.5 } = {}) {
     if (!this._executeStatements) {
       this.appendLog("Execution engine not connected.", "error");
       return;
@@ -1113,16 +1144,21 @@ export class ZooCypherConsole extends HTMLElement {
     }
 
     this._isSolvingPlayback = true;
-    this.appendLog(`▶ Executing ${steps.length} optimal steps live on map...`, "info");
+    if (this._setAnimSpeedMultiplier) {
+      this._setAnimSpeedMultiplier(speedMultiplier);
+    }
+    this.appendLog(`▶ Executing ${steps.length} optimal steps live on map (speed: ${speedMultiplier}x, pause: ${delayMs}ms)...`, "info");
 
-    for (let i = 0; i < steps.length; i++) {
-      if (!this._isSolvingPlayback) {
-        this.appendLog("⏹ Playback stopped.", "warn");
-        break;
-      }
+    let completedAll = true;
+    try {
+      for (let i = 0; i < steps.length; i++) {
+        if (!this._isSolvingPlayback) {
+          this.appendLog("⏹ Playback stopped.", "warn");
+          completedAll = false;
+          break;
+        }
 
-      const step = steps[i];
-      try {
+        const step = steps[i];
         if (this._heistSession) {
           this._heistSession.recordMove();
         }
@@ -1141,18 +1177,29 @@ export class ZooCypherConsole extends HTMLElement {
           await this._refreshAll();
         }
 
-        // Animated delay between moves for visual feedback
-        if (i < steps.length - 1) {
-          await new Promise((r) => setTimeout(r, 400));
+        // Await active movement animations so heroes never cut corners or leave corridor paths
+        if (this._waitForAnimations) {
+          await this._waitForAnimations();
         }
-      } catch (err) {
-        this.appendLog(`❌ Playback step ${i + 1} failed: ${err.message}`, "error");
-        break;
+
+        // Cadence pause between moves for visual clarity
+        if (i < steps.length - 1 && delayMs > 0) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
       }
+    } catch (err) {
+      completedAll = false;
+      this.appendLog(`❌ Playback step failed: ${err.message}`, "error");
+    } finally {
+      if (this._setAnimSpeedMultiplier) {
+        this._setAnimSpeedMultiplier(1.0);
+      }
+      this._isSolvingPlayback = false;
     }
 
-    this._isSolvingPlayback = false;
-    this.appendLog(`🎉 Solution playback complete!`, "info");
+    if (completedAll) {
+      this.appendLog(`🎉 Solution playback complete!`, "info");
+    }
   }
 
   async _runMacroAction(parsed) {

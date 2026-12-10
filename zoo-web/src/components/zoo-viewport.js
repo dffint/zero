@@ -28,6 +28,7 @@ export class ZooViewport extends HTMLElement {
 
     this.visualPositions = new Map();
     this.waypointQueues = new Map();
+    this.animSpeedMultiplier = 1.0;
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -455,7 +456,11 @@ export class ZooViewport extends HTMLElement {
     return false;
   }
 
-  waitForAnimations(timeoutMs = 6000) {
+  setAnimSpeedMultiplier(mult = 1.0) {
+    this.animSpeedMultiplier = typeof mult === "number" && mult > 0 ? mult : 1.0;
+  }
+
+  waitForAnimations(timeoutMs = 15000) {
     if (!this.hasActiveAnimations()) return Promise.resolve();
     return new Promise((resolve) => {
       const startTime = Date.now();
@@ -949,8 +954,9 @@ export class ZooViewport extends HTMLElement {
         const isEscaping = Boolean(targetGrid.node?.props?.escaped);
 
         if (dist > 1.5) {
-          const defaultSpeed = (queue && queue.length > 0) ? 4.5 : 5.5;
-          const speed = isEscaping ? 7.2 : defaultSpeed;
+          const mult = Math.max(0.2, this.animSpeedMultiplier || 1.0);
+          const defaultSpeed = (queue && queue.length > 0) ? (4.5 * mult) : (5.5 * mult);
+          const speed = isEscaping ? (7.2 * mult) : defaultSpeed;
           curr.x += (dx / dist) * Math.min(speed, dist);
           curr.y += (dy / dist) * Math.min(speed, dist);
           curr.travelMode = (queue && queue.length > 0) ? nextTarget.mode : null;

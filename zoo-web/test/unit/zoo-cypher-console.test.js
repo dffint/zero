@@ -351,10 +351,12 @@ describe("ZooCypherConsole Unit Tests", () => {
     expect(successLog).toBeTruthy();
   });
 
-  it("plays back solution on map via :solve play, calling executeStatements and refreshAll", async () => {
+  it("plays back solution on map via :solve play, calling executeStatements, refreshAll, and waitForAnimations", async () => {
     const consoleEl = new ZooCypherConsole();
     const executedCyphers = [];
     let refreshCount = 0;
+    let animWaitCount = 0;
+    const speedMultipliers = [];
 
     consoleEl.init({
       executeStatements: async (c) => {
@@ -363,6 +365,12 @@ describe("ZooCypherConsole Unit Tests", () => {
       },
       refreshAll: async () => {
         refreshCount++;
+      },
+      waitForAnimations: async () => {
+        animWaitCount++;
+      },
+      setAnimSpeedMultiplier: (mult) => {
+        speedMultipliers.push(mult);
       },
       getSnapshot: () => ({
         nodes: [
@@ -377,11 +385,42 @@ describe("ZooCypherConsole Unit Tests", () => {
       })
     });
 
-    await consoleEl._handleColonCommand(":solve play");
+    await consoleEl._handleColonCommand(":solve play 0");
     expect(executedCyphers.length).toBe(2);
     expect(executedCyphers[0]).toContain("CREATE (a)-[:IN_ZONE]->(dest)");
     expect(executedCyphers[1]).toContain("SET a.escaped=true");
     expect(refreshCount).toBe(2);
+    expect(animWaitCount).toBe(2);
+    expect(speedMultipliers).toContain(1.5);
+    expect(speedMultipliers[speedMultipliers.length - 1]).toBe(1.0); // Reset on completion
+  });
+
+  it("handles :solve play fast and custom speeds correctly", async () => {
+    const consoleEl = new ZooCypherConsole();
+    const speedMultipliers = [];
+
+    consoleEl.init({
+      executeStatements: async () => ({ durationMs: 1 }),
+      refreshAll: async () => {},
+      setAnimSpeedMultiplier: (mult) => {
+        speedMultipliers.push(mult);
+      },
+      getSnapshot: () => ({
+        nodes: [
+          { id: 1, labels: ["Animal"], props: { name: "Milo" } },
+          { id: 2, labels: ["Zone"], props: { name: "Cell", isExit: false } },
+          { id: 3, labels: ["Zone"], props: { name: "Freedom", isExit: true } }
+        ],
+        edges: [
+          { id: 10, type: "IN_ZONE", source: 1, target: 2 },
+          { id: 20, type: "CONNECTS_TO", source: 2, target: 3, props: { locked: false } }
+        ]
+      })
+    });
+
+    await consoleEl._handleColonCommand(":solve play fast 0");
+    expect(speedMultipliers).toContain(2.2);
+    expect(speedMultipliers[speedMultipliers.length - 1]).toBe(1.0);
   });
 
   it("supports compact attribute mode when docked alongside collapsed studio drawer", () => {

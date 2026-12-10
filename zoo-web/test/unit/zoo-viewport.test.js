@@ -620,4 +620,18 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
       expect(isInsideZ1 || isInsideZ3 || isGroundCorridor).toBe(true);
     }
   });
+
+  it("supports configurable animation speed multiplier", () => {
+    const vp = new ZooViewport();
+    expect(vp.animSpeedMultiplier).toBe(1.0);
+
+    vp.setAnimSpeedMultiplier(2.5);
+    expect(vp.animSpeedMultiplier).toBe(2.5);
+
+    vp.setAnimSpeedMultiplier(0); // Invalid <= 0 should fall back to 1.0
+    expect(vp.animSpeedMultiplier).toBe(1.0);
+
+    vp.setAnimSpeedMultiplier(-5);
+    expect(vp.animSpeedMultiplier).toBe(1.0);
+  });
 });
