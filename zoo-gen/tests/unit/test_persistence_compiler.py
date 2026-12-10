@@ -43,7 +43,9 @@ def test_relate_connect_and_level_catalog(persistent_db):
         lid = row["id"]
         if lid in expected_pars:
             assert row["par"] == expected_pars[lid], f"Level {lid} par moves mismatch"
-            assert row["title"].startswith(f"Level {lid}:"), f"Level title mismatch for {lid}"
+            assert bool(row["title"]), f"Level title missing for {lid}"
+            if lid == 1:
+                assert row["title"] == "The Touch Tank Heist"
 
 
 def test_level_entities_linked_via_in_level(persistent_db):

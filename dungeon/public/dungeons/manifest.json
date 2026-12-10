@@ -78,5 +78,45 @@
         "maxHp": 14
       }
     ]
+  },
+  {
+    "id": "floor-zoo-11",
+    "title": "Floor 11: Peanuts for a Passport",
+    "roomCount": 7,
+    "cypherUrl": "/dungeons/floor-zoo-11.cypher",
+    "party": [
+      {
+        "id": "h0",
+        "name": "Milo",
+        "role": "climber",
+        "glb": "skeleton.glb",
+        "hp": 20,
+        "maxHp": 20
+      },
+      {
+        "id": "h1",
+        "name": "Inky",
+        "role": "octopus",
+        "glb": "inky.glb",
+        "hp": 20,
+        "maxHp": 20
+      },
+      {
+        "id": "h2",
+        "name": "Ellie",
+        "role": "elephant",
+        "glb": "ellie.glb",
+        "hp": 20,
+        "maxHp": 20
+      },
+      {
+        "id": "h3",
+        "name": "Waddles",
+        "role": "aquatic",
+        "glb": "skeleton.glb",
+        "hp": 20,
+        "maxHp": 20
+      }
+    ]
   }
 ]

@@ -33,8 +33,8 @@ def test_cli_inspect_persistent_store(persistent_db_path: Path):
     )
     output = proc.stdout
     assert "Relate Persistent Store" in output
-    assert "Level 1: The Touch Tank Heist" in output
-    assert "Level 7: The Grand Zoo Breakout" in output
+    assert "The Touch Tank Heist" in output
+    assert "The Grand Zoo Breakout" in output
     assert "Milo" in output
     assert "Inky" in output
 

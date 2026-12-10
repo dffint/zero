@@ -43,7 +43,7 @@ export async function startDungeonService(
   let cypherScript: string;
   if (opts.cypherFile) {
     const fileCypher = readFileSync(opts.cypherFile, "utf-8");
-    cypherScript = `MATCH (n) DETACH DELETE n;\n${kernelToCypher()}\n${fileCypher}`;
+    cypherScript = `${fileCypher}\n${kernelToCypher()}`;
   } else {
     const layout = generateDungeon(
       opts.seed ?? "ws-arena-01",

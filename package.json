@@ -25,6 +25,7 @@
     "eval:generate": "cd zoo-eval && go run ./cmd/zoo-eval generate",
     "cards:generate": "python3 scripts/generate-cards.py",
     "video:build": "bash scripts/build-video.sh",
+    "zoo2dungeon": "bun scripts/zoo2dungeon/index.ts",
     "test:all": "bun --cwd zoo-web test && uv run --directory zoo-gen python -m pytest && (cd zoo-eval && go test -p 1 ./...) && bun --cwd dungeon test"
   }
 }
