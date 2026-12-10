@@ -379,8 +379,14 @@ export class ZooViewport extends HTMLElement {
     const firstCorridor = this._getCorridorPath(zStart, zNext, firstTrait, firstHop.edge?.id);
     if (!firstCorridor || firstCorridor.length === 0) return;
 
-    // 1. Initial starting segment (backtrack from old gate, or walk inside start chamber from slot)
-    if (oldGateEdgeId != null) {
+    // Check if the animal is already at the gate on this very corridor
+    const isContinuingFromSameGate =
+      oldGateEdgeId != null &&
+      firstHop.edge?.id != null &&
+      String(firstHop.edge.id) === String(oldGateEdgeId);
+
+    // 1. Initial starting segment (backtrack from old gate if changing corridors, or walk inside start chamber from slot)
+    if (oldGateEdgeId != null && !isContinuingFromSameGate) {
       const backtrack = this._getCorridorBacktrack(fromZoneId, oldGateEdgeId, curr);
       if (backtrack && backtrack.tiles.length > 0) {
         segments.push({ tiles: backtrack.tiles, mode: backtrack.mode });
@@ -391,7 +397,7 @@ export class ZooViewport extends HTMLElement {
         );
         segments.push({ tiles: chamberWalk, mode: null });
       }
-    } else if (curr) {
+    } else if (!isContinuingFromSameGate && curr) {
       const currTile = [Math.floor(curr.x / TILE_SIZE), Math.floor(curr.y / TILE_SIZE)];
       const chamberWalk = routeInsideChamber(currTile[0], currTile[1], firstCorridor[0][0], firstCorridor[0][1], zStart);
       segments.push({ tiles: chamberWalk, mode: null });
@@ -419,7 +425,31 @@ export class ZooViewport extends HTMLElement {
         segments.push({ tiles: chamberCrossing, mode: null });
       }
 
-      segments.push({ tiles: hopCorridor, mode: hopTrait });
+      let tilesToTraverse = hopCorridor;
+      if (i === 0 && isContinuingFromSameGate) {
+        let closestIdx = -1;
+        if (curr) {
+          let minDist = Infinity;
+          hopCorridor.forEach(([c, r], idx) => {
+            const d = Math.hypot((c + 0.5) * TILE_SIZE - curr.x, (r + 0.5) * TILE_SIZE - curr.y);
+            if (d < minDist) {
+              minDist = d;
+              closestIdx = idx;
+            }
+          });
+        }
+        if (closestIdx < 0) {
+          const corridorTiles = hopCorridor.filter(([c, r]) => this.terrainGrid[r]?.[c]?.biome === "ground");
+          const lockTile = zB.node?.props?.isExit
+            ? corridorTiles[Math.max(0, corridorTiles.length - 2)]
+            : corridorTiles[Math.min(corridorTiles.length - 1, 1)];
+          closestIdx = lockTile ? hopCorridor.findIndex(([c, r]) => c === lockTile[0] && r === lockTile[1]) : 0;
+          if (closestIdx < 0) closestIdx = 0;
+        }
+        tilesToTraverse = hopCorridor.slice(closestIdx);
+      }
+
+      segments.push({ tiles: tilesToTraverse, mode: hopTrait });
       lastCorridorEnd = hopCorridor[hopCorridor.length - 1];
     }
 

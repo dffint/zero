@@ -634,4 +634,68 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
     vp.setAnimSpeedMultiplier(-5);
     expect(vp.animSpeedMultiplier).toBe(1.0);
   });
+
+  it("does not backtrack into origin room when advancing through the gate animal is already standing at", () => {
+    const vp = new ZooViewport();
+    const nodes = [
+      { id: 1, labels: ["Zone"], props: { name: "Main Plaza", emoji: "⛲", isExit: false } },
+      { id: 2, labels: ["Zone"], props: { name: "Service Exit", emoji: "🚪", isExit: true } },
+      { id: 100, labels: ["Animal"], props: { name: "Milo", emoji: "🐒", trait: "climber" } }
+    ];
+    const edges = [
+      { id: 10, source: 100, target: 1, type: "IN_ZONE" },
+      { id: 20, source: 1, target: 2, type: "CONNECTS_TO", props: { locked: true, lockType: "exit_gate" } }
+    ];
+
+    // 1. Initial graph: Milo in Main Plaza
+    vp.setGraph({ nodes, edges });
+    const z1 = vp.zoneRects.get(1);
+    const z2 = vp.zoneRects.get(2);
+
+    // 2. Milo unlocks exit gate (Gate 20) and is positioned at Gate 20
+    const nodesAtGate = JSON.parse(JSON.stringify(nodes));
+    nodesAtGate.find(n => n.id === 100).props.atGate = 20;
+    vp.setGraph({ nodes: nodesAtGate, edges });
+
+    const queue1 = vp.waypointQueues.get(100);
+    expect(queue1.length).toBeGreaterThan(0);
+    const finalGateWp = queue1[queue1.length - 1];
+    vp.visualPositions.set(100, { x: finalGateWp.x, y: finalGateWp.y, isMoving: false });
+    vp.waypointQueues.delete(100);
+
+    // 3. Milo advances through Gate 20 into Service Exit (Zone 2)
+    const edgesTraverse = JSON.parse(JSON.stringify(edges));
+    edgesTraverse.find(e => e.id === 10).target = 2; // IN_ZONE -> 2
+    const nodesTraverse = JSON.parse(JSON.stringify(nodesAtGate));
+    nodesTraverse.find(n => n.id === 100).props.atGate = null;
+    vp.setGraph({ nodes: nodesTraverse, edges: edgesTraverse });
+
+    const queue2 = vp.waypointQueues.get(100);
+    expect(queue2).toBeDefined();
+    expect(queue2.length).toBeGreaterThan(0);
+
+    // Verify none of the waypoints re-enter Zone 1's interior floor
+    for (const wp of queue2) {
+      const c = Math.floor(wp.x / 46);
+      const r = Math.floor(wp.y / 46);
+      const isInsideZ1Floor = (
+        c >= z1.c0 && c < z1.c0 + z1.w &&
+        r >= z1.r0 + 1 && r < z1.r0 + z1.h
+      );
+      expect(isInsideZ1Floor).toBe(false);
+
+      const isInsideZ2Floor = (
+        c >= z2.c0 && c < z2.c0 + z2.w &&
+        r >= z2.r0 + 1 && r < z2.r0 + z2.h
+      );
+      const isGroundCorridor = vp.terrainGrid[r]?.[c]?.biome === "ground";
+      expect(isInsideZ2Floor || isGroundCorridor).toBe(true);
+    }
+
+    // Verify first waypoint moves directly forward toward destination, not backwards
+    const firstWp = queue2[0];
+    const distToExitCenter = Math.hypot(firstWp.x - (z2.cx + 0.5) * 46, firstWp.y - (z2.cy + 0.5) * 46);
+    const initialDistToExitCenter = Math.hypot(finalGateWp.x - (z2.cx + 0.5) * 46, finalGateWp.y - (z2.cy + 0.5) * 46);
+    expect(distToExitCenter).toBeLessThanOrEqual(initialDistToExitCenter);
+  });
 });
