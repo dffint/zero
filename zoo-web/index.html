@@ -17,7 +17,10 @@
             <button id="btnGraph">🕸️ Graph X-Ray</button>
             <button id="btnGraph3D">⚡ 3D Strata</button>
           </div>
-          <zoo-hud-bar id="hud"></zoo-hud-bar>
+          <div class="header-tools">
+            <button id="btnReplToggle" class="repl-toggle-btn" title="Toggle Cypher REPL Console (Ctrl+`)">⚡ REPL</button>
+            <zoo-hud-bar id="hud"></zoo-hud-bar>
+          </div>
         </header>
         <div class="view-body">
           <zoo-viewport id="zooMap"></zoo-viewport>
@@ -30,6 +33,7 @@
         <zoo-comms-panel id="commsPanel"></zoo-comms-panel>
         <studio-drawer id="studioDrawer" class="hidden"></studio-drawer>
       </div>
+      <zoo-cypher-console id="cypherConsole"></zoo-cypher-console>
       <zoo-victory-modal id="victoryModal"></zoo-victory-modal>
     </div>
   </div>

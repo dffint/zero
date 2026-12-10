@@ -1,0 +1,290 @@
+// test/unit/zoo-cypher-console.test.js
+import { describe, it, expect, beforeEach } from "bun:test";
+
+const createMockEl = () => {
+  const el = {
+    innerHTML: "",
+    textContent: "",
+    style: {},
+    classList: {
+      add: (c) => el._classes?.add(c),
+      remove: (c) => el._classes?.delete(c),
+      contains: (c) => el._classes?.has(c) || false
+    },
+    _classes: new Set(),
+    children: [],
+    attributes: new Map(),
+    setAttribute: (k, v) => el.attributes.set(k, String(v)),
+    removeAttribute: (k) => el.attributes.delete(k),
+    hasAttribute: (k) => el.attributes.has(k),
+    getAttribute: (k) => el.attributes.get(k) ?? null,
+    addEventListener: (evt, cb) => {
+      el._listeners = el._listeners || {};
+      el._listeners[evt] = el._listeners[evt] || [];
+      el._listeners[evt].push(cb);
+    },
+    dispatchEvent: (e) => {
+      const cbs = el._listeners?.[e.type] || [];
+      cbs.forEach((cb) => cb(e));
+      return true;
+    },
+    querySelector: (sel) => {
+      if (sel === "#drawer" || sel === "#log" || sel === "#form" || sel === "#input" ||
+          sel === "#btnCopyTrace" || sel === "#btnExportTrace" || sel === "#btnClear" ||
+          sel === "#btnClose" || sel === "#resizeHandle" || sel === "#btnRun") {
+        return createMockEl();
+      }
+      return createMockEl();
+    },
+    querySelectorAll: () => [],
+    appendChild: (child) => {
+      el.children.push(child);
+      el.textContent = (el.textContent || "") + " " + (child?.textContent || child?.innerHTML || "");
+      el.innerHTML = (el.innerHTML || "") + "<div>" + (child?.textContent || child?.innerHTML || "") + "</div>";
+    },
+    focus: () => {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 440, height: 600 }),
+    scrollTop: 0,
+    scrollHeight: 100
+  };
+  return el;
+};
+
+if (!globalThis.document) {
+  globalThis.document = {
+    createElement: () => createMockEl(),
+    body: createMockEl(),
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+}
+
+if (!globalThis.HTMLElement) {
+  globalThis.HTMLElement = class {
+    constructor() {
+      this._attrs = new Map();
+    }
+    attachShadow() {
+      this.shadowRoot = createMockEl();
+      return this.shadowRoot;
+    }
+    setAttribute(k, v) { (this._attrs = this._attrs || new Map()).set(k, String(v)); }
+    removeAttribute(k) { (this._attrs = this._attrs || new Map()).delete(k); }
+    hasAttribute(k) { return (this._attrs = this._attrs || new Map()).has(k); }
+    getAttribute(k) { return (this._attrs = this._attrs || new Map()).get(k) ?? null; }
+    dispatchEvent() { return true; }
+  };
+} else {
+  // Ensure HTMLElement prototype has attribute helpers if defined by an earlier test file
+  if (!HTMLElement.prototype.setAttribute) {
+    HTMLElement.prototype.setAttribute = function(k, v) {
+      (this._attrs = this._attrs || new Map()).set(k, String(v));
+    };
+  }
+  if (!HTMLElement.prototype.removeAttribute) {
+    HTMLElement.prototype.removeAttribute = function(k) {
+      (this._attrs = this._attrs || new Map()).delete(k);
+    };
+  }
+  if (!HTMLElement.prototype.hasAttribute) {
+    HTMLElement.prototype.hasAttribute = function(k) {
+      return (this._attrs = this._attrs || new Map()).has(k);
+    };
+  }
+  if (!HTMLElement.prototype.getAttribute) {
+    HTMLElement.prototype.getAttribute = function(k) {
+      return (this._attrs = this._attrs || new Map()).get(k) ?? null;
+    };
+  }
+}
+
+if (!globalThis.customElements) {
+  globalThis.customElements = {
+    define: () => {},
+    get: () => undefined
+  };
+}
+
+if (!globalThis.CustomEvent) {
+  globalThis.CustomEvent = class {
+    constructor(type, opts = {}) {
+      this.type = type;
+      this.detail = opts.detail;
+    }
+  };
+}
+
+describe("ZooCypherConsole Unit Tests", () => {
+  let ZooCypherConsole;
+
+  beforeEach(async () => {
+    const mod = await import("../../src/components/zoo-cypher-console.js");
+    ZooCypherConsole = mod.ZooCypherConsole;
+  });
+
+  it("instantiates cleanly and toggles open/close state", () => {
+    const consoleEl = new ZooCypherConsole();
+    expect(consoleEl.isOpen()).toBe(false);
+
+    consoleEl.open("MATCH (n) RETURN n");
+    expect(consoleEl.isOpen()).toBe(true);
+
+    consoleEl.close();
+    expect(consoleEl.isOpen()).toBe(false);
+
+    consoleEl.toggle();
+    expect(consoleEl.isOpen()).toBe(true);
+    consoleEl.toggle();
+    expect(consoleEl.isOpen()).toBe(false);
+  });
+
+  it("logs gameplay telemetry and records trace entries", () => {
+    const consoleEl = new ZooCypherConsole();
+    expect(consoleEl.getTrace().length).toBe(0);
+
+    consoleEl.logTelemetry({
+      verb: "TRAVERSE",
+      cypher: "MATCH (a:Animal {id: 'milo'}), (z:Zone {id: 'savannah'}) CREATE (a)-[:AT]->(z)",
+      durationMs: 0.45,
+      actor: "Milo"
+    });
+
+    const trace = consoleEl.getTrace();
+    expect(trace.length).toBe(1);
+    expect(trace[0].step).toBe(1);
+    expect(trace[0].verb).toBe("TRAVERSE");
+    expect(trace[0].durationMs).toBe(0.45);
+    expect(trace[0].actor).toBe("Milo");
+    expect(trace[0].cypher).toContain("CREATE (a)-[:AT]->(z)");
+  });
+
+  it("generates a clean, replayable Cypher solve trace script with getTraceScript()", () => {
+    const consoleEl = new ZooCypherConsole();
+
+    consoleEl.logTelemetry({
+      verb: "TRAVERSE",
+      cypher: "MATCH (a:Animal {id: 'milo'}), (z:Zone {id: 'savannah'}) CREATE (a)-[:AT]->(z)",
+      durationMs: 0.32,
+      actor: "Milo"
+    });
+
+    consoleEl.logTelemetry({
+      verb: "TAKE",
+      cypher: "MATCH (a:Animal {id: 'milo'}), (i:Item {id: 'peanuts'}) CREATE (a)-[:CARRIES]->(i)",
+      durationMs: 0.28,
+      actor: "Milo"
+    });
+
+    const script = consoleEl.getTraceScript();
+    expect(script).toContain("// Zoo Breakout Solve Trace");
+    expect(script).toContain("// Total Steps: 2");
+    expect(script).toContain("// Step 1: [TRAVERSE] (0.32ms) - Milo");
+    expect(script).toContain("// Step 2: [TAKE] (0.28ms) - Milo");
+    expect(script).toContain("CREATE (a)-[:AT]->(z);");
+    expect(script).toContain("CREATE (a)-[:CARRIES]->(i);");
+  });
+
+  it("handles colon shortcuts :help, :trace, :clear", async () => {
+    const consoleEl = new ZooCypherConsole();
+    consoleEl.logTelemetry({
+      verb: "TRAVERSE",
+      cypher: "MATCH (a) RETURN a",
+      durationMs: 0.2
+    });
+
+    expect(consoleEl.getTrace().length).toBe(1);
+
+    await consoleEl.executeInput(":help");
+    await consoleEl.executeInput(":trace");
+
+    consoleEl.clearLog();
+    // Trace entries remain preserved even after log view is cleared
+    expect(consoleEl.getTrace().length).toBe(1);
+
+    consoleEl.resetTrace();
+    expect(consoleEl.getTrace().length).toBe(0);
+  });
+
+  it("executes raw Cypher queries via executeStatements and calls refreshAll for mutations", async () => {
+    let executedQuery = "";
+    let refreshed = false;
+
+    const mockExecute = async (query) => {
+      executedQuery = query;
+      return {
+        data: [{ "a.name": "Milo", "a.escaped": false }],
+        durationMs: 0.5
+      };
+    };
+
+    const mockRefresh = async () => {
+      refreshed = true;
+    };
+
+    const consoleEl = new ZooCypherConsole();
+    consoleEl.init({
+      executeStatements: mockExecute,
+      refreshAll: mockRefresh,
+      getSnapshot: () => ({ nodes: [], edges: [] })
+    });
+
+    // Inspection query (no mutation)
+    await consoleEl.executeInput("MATCH (a:Animal) RETURN a.name, a.escaped");
+    expect(executedQuery).toBe("MATCH (a:Animal) RETURN a.name, a.escaped");
+    expect(refreshed).toBe(false);
+
+    // Mutation query
+    await consoleEl.executeInput("MATCH (a:Animal {id: 'milo'}) SET a.escaped = true");
+    expect(executedQuery).toBe("MATCH (a:Animal {id: 'milo'}) SET a.escaped = true");
+    expect(refreshed).toBe(true);
+    expect(consoleEl.getTrace().length).toBe(1);
+    expect(consoleEl.getTrace()[0].verb).toBe("CYPHER_MUTATION");
+  });
+
+  it("inspects squad, gates, and items via snapshot without throwing", async () => {
+    const snapshot = {
+      nodes: [
+        { id: 1, labels: ["Animal"], props: { name: "Milo", emoji: "🐒", trait: "Agile", escaped: false } },
+        { id: 2, labels: ["Zone"], props: { name: "Primate House" } },
+        { id: 3, labels: ["Zone"], props: { name: "Main Plaza" } },
+        { id: 4, labels: ["Item"], props: { name: "Peanuts", emoji: "🥜" } }
+      ],
+      edges: [
+        { source: 1, target: 2, type: "AT" },
+        { source: 2, target: 3, type: "CONNECTS_TO", props: { locked: true, lockType: "Keycard" } },
+        { source: 1, target: 4, type: "CARRIES" }
+      ]
+    };
+
+    const consoleEl = new ZooCypherConsole();
+    consoleEl.init({
+      getSnapshot: () => snapshot
+    });
+
+    await consoleEl.executeInput(":squad");
+    await consoleEl.executeInput(":gates");
+    await consoleEl.executeInput(":items");
+  });
+
+  it("handles copyTrace gracefully when clipboard is available", () => {
+    let copiedText = "";
+    globalThis.navigator = {
+      clipboard: {
+        writeText: async (text) => {
+          copiedText = text;
+        }
+      }
+    };
+
+    const consoleEl = new ZooCypherConsole();
+    consoleEl.logTelemetry({
+      verb: "ESCAPE",
+      cypher: "MATCH (a:Animal) SET a.escaped = true",
+      durationMs: 0.15
+    });
+
+    consoleEl.copyTrace();
+    expect(copiedText).toContain("// Zoo Breakout Solve Trace");
+    expect(copiedText).toContain("MATCH (a:Animal) SET a.escaped = true;");
+  });
+});

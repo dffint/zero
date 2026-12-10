@@ -8,6 +8,7 @@ import "./components/studio-drawer.js";
 import "./components/zoo-hud-bar.js";
 import "./components/zoo-comms-panel.js";
 import "./components/zoo-victory-modal.js";
+import "./components/zoo-cypher-console.js";
 import { serializeGraphToLevel, downloadLevelCypher } from "./levels/level-io.js";
 import { CypherMutations } from "./cypher/mutations.js";
 import { HeistSession } from "./core/heist-session.js";
@@ -21,6 +22,8 @@ const studioDrawer = document.getElementById("studioDrawer");
 const hud = document.getElementById("hud");
 const commsPanel = document.getElementById("commsPanel");
 const victoryModal = document.getElementById("victoryModal");
+const cypherConsole = document.getElementById("cypherConsole");
+const btnReplToggle = document.getElementById("btnReplToggle");
 const btnMap = document.getElementById("btnMap");
 const btnMap3D = document.getElementById("btnMap3D");
 const btnGraph = document.getElementById("btnGraph");
@@ -88,6 +91,8 @@ async function loadLevel(index) {
   zooMap.selectedZoneId = null;
   zooMap.selectedBarrier = null;
   commsPanel.reset(level.title);
+  cypherConsole?.resetTrace();
+  cypherConsole?.appendLog(`Level ${level.id} loaded: "${level.title}"`, "info");
   const loadRes = await executeStatements(level.cypherSeed);
   commsPanel.setCypherTelemetry(level.cypherSeed, loadRes.durationMs);
   studioDrawer.repl?.addToHistory(level.cypherSeed);
@@ -336,6 +341,7 @@ commsPanel.addEventListener("execute-action", async (e) => {
   heistSession.recordMove();
   const res = await executeStatements(cypher);
   commsPanel.setCypherTelemetry(cypher, res.durationMs);
+  cypherConsole?.logTelemetry({ verb, cypher, durationMs: res.durationMs });
   studioDrawer.repl.addToHistory(cypher);
   studioDrawer.repl.showResult(res);
   await refreshAll();
@@ -343,15 +349,19 @@ commsPanel.addEventListener("execute-action", async (e) => {
 
 commsPanel.addEventListener("open-cypher-repl", (e) => {
   const { cypher } = e.detail;
-  // If in map mode, switch to Graph view
-  if (!btnGraph.classList.contains("active") && !btnGraph3D?.classList.contains("active")) {
-    btnGraph.click();
-  }
-  studioDrawer.classList.remove("hidden");
-  studioDrawer.switchTab("cypher");
-  studioDrawer.expand();
-  if (cypher && studioDrawer.repl) {
-    studioDrawer.repl.setQuery(cypher);
+  if (cypherConsole) {
+    cypherConsole.open(cypher);
+  } else {
+    // If in map mode, switch to Graph view
+    if (!btnGraph.classList.contains("active") && !btnGraph3D?.classList.contains("active")) {
+      btnGraph.click();
+    }
+    studioDrawer.classList.remove("hidden");
+    studioDrawer.switchTab("cypher");
+    studioDrawer.expand();
+    if (cypher && studioDrawer.repl) {
+      studioDrawer.repl.setQuery(cypher);
+    }
   }
 });
 
@@ -509,15 +519,42 @@ hud.addEventListener("reset-game", async () => {
   await loadLevel(currentLevelIndex);
 });
 
-// Keyboard Hotkeys (` tilde to toggle Studio drawer)
+// Cypher Console Wiring
+if (cypherConsole) {
+  cypherConsole.init({
+    executeStatements,
+    relate,
+    refreshAll,
+    getSnapshot: () => latestSnapshot,
+    heistSession
+  });
+
+  btnReplToggle?.addEventListener("click", () => {
+    cypherConsole.toggle();
+  });
+
+  cypherConsole.addEventListener("console-open", () => {
+    btnReplToggle?.classList.add("active");
+  });
+
+  cypherConsole.addEventListener("console-close", () => {
+    btnReplToggle?.classList.remove("active");
+  });
+}
+
+// Keyboard Hotkeys (` tilde to toggle Cypher Console on any view)
 window.addEventListener("keydown", (e) => {
-  if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA") {
+  if (e.key === "`" && document.activeElement?.tagName !== "TEXTAREA" && document.activeElement?.tagName !== "INPUT") {
     e.preventDefault();
-    if (studioDrawer.classList.contains("hidden")) {
-      btnGraph.click();
+    if (cypherConsole) {
+      cypherConsole.toggle();
+    } else {
+      if (studioDrawer.classList.contains("hidden")) {
+        btnGraph.click();
+      }
+      studioDrawer.switchTab("cypher");
+      studioDrawer.expand();
     }
-    studioDrawer.switchTab("cypher");
-    studioDrawer.expand();
   }
 });
 
