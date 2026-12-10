@@ -95,6 +95,7 @@ async function loadLevel(index) {
   cypherConsole?.appendLog(`Level ${level.id} loaded: "${level.title}"`, "info");
   const loadRes = await executeStatements(level.cypherSeed);
   commsPanel.setCypherTelemetry(level.cypherSeed, loadRes.durationMs);
+  cypherConsole?.setCypherTelemetry(level.cypherSeed, loadRes.durationMs);
   studioDrawer.repl?.addToHistory(level.cypherSeed);
   await refreshAll(level);
   studioDrawer.setLevelMeta({ title: level.title, parMoves: level.parMoves });
@@ -350,7 +351,11 @@ commsPanel.addEventListener("execute-action", async (e) => {
 commsPanel.addEventListener("open-cypher-repl", (e) => {
   const { cypher } = e.detail;
   if (cypherConsole) {
-    cypherConsole.open(cypher);
+    if (cypherConsole.isOpen()) {
+      cypherConsole.close();
+    } else {
+      cypherConsole.open(cypher);
+    }
   } else {
     // If in map mode, switch to Graph view
     if (!btnGraph.classList.contains("active") && !btnGraph3D?.classList.contains("active")) {

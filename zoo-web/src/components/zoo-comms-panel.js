@@ -47,242 +47,30 @@ export class ZooCommsPanel extends HTMLElement {
           0%, 100% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.4); }
           50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.8); }
         }
-        .telemetry-bar {
-          padding: 6px 10px;
-          background: #020617;
-          border-top: 1px solid #1e293b;
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: 11px;
-          flex-shrink: 0;
-          overflow: hidden;
-          white-space: nowrap;
-          position: relative;
-        }
-        .telemetry-pill-group {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          flex-shrink: 0;
-        }
-        .telemetry-tag {
-          color: #38bdf8;
-          font-weight: 700;
-          letter-spacing: 0.02em;
-        }
-        .telemetry-time {
-          background: #0f172a;
-          border: 1px solid #334155;
-          color: #4ade80;
-          border-radius: 4px;
-          padding: 1px 5px;
-          font-weight: 600;
-        }
-        .telemetry-query {
-          color: #94a3b8;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-          flex: 1;
-          cursor: text;
-          user-select: text;
-          -webkit-user-select: text;
-          padding: 2px 4px;
-          border-radius: 4px;
-          transition: background 0.15s ease, color 0.15s ease;
-        }
-        .telemetry-query:hover {
-          background: rgba(30, 41, 59, 0.6);
-          color: #e2e8f0;
-        }
-        .telemetry-actions {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          flex-shrink: 0;
-        }
-        .telemetry-btn {
-          background: #1e293b;
-          border: 1px solid #334155;
-          color: #94a3b8;
-          border-radius: 4px;
-          padding: 2px 6px;
-          font-size: 11px;
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          transition: all 0.15s ease;
-          font-family: inherit;
-          line-height: 1.2;
-        }
-        .telemetry-btn:hover {
-          background: #334155;
-          color: #f8fafc;
-          border-color: #475569;
-        }
-        .telemetry-btn.copied {
-          background: #065f46;
-          color: #34d399;
-          border-color: #059669;
-        }
-        .telemetry-btn-repl {
-          background: #0369a1;
-          border-color: #0284c7;
-          color: #ffffff;
-          font-weight: 600;
-        }
-        .telemetry-btn-repl:hover {
-          background: #0284c7;
-          border-color: #38bdf8;
-          color: #ffffff;
-        }
-        .telemetry-tray {
-          background: #020617;
-          border-top: 1px solid #334155;
-          padding: 8px 12px;
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-          max-height: 180px;
-          overflow: hidden;
-          transition: max-height 0.2s ease;
-        }
-        .tray-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          font-size: 11px;
-        }
-        .tray-title {
-          font-weight: 700;
-          color: #38bdf8;
-          display: flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .tray-actions {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .tray-code {
-          margin: 0;
-          padding: 8px 10px;
-          background: #0b1120;
-          border: 1px solid #1e293b;
-          border-radius: 6px;
-          color: #a7f3d0;
-          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: 11px;
-          line-height: 1.4;
-          overflow-y: auto;
-          max-height: 120px;
-          white-space: pre-wrap;
-          word-break: break-word;
-          user-select: text;
-          -webkit-user-select: text;
-        }
       </style>
       <div class="header"><div class="avatar" id="avatar">📻</div><div class="header-info"><div class="char-name" id="charName">Heist Comms</div><div class="char-sub" id="charSub">Tap any animal, item, or container on the map</div></div></div>
       <div class="inv-section" id="invSection" style="display:none"></div>
       <div class="chat-stream" id="chatStream"><div class="bubble">👋 Welcome to the breakout! Click any animal (🐒, 🐙, 🐘, 🦝), item (🥜, 🐟, 🪙), or container (🗄️, 🧊, 🎰) on the map to inspect them.</div></div>
-      <div class="telemetry-tray" id="telemetryTray" style="display:none;">
-        <div class="tray-header">
-          <span class="tray-title">⚡ Live Cypher Telemetry</span>
-          <div class="tray-actions">
-            <button class="telemetry-btn" id="btnTrayCopy" title="Copy Cypher query">📋 Copy</button>
-            <button class="telemetry-btn telemetry-btn-repl" id="btnTrayRepl" title="Open in Cypher REPL">💻 REPL ↗</button>
-            <button class="telemetry-btn" id="btnTrayClose" title="Close telemetry tray">✕</button>
-          </div>
-        </div>
-        <pre class="tray-code" id="trayCode">// Ready</pre>
-      </div>
-      <div class="telemetry-bar">
-        <div class="telemetry-pill-group">
-          <span class="telemetry-tag" title="In-Browser Relate Graph Database">⚡ Relate WASM</span>
-          <span class="telemetry-time" id="telemetryTime">0.00ms</span>
-        </div>
-        <span class="telemetry-query" id="telemetryQuery" title="Click to view full Cypher telemetry">READY</span>
-        <div class="telemetry-actions">
-          <button class="telemetry-btn" id="btnToggleQueryTray" title="View full Cypher telemetry">🔍 View</button>
-        </div>
-      </div>
     `;
     this.avatarEl = this.shadowRoot.querySelector("#avatar");
     this.nameEl = this.shadowRoot.querySelector("#charName");
     this.subEl = this.shadowRoot.querySelector("#charSub");
     this.invEl = this.shadowRoot.querySelector("#invSection");
     this.streamEl = this.shadowRoot.querySelector("#chatStream");
-    this.telemetryTimeEl = this.shadowRoot.querySelector("#telemetryTime");
-    this.telemetryQueryEl = this.shadowRoot.querySelector("#telemetryQuery");
-    this.telemetryTrayEl = this.shadowRoot.querySelector("#telemetryTray");
-    this.trayCodeEl = this.shadowRoot.querySelector("#trayCode");
 
     this._lastCypher = "";
-    this._initTelemetryEvents();
-  }
-
-  _initTelemetryEvents() {
-    const btnToggle = this.shadowRoot.querySelector("#btnToggleQueryTray");
-    const btnTrayCopy = this.shadowRoot.querySelector("#btnTrayCopy");
-    const btnTrayRepl = this.shadowRoot.querySelector("#btnTrayRepl");
-    const btnTrayClose = this.shadowRoot.querySelector("#btnTrayClose");
-
-    btnTrayCopy?.addEventListener("click", () => this.copyCypher(btnTrayCopy));
-    btnToggle?.addEventListener("click", () => this.toggleQueryTray());
-    this.telemetryQueryEl?.addEventListener("click", () => this.toggleQueryTray());
-    btnTrayClose?.addEventListener("click", () => this.toggleQueryTray(false));
-    btnTrayRepl?.addEventListener("click", () => this.openRepl());
-  }
-
-  toggleQueryTray(forceState) {
-    if (!this.telemetryTrayEl) return;
-    const shouldOpen = forceState !== undefined ? forceState : (this.telemetryTrayEl.style.display === "none");
-    this.telemetryTrayEl.style.display = shouldOpen ? "flex" : "none";
-  }
-
-  copyCypher(btn) {
-    const text = this._lastCypher || this.telemetryQueryEl?.textContent || "";
-    if (!text || text === "READY") return;
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-    }
-    if (btn) {
-      const orig = btn.textContent;
-      btn.textContent = "✓ Copied!";
-      btn.classList.add("copied");
-      setTimeout(() => {
-        btn.textContent = orig;
-        btn.classList.remove("copied");
-      }, 1200);
-    }
   }
 
   openRepl() {
-    const cypher = this._lastCypher || this.telemetryQueryEl?.textContent || "";
     this.dispatchEvent(new CustomEvent("open-cypher-repl", {
       bubbles: true,
       composed: true,
-      detail: { cypher: (cypher === "READY" ? "" : cypher) }
+      detail: { cypher: this._lastCypher || "" }
     }));
   }
 
   setCypherTelemetry(cypher, durationMs = 0) {
     this._lastCypher = cypher || "";
-    if (this.telemetryTimeEl) {
-      this.telemetryTimeEl.textContent = `${Number(durationMs).toFixed(2)}ms`;
-    }
-    if (this.telemetryQueryEl) {
-      const clean = (cypher || "").replace(/\s+/g, " ").trim();
-      this.telemetryQueryEl.textContent = clean || "READY";
-      this.telemetryQueryEl.title = cypher || "Click to view full Cypher";
-    }
-    if (this.trayCodeEl) {
-      this.trayCodeEl.textContent = cypher || "// Ready";
-    }
   }
 
   appendDialogue(text, isBlocked = false) {

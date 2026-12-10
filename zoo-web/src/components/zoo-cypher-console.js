@@ -26,43 +26,122 @@ export class ZooCypherConsole extends HTMLElement {
   _render() {
     this.shadowRoot.innerHTML = `
       <style>
+        *, *::before, *::after {
+          box-sizing: border-box;
+        }
+
         :host {
-          display: block;
-          position: absolute;
-          right: 12px;
-          bottom: 12px;
+          display: flex;
+          flex-direction: column;
+          width: 100%;
+          flex-shrink: 0;
+          position: relative;
           z-index: 95;
-          pointer-events: none;
+          user-select: none;
+        }
+
+        .dock-bar {
+          height: 38px;
+          background: #020617;
+          border-top: 1px solid #1e293b;
+          border-left: 1px solid #1e293b;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 10px;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 11px;
+          flex-shrink: 0;
+        }
+
+        .dock-telemetry-group {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
+
+        .dock-tag {
+          color: #38bdf8;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+        }
+
+        .dock-time {
+          background: #0f172a;
+          border: 1px solid #334155;
+          color: #4ade80;
+          border-radius: 4px;
+          padding: 1px 6px;
+          font-weight: 600;
+        }
+
+        .dock-repl-btn {
+          background: #0369a1;
+          border: 1px solid #0284c7;
+          color: #ffffff;
+          border-radius: 4px;
+          padding: 3px 10px;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: all 0.15s ease;
+          font-family: system-ui, -apple-system, sans-serif;
+          line-height: 1.2;
+        }
+
+        .dock-repl-btn:hover {
+          background: #0284c7;
+          border-color: #38bdf8;
+          box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+        }
+
+        :host([open]) .dock-repl-btn,
+        .dock-repl-btn.active {
+          background: #0284c7;
+          border-color: #38bdf8;
+          box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
         }
 
         .console-drawer {
-          position: absolute;
-          right: 0;
-          bottom: 0;
+          position: fixed;
+          right: 12px;
+          bottom: 46px;
           width: 480px;
           height: 380px;
           min-width: 340px;
           min-height: 220px;
           max-width: calc(100vw - 24px);
-          max-height: calc(100vh - 80px);
+          max-height: calc(100vh - 90px);
           background: #090e1a;
           border: 1px solid #1e293b;
           border-radius: 8px;
-          box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(56, 189, 248, 0.2);
-          display: flex;
+          box-shadow: 0 16px 45px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(56, 189, 248, 0.25);
+          display: none;
           flex-direction: column;
-          opacity: 0;
-          transform: translateY(16px) scale(0.98);
-          transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-          pointer-events: auto;
+          z-index: 999;
           font-family: system-ui, -apple-system, sans-serif;
           color: #f8fafc;
           overflow: hidden;
         }
 
         :host([open]) .console-drawer {
-          opacity: 1;
-          transform: translateY(0) scale(1);
+          display: flex;
+          animation: console-pop 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes console-pop {
+          from {
+            opacity: 0;
+            transform: translateY(12px) scale(0.98);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
         }
 
         /* Resizer handles (anchored to bottom-right corner) */
@@ -393,27 +472,34 @@ export class ZooCypherConsole extends HTMLElement {
           color: #38bdf8;
           font-family: ui-monospace, monospace;
           font-weight: 700;
-          font-size: 12px;
+          font-size: 13px;
           user-select: none;
-          padding-bottom: 7px;
+          height: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          align-self: flex-start;
         }
 
         .console-input {
           flex: 1;
+          box-sizing: border-box;
+          field-sizing: content;
           background: #090e1a;
           border: 1px solid #334155;
           color: #f8fafc;
           border-radius: 6px;
-          padding: 7px 10px;
+          padding: 5px 10px;
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
           font-size: 12px;
-          line-height: 1.4;
+          line-height: 20px;
           height: 32px;
           min-height: 32px;
           max-height: 130px;
           resize: none;
           outline: none;
-          overflow-y: auto;
+          overflow-y: hidden;
           transition: border-color 0.15s ease, box-shadow 0.15s ease;
           scrollbar-width: thin;
         }
@@ -427,13 +513,17 @@ export class ZooCypherConsole extends HTMLElement {
           border: 1px solid #38bdf8;
           color: #ffffff;
           border-radius: 6px;
-          padding: 7px 14px;
+          padding: 0 14px;
+          height: 32px;
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
           transition: background 0.15s ease, transform 0.05s ease;
           flex-shrink: 0;
-          margin-bottom: 1px;
+          align-self: flex-end;
         }
         .btn-run:hover {
           background: #0369a1;
@@ -442,6 +532,14 @@ export class ZooCypherConsole extends HTMLElement {
           transform: scale(0.98);
         }
       </style>
+
+      <div class="dock-bar" id="dockBar">
+        <div class="dock-telemetry-group">
+          <span class="dock-tag">⚡ Relate WASM</span>
+          <span class="dock-time" id="dockTime">0.00ms</span>
+        </div>
+        <button class="dock-repl-btn" id="btnDockRepl" title="Toggle Cypher REPL (~)">⚡ REPL</button>
+      </div>
 
       <div class="console-drawer" id="drawer">
         <div class="resize-handle-left" id="resizeHandle" title="Drag to resize width"></div>
@@ -502,8 +600,12 @@ export class ZooCypherConsole extends HTMLElement {
     this._resizeHandle = this.shadowRoot.querySelector("#resizeHandle");
     this._resizeHandleTop = this.shadowRoot.querySelector("#resizeHandleTop");
     this._resizeHandleCorner = this.shadowRoot.querySelector("#resizeHandleCorner");
+    this._dockBarEl = this.shadowRoot.querySelector("#dockBar");
+    this._dockTimeEl = this.shadowRoot.querySelector("#dockTime");
+    this._btnDockRepl = this.shadowRoot.querySelector("#btnDockRepl");
 
     this._bindEvents();
+    this._adjustInputHeight();
     this.appendLog(
       "⚡ RelateDB In-Browser REPL ready.\n• Available on Zoo Map (2D/3D) & Graph X-Ray (2D/3D).\n• Type ':help' for command reference, or ':trace' / 'Copy Trace' to extract your solve.",
       "info"
@@ -511,6 +613,7 @@ export class ZooCypherConsole extends HTMLElement {
   }
 
   _bindEvents() {
+    this._btnDockRepl?.addEventListener("click", () => this.toggle());
     this._btnClose?.addEventListener("click", () => this.close());
     this._btnClear?.addEventListener("click", () => this.clearLog());
     this._btnCopyTrace?.addEventListener("click", () => this.copyTrace());
@@ -522,6 +625,7 @@ export class ZooCypherConsole extends HTMLElement {
         const cmd = chip.getAttribute("data-cmd");
         if (cmd) {
           this._inputEl.value = cmd;
+          this._adjustInputHeight();
           this.executeInput(cmd);
         }
       });
@@ -587,9 +691,22 @@ export class ZooCypherConsole extends HTMLElement {
 
   _adjustInputHeight() {
     if (!this._inputEl) return;
-    this._inputEl.style.height = "auto";
-    const nextHeight = Math.min(130, Math.max(32, this._inputEl.scrollHeight || 32));
-    this._inputEl.style.height = `${nextHeight}px`;
+    if (!this._inputEl.value) {
+      this._inputEl.style.height = "32px";
+      this._inputEl.style.overflowY = "hidden";
+      return;
+    }
+    // Set to 32px temporarily to measure natural scrollHeight
+    this._inputEl.style.height = "32px";
+    const scrollH = this._inputEl.scrollHeight || 0;
+    if (scrollH > 32) {
+      const nextHeight = Math.min(130, scrollH + 2);
+      this._inputEl.style.height = `${nextHeight}px`;
+      this._inputEl.style.overflowY = nextHeight >= 130 ? "auto" : "hidden";
+    } else {
+      this._inputEl.style.height = "32px";
+      this._inputEl.style.overflowY = "hidden";
+    }
   }
 
   _initResizer() {
@@ -657,6 +774,7 @@ export class ZooCypherConsole extends HTMLElement {
 
   open(prefillQuery) {
     this.setAttribute("open", "");
+    this._btnDockRepl?.classList.add("active");
     if (prefillQuery && this._inputEl) {
       this._inputEl.value = prefillQuery;
       this._adjustInputHeight();
@@ -671,7 +789,14 @@ export class ZooCypherConsole extends HTMLElement {
 
   close() {
     this.removeAttribute("open");
+    this._btnDockRepl?.classList.remove("active");
     this.dispatchEvent(new CustomEvent("console-close", { bubbles: true, composed: true }));
+  }
+
+  setCypherTelemetry(cypher, durationMs = 0) {
+    if (this._dockTimeEl) {
+      this._dockTimeEl.textContent = `${Number(durationMs).toFixed(2)}ms`;
+    }
   }
 
   toggle() {
@@ -702,6 +827,7 @@ export class ZooCypherConsole extends HTMLElement {
   }
 
   logTelemetry({ verb, cypher, durationMs = 0, actor = "", target = "" }) {
+    this.setCypherTelemetry(cypher, durationMs);
     if (!cypher) return;
 
     const trimmed = cypher.trim();

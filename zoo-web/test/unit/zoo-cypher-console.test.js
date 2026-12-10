@@ -45,7 +45,7 @@ const createMockEl = () => {
     focus: () => {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 440, height: 600 }),
     scrollTop: 0,
-    scrollHeight: 100
+    scrollHeight: 30
   };
   return el;
 };
@@ -125,6 +125,11 @@ describe("ZooCypherConsole Unit Tests", () => {
   it("instantiates cleanly and toggles open/close state", () => {
     const consoleEl = new ZooCypherConsole();
     expect(consoleEl.isOpen()).toBe(false);
+    expect(consoleEl._dockBarEl).not.toBeNull();
+    expect(consoleEl._btnDockRepl).not.toBeNull();
+
+    consoleEl.setCypherTelemetry("MATCH (n) RETURN n", 2.19);
+    expect(consoleEl._dockTimeEl.textContent).toBe("2.19ms");
 
     consoleEl.open("MATCH (n) RETURN n");
     expect(consoleEl.isOpen()).toBe(true);
@@ -286,5 +291,38 @@ describe("ZooCypherConsole Unit Tests", () => {
     consoleEl.copyTrace();
     expect(copiedText).toContain("// Zoo Breakout Solve Trace");
     expect(copiedText).toContain("MATCH (a:Animal) SET a.escaped = true;");
+  });
+
+  it("maintains 1-line height (32px) by default and expands dynamically when multi-line content arrives", () => {
+    const consoleEl = new ZooCypherConsole();
+    expect(consoleEl._inputEl.style.height).toBe("32px");
+    expect(consoleEl._inputEl.style.overflowY).toBe("hidden");
+
+    // Single-line content remains 32px
+    consoleEl._inputEl.value = "MATCH (n) RETURN n";
+    consoleEl._adjustInputHeight();
+    expect(consoleEl._inputEl.style.height).toBe("32px");
+    expect(consoleEl._inputEl.style.overflowY).toBe("hidden");
+
+    // Multi-line content expands smoothly
+    consoleEl._inputEl.value = "MATCH (a:Animal)\nWHERE a.id = 'milo'\nRETURN a";
+    consoleEl._inputEl.scrollHeight = 60;
+    consoleEl._adjustInputHeight();
+    expect(consoleEl._inputEl.style.height).toBe("62px");
+    expect(consoleEl._inputEl.style.overflowY).toBe("hidden");
+
+    // Very large multi-line content caps at max-height (130px) with scrollbar enabled
+    consoleEl._inputEl.value = "MATCH (a)\n".repeat(15);
+    consoleEl._inputEl.scrollHeight = 200;
+    consoleEl._adjustInputHeight();
+    expect(consoleEl._inputEl.style.height).toBe("130px");
+    expect(consoleEl._inputEl.style.overflowY).toBe("auto");
+
+    // Clearing input collapses back down to 32px
+    consoleEl._inputEl.value = "";
+    consoleEl._inputEl.scrollHeight = 30;
+    consoleEl._adjustInputHeight();
+    expect(consoleEl._inputEl.style.height).toBe("32px");
+    expect(consoleEl._inputEl.style.overflowY).toBe("hidden");
   });
 });

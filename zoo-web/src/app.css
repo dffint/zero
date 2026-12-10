@@ -68,13 +68,26 @@ html, body {
 .right-dock {
   height: 100%;
   display: flex;
+  flex-direction: column;
   flex-shrink: 0;
   z-index: 20;
 }
 
 zoo-comms-panel {
   width: 360px;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+studio-drawer {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+zoo-cypher-console {
+  flex-shrink: 0;
 }
 
 .mode-switch {
