@@ -12,7 +12,7 @@ import { buildRoomGroup, disposeRoomGroup, resolveSlotPosition } from "./room-bu
 export const TARGET_HEIGHTS: Record<string, number> = {
   npc: 3.0,
   prop: 1.5,
-  item: 0.7,
+  item: 1.5,
 };
 
 export class DungeonViewport extends HTMLElement {
