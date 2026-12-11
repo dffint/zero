@@ -122,8 +122,8 @@ For package-specific installation, testing, and CLI usage, see Appendices A-F be
 
 [![ZERO Demo Video](diagrams/cards/intro.png)](diagrams/video.mp4)
 
-> 🎬 **Watch the 95-second Demo Video:** [**`diagrams/video.mp4` (Universal H.264/AAC)**](diagrams/video.mp4) | [**`diagrams/video.webm` (VP9/Opus)**](diagrams/video.webm)  
-> *A 95-second walkthrough of the complete agent lifecycle: Declarative Cypher compilation (`zoo-gen` + `zoo-eval`), zero-daemon in-browser OLTP (`zoo-web`), Multiverse Transpilation (`zoo2dungeon`), and 3D multi-agent spatial coordination with in-graph Cypher macros (`dungeon`).*
+> 🎬 **Watch the 99-second Demo Video:** [**`diagrams/video.mp4` (Universal H.264/AAC)**](diagrams/video.mp4) 
+> *A 99-second walkthrough of the complete agent lifecycle: Declarative Cypher compilation (`zoo-gen` + `zoo-eval`), zero-daemon in-browser OLTP (`zoo-web`), Multiverse Transpilation (`zoo2dungeon`), and 3D multi-agent spatial coordination with in-graph Cypher macros (`dungeon`).*
 
 ## Disclaimer
 
