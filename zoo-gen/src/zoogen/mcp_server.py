@@ -93,6 +93,12 @@ def zoo_compile_level(
         model: Model name to query (default: 'modeltime').
         retries: Maximum self-healing attempts.
     """
+    if "OLLAMA" in os.environ:
+        val = os.environ["OLLAMA"]
+        if not val.startswith("http://") and not val.startswith("https://"):
+            val = f"http://{val}"
+        os.environ["OLLAMA_HOST"] = val
+
     from ollama import chat
 
     def ollama_caller(messages, temperature=0.0):

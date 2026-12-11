@@ -1,63 +1,11 @@
 // test/unit/zoo-comms-panel.test.js
 import { describe, it, expect, beforeAll } from "bun:test";
+import "./mock-dom.js";
 
 describe("ZooCommsPanel Unit Tests", () => {
   let ZooCommsPanel;
 
   beforeAll(async () => {
-    if (!globalThis.HTMLElement) {
-      globalThis.HTMLElement = class {
-        constructor() {
-          this.shadowRoot = {
-            innerHTML: "",
-            querySelector: (sel) => {
-              const el = {
-                textContent: "",
-                style: {},
-                innerHTML: "",
-                appendChild: (child) => {
-                  el.children = el.children || [];
-                  el.children.push(child);
-                  el.textContent = (el.textContent || "") + " " + (child.textContent || child.innerHTML || "");
-                  el.innerHTML = (el.innerHTML || "") + "<div>" + (child.textContent || child.innerHTML || "") + "</div>";
-                },
-                scrollTop: 0,
-                scrollHeight: 100,
-                addEventListener: () => {}
-              };
-              return el;
-            }
-          };
-        }
-        attachShadow() { return this.shadowRoot; }
-        dispatchEvent() {}
-      };
-    }
-    if (!globalThis.customElements) {
-      globalThis.customElements = { define() {} };
-    }
-    if (!globalThis.document) {
-      globalThis.document = {
-        createElement: (tag) => {
-          const elem = {
-            tagName: tag.toUpperCase(),
-            className: "",
-            textContent: "",
-            innerHTML: "",
-            style: {},
-            children: [],
-            appendChild: function(c) {
-              this.children.push(c);
-              this.textContent = (this.textContent || "") + " " + (c.textContent || c.innerHTML || "");
-              this.innerHTML = (this.innerHTML || "") + "<div>" + (c.textContent || c.innerHTML || "") + "</div>";
-            },
-            addEventListener: () => {}
-          };
-          return elem;
-        }
-      };
-    }
-
     const mod = await import("../../src/components/zoo-comms-panel.js");
     ZooCommsPanel = mod.ZooCommsPanel;
   });

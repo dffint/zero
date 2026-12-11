@@ -14,6 +14,23 @@ export class RelateWasmClient {
 
   async init() {
     if (this._initialized) return { status: "ready" };
+    // In Node/Bun (server/CLI/tests), pass wasm bytes directly to avoid WebAssembly.instantiateStreaming
+    // promise stalls on file:// URLs in containerized environments.
+    if (typeof process !== "undefined" && (process.versions?.node || process.versions?.bun)) {
+      try {
+        const fs = await import("node:fs");
+        const { createRequire } = await import("node:module");
+        const require = createRequire(import.meta.url);
+        const wasmPath = require.resolve("@relate/relate-wasm/relate_bg.wasm");
+        const wasmBytes = fs.readFileSync(wasmPath);
+        await init({ module_or_path: wasmBytes });
+        this.db = new RelateDb();
+        this._initialized = true;
+        return { status: "ready" };
+      } catch {
+        // Fall back to default init below
+      }
+    }
     await init();
     this.db = new RelateDb();
     this._initialized = true;

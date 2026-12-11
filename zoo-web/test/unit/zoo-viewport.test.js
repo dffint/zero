@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from "bun:test";
+import "./mock-dom.js";
 import { ROWS } from "../../src/components/viewport/zoo-map-grid.js";
 import { drawEntities } from "../../src/components/viewport/zoo-map-renderer.js";
 
@@ -6,34 +7,6 @@ describe("ZooViewport Waypoint & Animation Lifecycle Tests", () => {
   let ZooViewport;
 
   beforeAll(async () => {
-    const dummyCtx = new Proxy({}, { get: () => () => {} });
-    if (!globalThis.document) {
-      globalThis.document = { createElement: () => ({ getContext: () => dummyCtx, width: 0, height: 0 }) };
-    }
-    const canvasMock = {
-      getContext: () => dummyCtx,
-      addEventListener() {},
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 880, height: 600 }),
-      style: {}
-    };
-    if (!globalThis.HTMLElement) {
-      globalThis.HTMLElement = class {
-        constructor() {
-          this.shadowRoot = {
-            innerHTML: "",
-            querySelector: (sel) => sel === "canvas" ? canvasMock : { textContent: "" }
-          };
-        }
-        attachShadow() { return this.shadowRoot; }
-        dispatchEvent() {}
-      };
-    }
-    if (!globalThis.customElements) {
-      globalThis.customElements = { define() {} };
-    }
-    if (!globalThis.window) {
-      globalThis.window = { devicePixelRatio: 1 };
-    }
     if (!globalThis.requestAnimationFrame) {
       globalThis.requestAnimationFrame = () => {};
     }

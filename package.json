@@ -8,9 +8,14 @@
     "dungeon"
   ],
   "scripts": {
+    "setup": "./setup.sh",
+    "install:all": "./setup.sh",
     "demo": "bun scripts/demo.ts",
+    "dungeon-demo": "bun run --cwd dungeon demo",
+    "dungeon-demo:concurrent": "bunx --cwd dungeon concurrently -k -s first \"bun run ws\" \"bun run swarm\"",
+    "game:dev": "bun --cwd zoo-web dev",
     "game:zoo-web": "bun --cwd zoo-web dev",
-    "game:dungeon": "bun --cwd dungeon server.ts",
+    "game:dungeon": "bun --cwd dungeon server.ts --ws",
     "game:build": "bun --cwd zoo-web build",
     "game:serve": "bun --cwd zoo-web server.ts",
     "game:cli": "bun --cwd zoo-web cli",

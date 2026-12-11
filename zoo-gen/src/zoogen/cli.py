@@ -12,6 +12,7 @@ Supports:
 import argparse
 import glob
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Optional
@@ -49,6 +50,11 @@ def cmd_compile(args):
         prompt_text = p.read_text(encoding="utf-8").strip()
 
     try:
+        if "OLLAMA" in os.environ:
+            val = os.environ["OLLAMA"]
+            if not val.startswith("http://") and not val.startswith("https://"):
+                val = f"http://{val}"
+            os.environ["OLLAMA_HOST"] = val
         from ollama import chat
     except ImportError:
         print("❌ Error: 'ollama' package is required for live level compilation.", file=sys.stderr)

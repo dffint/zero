@@ -1,10 +1,10 @@
-# ZERO (Zero Escape Relate Operator)
+# ZERO (Zero Escape Realm Operator)
 
 Leveraging Relate for agentic research, graph-based human interfaces, and hybrid human-agent control systems.
 
 ## Use case
 
-We create a Cypher-based agentic swarm explorer to examine the use of Relate in the evolution of an agentic escape ecosystem comprised of a Relate-based Zoo Escape game with a graph-based level creation and evaluation system, towards a swarm-first dungeon escape game with executable Cypher-based macro instructions embedded within the Relate graph. This "Relate all the way down" approach showcases Relate's fitness for use for agents, apps and people from the use of Relate in agentic swarms (**explorer**, **dungeon**, **zoo-eval**), web apps (**zoo-web**, **dungeon**), to command-line utilities and hybrid human-agent interfaces (**zoo-eval**, **zoo-gen**, **dungeon**).
+We create a Cypher-based agentic swarm explorer to examine the use of Relate in the evolution of an agentic escape ecosystem comprised of a Relate-based Zoo Escape game with a graph-based level creation and evaluation system, towards a swarm-first dungeon escape game with executable Cypher-based macro instructions embedded within the Relate graph. Bridging them together is the **Relate Multiverse Transpiler (`zoo2dungeon`)**, which proves that a single unified Relate Cypher graph schema seamlessly projects across dimensions—from a 2D tile canvas heist to a 3D isometric diorama, to a 3D first-person dungeon crawler floor solved autonomously by a WebSocket AI swarm. This "Relate all the way down" approach showcases Relate's fitness for use for agents, apps and people from the use of Relate in agentic swarms (**explorer**, **dungeon**, **zoo-eval**), web apps (**zoo-web**, **dungeon**), to command-line utilities and hybrid human-agent interfaces (**zoo-eval**, **zoo-gen**, **dungeon**).
 
 ## How it uses Relate
 
@@ -16,32 +16,98 @@ We create a Cypher-based agentic swarm explorer to examine the use of Relate in 
 - **The graph models:** 
   - Dynamic multi-agent spatial world state (zones, locked passages, items, inventories, hero attributes).
   - Declarative level authoring topologies and solvable constraint paths.
+  - Cross-dimensional ontology projection mapping 2D heist graphs to 3D spatial dungeon crawler floors.
   - Meta-system dependency models indexing the monorepo's architectural graph.
 
 ## Setup and run
 
-**Prerequisites:** Bun (Node/TypeScript), Python 3.12+ (`uv`), Go 1.22+
+Judges and evaluators can run ZERO via **Docker** (recommended for zero-friction setup with all runtimes and ports bundled) or natively on the **Host** with our unified 1-script setup. For automated benchmarking harnesses and autonomous agent evaluation protocols, see [**`AGENTS.md`**](AGENTS.md).
 
-### 1-Command Quickstart Demo
-Run the automated verification script to validate persistent `.rl` stores, in-memory WASM execution, Go cognitive grading, and test suites in ~2 seconds:
+---
+
+### Path 1: Docker (Recommended for Evaluators)
+
+A multi-stage container bundling Bun, Python 3.12 (`uv`), Go 1.22, and the native Relate CLI binary with telemetry disabled.
+
+#### Spin Up All Services in 1 Command:
 ```bash
-bun install && bun run demo
+docker compose up
+```
+*(Or standard docker build & run: `docker build -t zero . && docker run -p 3000:3000 -p 5173:5173 -p 8080:8080 zero`)*
+
+This boots the container, runs the automated 4-step verification, and exposes all interactive frontends:
+* 🏰 **Dungeon 3D Spatial Escape (Authoritative WebSocket + 3D UI):** [http://localhost:3000/](http://localhost:3000/)
+* 🐾 **Zoo Escape (Client-side Relate WASM + 3D Diorama + Graph Studio):** [http://localhost:5173/](http://localhost:5173/)
+* 🧠 **Architecture Explorer (Interactive 3D WebGL Presentation):** [http://localhost:8080/](http://localhost:8080/)
+
+#### Standalone Container Commands:
+```bash
+# 1. Run 4-step monorepo verification (~2s: .rl check, WASM CLI, Go zoo-eval, Dungeon solve, Transpiler)
+docker run --rm zero:latest demo
+
+# 2. Run live WebSocket 3D dungeon multi-agent swarm solve
+docker run --rm zero:latest dungeon-demo
+
+# 3. Run entire test suite (317+ tests across TS, Py, Go)
+docker run --rm zero:latest test
 ```
 
-### Interactive Web Frontends
+---
+
+### Path 2: Native Host Setup (1-Script Quickstart)
+
+**Prerequisites:** Bun (Node/TypeScript), Python 3.12+ (`uv`), Go 1.22+.
+
+#### 1. Setup All Environments:
+```bash
+./setup.sh
+# (or: bun run setup)
+```
+*Installs Bun workspace dependencies, syncs Python packages with `uv`, compiles the Go `zoo-eval` cognitive grader binary, and verifies/installs the Relate CLI (`https://relatedb.ai/install.sh`).*
+
+#### 2. Run Instant Verification Demo (~2 seconds):
+```bash
+bun run demo
+```
+*Validates persistent `.rl` binary stores, in-memory WASM execution, Go 4D cognitive grading, and the full Multiverse Transpiler & AI Swarm solve.*
+
+---
+
+### Interactive Web Frontends & Swarm Tools (Host)
+
 ```bash
 # 1. Zoo Escape (Client-side Relate WASM + 3D Diorama + Graph X-Ray)
 bun run game:dev
 # -> Open http://localhost:5173/
 
 # 2. Dungeon Escape (3D Spatial Swarm over WebSockets)
-cd dungeon && bun scripts/agent-server.ts --rooms 7
-# -> Open http://localhost:3000/
-# Run autonomous swarm bot in a second terminal:
-cd dungeon && bun scripts/swarm-bot.ts --cypher --expand
+# Option A: One-command automated WebSocket solve (auto-terminates on solve)
+bun run dungeon-demo
+
+# Option B: Live 3D Browser View (Two Terminals)
+# Terminal 1: cd dungeon && bun server.ts --ws  -> Open http://localhost:3000/
+# Terminal 2: cd dungeon && bun run swarm
+
+# Option C: Direct In-Memory Relate WASM solve (zero-network, sub-50ms)
+cd dungeon && bun run demo:direct
+
+# 3. Multiverse Transpiler (Transpile 2D Zoo Level -> 3D Dungeon Floor & Solve with Swarm)
+bun run zoo2dungeon zoo-web/levels/level-11.cypher --register
+cd dungeon && bun scripts/run-ws-demo.ts --cypher public/dungeons/floor-zoo-11.cypher
+# Or direct in-memory: cd dungeon && bun scripts/swarm-bot.ts --direct --cypher public/dungeons/floor-zoo-11.cypher --cypher --expand
+
+# 4. Architecture Explorer Presentation
+./explorer/bin/explorer serve
+# -> Open http://localhost:8080/
 ```
 
-For package-specific installation, testing, and CLI usage, see Appendices A-E below.
+### Full Test Suite (317+ Tests)
+Run all unit and BDD suites across TypeScript, Python, and Go:
+```bash
+bun run test:all
+```
+
+For package-specific installation, testing, and CLI usage, see Appendices A-F below.
 
 ## Where the data lives
 
@@ -57,7 +123,7 @@ For package-specific installation, testing, and CLI usage, see Appendices A-E be
 [![ZERO Demo Video](diagrams/cards/intro.png)](diagrams/video.mp4)
 
 > 🎬 **Watch the 95-second Demo Video:** [**`diagrams/video.mp4` (Universal H.264/AAC)**](diagrams/video.mp4) | [**`diagrams/video.webm` (VP9/Opus)**](diagrams/video.webm)  
-> *A 95-second walkthrough of the 3-stage agent lifecycle: Declarative Cypher compilation (`zoo-gen` + `zoo-eval`), zero-daemon in-browser OLTP (`zoo-web`), and 3D multi-agent spatial coordination with in-graph Cypher macros (`dungeon`).*
+> *A 95-second walkthrough of the complete agent lifecycle: Declarative Cypher compilation (`zoo-gen` + `zoo-eval`), zero-daemon in-browser OLTP (`zoo-web`), Multiverse Transpilation (`zoo2dungeon`), and 3D multi-agent spatial coordination with in-graph Cypher macros (`dungeon`).*
 
 ## Disclaimer
 
@@ -88,7 +154,7 @@ RETURN p1.name AS producer, p2.name AS consumer, r.artifact AS artifact, r.mecha
 | zoo-gen | zoo-web | zoo-web/data/zoo-escape.rl | Compiled Relate Database Artifact (.rl) |
 | zoo-gen | zoo-eval | zoo-web/data/zoo-escape.rl | Compiled Relate Database Artifact (.rl) |
 | zoo-eval | zoo-web | zoo-web/levels/level-*.cypher | Generated Cypher Level Files (.cypher) |
-| zoo-web | dungeon | Shared @relate/relate-wasm + Three.js Paradigm | Architectural Predecessor & Engine Sharing |
+| zoo-web | dungeon | scripts/zoo2dungeon (Multiverse Transpiler) | Cypher-to-Cypher Spatial Compiler & Swarm Verifier |
 
 Relate Architecture Explorer
 
@@ -136,7 +202,31 @@ RETURN from.name AS From, r.lockType AS LockType, to.name AS To;
 
 ![Game is solved by mutating the graph](diagrams/zoo-web-escape.webp)
 
-There is also a `zoo-web/bin/zoo-cli.js` which may be played via the CLI. This is offered as proof that the game can be won through a series of graph mutations. Of course, it can be won with one query. (The same query also wins the level in the Relate WASM REPL in the web app.)
+There are multiple ways to win or solve the game:
+
+1. **Autonomous In-Browser REPL Solve (`:solve play`):**
+   Open the in-browser Relate REPL (`🎮 REPL`) and type `:solve play` (or `:solve`). The client-side BFS graph solver explores the active Relate state space in ~1ms, computes the mathematically optimal sequence of 5 universal verbs (`TRAVERSE`, `TAKE`, `TRADE`, `UNLOCK`, `ESCAPE`), and sequentially animates the animal squad escaping live on the map while printing each executed Cypher statement.
+   ```text
+   :solve
+   ⚡ Relate BFS Graph Solver:
+     • Status: Solvable ✅
+     • Optimal Par: 9 moves
+     • States Explored: 26
+     • Trace:
+       1. TRAVERSE Milo -> Main Plaza
+       2. TAKE Milo <- Keycard
+       ...
+   :solve play
+   ▶️ Playing step 1/9: MATCH (a:Animal {name: 'Milo'}) ...
+   ```
+
+2. **Orthogonal 2D/3D Navigation & Level Studio:**
+   - **Mode Switch (`[ 🗺️ Map | 🕸️ Graph ]`):** Seamlessly toggles between the playable heist map (`zoo-comms-panel`) and the live graph schema editor (`studio-drawer`).
+   - **Dimension Switch (`[ 2D | 3D ]`):** Flips between flat 2D schematic canvases and spatial Three.js projections (Zoo Map $\leftrightarrow$ 3D Diorama, or Graph X-Ray $\leftrightarrow$ 3D Strata).
+   - **Dynamic Solvability Verification:** Every edit in Level Studio triggers live background BFS solvability checks, displaying `✅ Solvable · <N> moves` or diagnostic deadlock errors, and protecting against saving broken levels.
+
+3. **CLI Play & The "Zero-Day" Root Exploit:**
+   There is also a `zoo-web/bin/zoo-cli.js` which may be played via the CLI. This is offered as proof that the game can be won through a series of graph mutations. Of course, it can be won with one query. (The same query also wins the level in the Relate WASM REPL in the web app.)
 
 ### Spoiler alert!
 
@@ -288,13 +378,35 @@ Lvl   | Score | Solvable | Moves | States  | Deadlocks | Chokepoints | Title
 
 ## Appendix E: dungeon
 
-3D spatial dungeon engine storing hero state, room topology, and executable macro instructions directly inside graph nodes with a real-time AI Agent WebSocket bridge. The dungeon is played the same was as zoo-web. All party members must mutate the graph in order to 
+3D spatial dungeon engine storing hero state, room topology, and executable macro instructions directly inside graph nodes with a real-time AI Agent WebSocket bridge. The dungeon is played the same way as zoo-web. All party members must mutate the graph in order to escape.
+
+### Biological Traits & In-Engine Lock System
+
+The dungeon engine natively integrates hero biological traits with passage lock constraints:
+- **Trait-Based Unlocking:** Heroes possessing specific traits can bypass matching locked doors without consuming or requiring a physical key:
+  - `heavy` trait (e.g., Ellie the Elephant) smashes `heavy_grate` and `pipe_valve` passages.
+  - `lockpick` trait (e.g., Bandit the Raccoon) bypasses `padlock`, `cage_lock`, and `safe_dial` doors.
+- **Physical Key Unlocking:** Doors without a trait match require a hero carrying an item with matching `unlocks: <lockType>`.
+- **Dual-Solver Parity:** Both the in-engine Cypher macro solver (`:solve` / `solveDungeon`) and the autonomous multi-agent WebSocket bots (`swarm-bot.ts`) incorporate trait awareness into their pathfinding and action prioritization.
 
 
 ### Server-side agentic Relate via WASM over websockets (`--ws`)
 
 ```bash
-bun server.ts --ws
+cd dungeon
+
+# Option 1: 1-Command Automated WebSocket Demo (starts server, solves, cleanly exits):
+bun run demo
+
+# Option 2: Keep 3D server alive to explore in browser at http://localhost:3000/:
+bun run demo:keep
+
+# Option 3: Live 3D visual session with two terminals:
+# Terminal 1: bun server.ts --ws    -> Open http://localhost:3000/
+# Terminal 2: bun run swarm         -> Watch party move and mutate graph live
+
+# Option 4: Direct in-memory Relate WASM solve (zero-network, sub-50ms):
+bun run demo:direct
 ```
 
 ### Example use of live game meta-programming
@@ -506,3 +618,94 @@ h0> :roster
 You will need to find the set of graph mutations that allow all party members to escape. Can it be solved in the same degenerate way as zoo-web?
 
 ![Game is solved by mutating the graph](diagrams/dungeon-escape.webp)
+
+## Appendix F: zoo2dungeon (The Relate Multiverse Transpiler)
+
+The **Relate Multiverse Transpiler** (`scripts/zoo2dungeon/`) is the architectural bridge demonstrating the power of Relate as a **Universal Graph Substrate**. Because game state, room topologies, and agent constraints are stored purely as Cypher graphs rather than hardcoded engine models, levels authored in declarative 2D formats can be transpiled directly into 3D first-person spatial dungeon floors and solved by autonomous AI swarms over WebSockets.
+
+### Transpiler Architecture
+
+The transpiler is a modular, standalone CLI pipeline located in [`scripts/zoo2dungeon/`](file:///Users/dhxs/Daily/2026-12-08/zero-final/scripts/zoo2dungeon/):
+
+```
+zoo-web Cypher Level (level-11.cypher)
+                │
+                ▼
+      ┌───────────────────┐
+      │     layout.ts     │  Force-directed 3D grid layout projector &
+      │                   │  cardinal wall/doorway generator (N, S, E, W)
+      └─────────┬─────────┘
+                ▼
+      ┌───────────────────┐
+      │     mapper.ts     │  Ontology mapper: (:Animal) -> (:Hero),
+      │                   │  (:Item) -> (:Entity), requirements -> [:WANTS]/[:BARTERS]
+      └─────────┬─────────┘
+                ▼
+      ┌───────────────────┐
+      │   validator.ts    │  Graph invariant checker (reachability, locks,
+      │                   │  inventory consistency, Relate AST validity)
+      └─────────┬─────────┘
+                ▼
+      ┌───────────────────┐
+      │    compiler.ts    │  Emits optimized Relate Cypher statements
+      └─────────┬─────────┘
+                │
+                ▼
+dungeon Cypher Floor (floor-zoo-11.cypher)
+```
+
+1. **`layout.ts`**: Converts abstract topological graphs into discrete 3D Cartesian coordinates $(x, y)$ while assigning directional doorways and walls (`N`, `S`, `E`, `W`) to ensure physical 3D navigation.
+2. **`mapper.ts`**: Translates gameplay ontologies:
+   - Animals (`:Animal {name, trait, emoji}`) become Hero party members (`:Hero {id, name, role, trait, hp, maxHp}`) with matched dungeon archetypes and preserved biological traits (`heavy`, `lockpick`, `climber`, `aquatic`).
+   - Door connections preserve lock types (`lockType`) and passage traits (`trait`) on `[:CONNECTS_TO]` edges.
+   - Collectibles become physical dungeon artifacts (`:Entity:Item {unlocks}`).
+   - Barter and trait dependencies become `:WANTS` and `:BARTERS` relationship graphs.
+   - Enclosure zones become themed dungeon chambers (`:Zone {biome}`).
+3. **`validator.ts`**: Verifies that every room is reachable, all required keys exist, and start/exit zones satisfy win condition invariants before code generation.
+4. **`compiler.ts`**: Emits clean, deterministic Cypher statements ready for immediate ingestion by `@relate/relate-wasm` or the `relate` CLI.
+
+### CLI Usage
+
+```bash
+# Transpile a Zoo level to a Dungeon floor and compile its binary .rl database:
+bun run zoo2dungeon zoo-web/levels/level-11.cypher \
+  --output dungeon/public/dungeons/floor-zoo-11.cypher \
+  --register \
+  --rl
+
+# Query the compiled binary Relate store directly via the relate CLI:
+relate --database dungeon/public/dungeons/floor-zoo-11.rl \
+  -c "MATCH (h:Hero) RETURN h.name AS Hero, h.role AS Role, h.trait AS Trait;"
+
+# Verify transpiled level with the autonomous multi-agent swarm:
+bun test dungeon/tests/transpiled-level.test.ts
+
+# Run the autonomous WebSocket swarm on the transpiled floor:
+cd dungeon && bun scripts/run-ws-demo.ts --cypher public/dungeons/floor-zoo-11.cypher
+
+# Or run direct in-memory solve without a server:
+cd dungeon && bun scripts/swarm-bot.ts --direct --cypher public/dungeons/floor-zoo-11.cypher --cypher --expand
+```
+
+### Live Generation & Transpilation Demo
+
+To demonstrate zero-to-execution live level compilation, [`demo/multiverse-transpiler.sh`](file:///Users/dhxs/Daily/2026-12-08/zero-final/demo/multiverse-transpiler.sh) compiles a prompt via local LLM, grades cognitive par in Go (`zoo-eval`), builds the `.rl` database, transpiles the graph to 3D with `--register --rl`, and queries both `.rl` stores side-by-side:
+
+```bash
+./demo/multiverse-transpiler.sh
+```
+
+### Cross-Engine Solvability Benchmark: Level 11 ("Peanuts for a Passport")
+
+To demonstrate mathematical parity across runtimes, Level 11 was evaluated across three completely distinct execution engines:
+
+| Engine / Subproject | Runtime | Solvability Model | Moves / Steps | Explored States | Cognitive Par | Execution Time |
+|---|---|---|---|---|---|---|
+| **`zoo-eval`** | Go 1.22 | Sequential MCTS / BFS | **21 moves** | **6,332 states** | 6.4 / 10.0 | ~28 ms |
+| **`zoo-gen`** | Python 3.12 | Sequential BFS State Space | **21 moves** | **6,332 states** | 6.4 / 10.0 | ~195 ms |
+| **`dungeon swarm`** | Bun / WebSockets | Concurrent 4-Agent Party | **8 steps** | Live Graph Swarm | Complete | ~45 ms |
+
+#### Key Insights:
+- **Mathematical Parity:** Both Go (`zoo-eval`) and Python (`zoo-gen`) explore the **exact same 6,332 reachable graph states** and arrive at the identical 21-move optimal sequential solution.
+- **Concurrency Speedup (21 Moves $\to$ 8 Steps):** In `zoo-web`, a single player moves one animal at a time (sequential execution). In `dungeon`, all 4 heroes act concurrently over WebSockets: in a single step, multiple agents move, trade items, and unlock gates simultaneously, reducing 21 sequential moves to 8 synchronized party steps.
+- **Relate All The Way Down:** A prompt compiled to Cypher by local LLMs in Python or generated procedurally in Go can be played in the browser via client-side WASM, transpiled across dimensions into 3D, and solved by autonomous agent swarms executing in-graph Cypher macros.

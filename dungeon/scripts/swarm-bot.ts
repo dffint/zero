@@ -58,6 +58,54 @@ export interface SwarmOptions {
   expandCypher?: boolean;
 }
 
+export async function connectWsWithRetry(
+  wsUrl: string,
+  maxAttempts = 40,
+  intervalMs = 250
+): Promise<{ ws: WebSocket; pending: Map<string, (msg: any) => void> }> {
+  let lastError: any = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const ws = new WebSocket(wsUrl);
+      const pending = new Map<string, (msg: any) => void>();
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(String(ev.data));
+          if (msg.reqId && pending.has(msg.reqId)) {
+            const resolve = pending.get(msg.reqId)!;
+            pending.delete(msg.reqId);
+            resolve(msg);
+          }
+        } catch {}
+      };
+
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          ws.close();
+          reject(new Error("Connection timeout"));
+        }, 2000);
+        ws.onopen = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        ws.onerror = (err) => {
+          clearTimeout(timer);
+          reject(err);
+        };
+      });
+
+      return { ws, pending };
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts) {
+        await Bun.sleep(intervalMs);
+      }
+    }
+  }
+  throw new Error(`Failed to connect to ${wsUrl} after ${maxAttempts} attempts: ${lastError?.message ?? lastError}`);
+}
+
 export async function runHeroAgent(
   wsUrl: string,
   heroId: string,
@@ -70,25 +118,7 @@ export async function runHeroAgent(
   const stepDelayMs = options.stepDelayMs ?? 150;
   const showCypher = options.showCypher ?? Boolean(Bun.env.CYPHER || Bun.argv.includes("--cypher") || Bun.argv.includes("--expand"));
   const expandCypher = options.expandCypher ?? Boolean(Bun.env.EXPAND || Bun.argv.includes("--expand"));
-  const ws = new WebSocket(wsUrl);
-  const pending = new Map<string, (msg: any) => void>();
-
-  // Attach onmessage BEFORE awaiting open so zero frames are ever missed
-  ws.onmessage = (ev) => {
-    const msg = JSON.parse(String(ev.data));
-    if (msg.reqId && pending.has(msg.reqId)) {
-      const resolve = pending.get(msg.reqId)!;
-      pending.delete(msg.reqId);
-      resolve(msg);
-    }
-  };
-
-  if (ws.readyState !== WebSocket.OPEN) {
-    await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = (err) => reject(err);
-    });
-  }
+  const { ws, pending } = await connectWsWithRetry(wsUrl, 20, 200);
 
   let seq = 0;
   const rpc = (payload: Record<string, unknown>): Promise<any> => {
@@ -97,7 +127,7 @@ export async function runHeroAgent(
       const timer = setTimeout(() => {
         pending.delete(reqId);
         reject(new Error(`[${heroId}] Timeout on ${payload.type} (${reqId})`));
-      }, 3000);
+      }, 5000);
 
       pending.set(reqId, (msg) => {
         clearTimeout(timer);
@@ -292,28 +322,95 @@ export async function runHeroAgent(
 }
 
 if (import.meta.main) {
-  // const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:4000";
-  const wsUrl = Bun.env.DUNGEON_WS_URL ?? "ws://localhost:3000/ws";
-  const seed = Bun.env.SEED;
-  const rooms = Bun.env.ROOMS ? Number(Bun.env.ROOMS) : undefined;
-  const cypherFile = Bun.env.CYPHER_FILE;
-  const explicitIds = Bun.env.HERO_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
-
-  const setupWs = new WebSocket(wsUrl);
-  const pending = new Map<string, (msg: any) => void>();
-  setupWs.onmessage = (ev) => {
-    const msg = JSON.parse(String(ev.data));
-    if (msg.reqId && pending.has(msg.reqId)) {
-      pending.get(msg.reqId)!(msg);
-      pending.delete(msg.reqId);
+  function getCliArg(names: string[]): string | undefined {
+    for (let i = 0; i < Bun.argv.length; i++) {
+      const arg = Bun.argv[i];
+      for (const name of names) {
+        if (arg === name && i + 1 < Bun.argv.length) return Bun.argv[i + 1];
+        if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
+      }
     }
-  };
-  await new Promise<void>((res) => (setupWs.onopen = () => res()));
+    return undefined;
+  }
+
+  const urlArg = getCliArg(["--url", "-u"]);
+  const portArg = getCliArg(["--port", "-p"]);
+  const wsUrl = urlArg ?? (portArg ? `ws://localhost:${portArg}/ws` : (Bun.env.DUNGEON_WS_URL ?? "ws://localhost:3000/ws"));
+  const seed = getCliArg(["--seed", "-s", "--level", "-l"]) ?? Bun.env.SEED;
+  const roomsArg = getCliArg(["--rooms", "-r"]) ?? Bun.env.ROOMS;
+  const rooms = roomsArg ? Number(roomsArg) : undefined;
+
+  let cypherFile = getCliArg(["--cypher-file", "--file", "-f"]) ?? Bun.env.CYPHER_FILE;
+  if (!cypherFile) {
+    const idx = Bun.argv.indexOf("--cypher");
+    if (idx !== -1 && idx + 1 < Bun.argv.length) {
+      const nextArg = Bun.argv[idx + 1];
+      if (!nextArg.startsWith("-") && (nextArg.endsWith(".cypher") || (await import("node:fs")).existsSync(nextArg))) {
+        cypherFile = nextArg;
+      }
+    }
+  }
+
+  const explicitIds = Bun.env.HERO_IDS?.split(",").map((s) => s.trim()).filter(Boolean);
+  const showCypher = Boolean(Bun.env.CYPHER || Bun.argv.includes("--cypher") || Bun.argv.includes("--expand"));
+  const expandCypher = Boolean(Bun.env.EXPAND || Bun.argv.includes("--expand"));
+  const modeTag = expandCypher ? " [Mode: Cypher AST Expansion]" : showCypher ? " [Mode: In-Graph Macro Telemetry]" : "";
+
+  const stepArg = getCliArg(["--step", "-s", "--delay", "-d"]);
+  const stepDelay = stepArg
+    ? parseDurationMs(stepArg, 650)
+    : (Bun.env.STEP_DELAY_MS ? parseDurationMs(Bun.env.STEP_DELAY_MS, 650) : 650);
+  const s = (stepDelay / 1000).toFixed(2).replace(/\.?0+$/, "");
+
+  // Direct in-memory solve without any network server
+  if (Bun.argv.includes("--direct") || Bun.argv.includes("--in-memory")) {
+    const fs = await import("node:fs");
+    const { solveDungeon } = await import("../src/kernel/swarm-solver");
+    const { RelateWasmDriver } = await import("../src/db/relate-driver");
+    const { DungeonRepository } = await import("../src/db/queries");
+    const { kernelToCypher } = await import("../src/kernel");
+    const { DungeonBus } = await import("../src/bus");
+    const { generateDungeon } = await import("../src/gen/layout");
+    const { dungeonToCypher } = await import("../src/gen/to-cypher");
+
+    let cypher: string;
+    let levelName = seed ?? "floor-01";
+    if (cypherFile && fs.existsSync(cypherFile)) {
+      cypher = fs.readFileSync(cypherFile, "utf-8");
+      const m = cypherFile.match(/([^\/\\]+?)(?:\.cypher)?$/);
+      if (m) levelName = m[1]!;
+    } else {
+      cypher = dungeonToCypher(generateDungeon(levelName, rooms ?? 8));
+    }
+
+    const driver = await RelateWasmDriver.create(`${cypher}\n${kernelToCypher()}`);
+    const bus = new DungeonBus();
+    const repo = new DungeonRepository(driver, bus);
+
+    console.log(`Solving ${levelName} directly in-memory via Relate WASM [Step delay: ${stepDelay}ms]...`);
+    const result = await solveDungeon(repo, driver, bus, {
+      stepDelayMs: stepDelay,
+      showCypher,
+      expandCypher,
+      onLog: (msg) => console.log(msg),
+    });
+
+    if (result.escaped) {
+      console.log(`All swarm agents escaped in ${result.rounds} rounds (${result.totalSteps} steps)!`);
+      process.exit(0);
+    } else {
+      console.error(`Swarm solve failed: ${result.error ?? "Could not escape"}`);
+      process.exit(1);
+    }
+  }
+
+  // WebSocket Server Setup with retry
+  const { ws: setupWs, pending: setupPending } = await connectWsWithRetry(wsUrl, 40, 250);
 
   const setupRpc = (payload: Record<string, unknown>): Promise<any> => {
     const reqId = `setup-${Math.random().toString(36).slice(2, 8)}`;
     return new Promise((resolve, reject) => {
-      pending.set(reqId, (msg) =>
+      setupPending.set(reqId, (msg) =>
         msg.type === "ERROR" ? reject(new Error(msg.message)) : resolve(msg)
       );
       setupWs.send(JSON.stringify({ ...payload, reqId }));
@@ -341,28 +438,8 @@ if (import.meta.main) {
   setupWs.close();
 
   // 3. Launch the autonomous swarm
-  const showCypher = Boolean(Bun.env.CYPHER || Bun.argv.includes("--cypher") || Bun.argv.includes("--expand"));
-  const expandCypher = Boolean(Bun.env.EXPAND || Bun.argv.includes("--expand"));
-  const modeTag = expandCypher ? " [Mode: Cypher AST Expansion]" : showCypher ? " [Mode: In-Graph Macro Telemetry]" : "";
-
-  function getCliArg(names: string[]): string | undefined {
-    for (let i = 0; i < Bun.argv.length; i++) {
-      const arg = Bun.argv[i];
-      for (const name of names) {
-        if (arg === name && i + 1 < Bun.argv.length) return Bun.argv[i + 1];
-        if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
-      }
-    }
-    return undefined;
-  }
-
-  const stepArg = getCliArg(["--step", "-s", "--delay", "-d"]);
-  const stepDelay = stepArg
-    ? parseDurationMs(stepArg, 650)
-    : (Bun.env.STEP_DELAY_MS ? parseDurationMs(Bun.env.STEP_DELAY_MS, 650) : 650);
-  const s = (stepDelay / 1000).toFixed(2).replace(/\.?0+$/, "");
-
   console.log(`Launching swarm for [${heroIds.join(", ")}] -> ${wsUrl} [Step delay: ${stepDelay}ms (${s}s)]${modeTag}`);
   await Promise.all(heroIds.map((id) => runHeroAgent(wsUrl, id, { stepDelayMs: stepDelay, showCypher, expandCypher })));
   console.log("All swarm agents escaped!");
+  process.exit(0);
 }

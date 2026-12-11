@@ -2,7 +2,13 @@
   "name": "dungeon",
   "module": "index.ts",
   "scripts": {
-    "test": "bun test"
+    "test": "bun test",
+    "ws": "bun server.ts --ws",
+    "swarm": "bun scripts/swarm-bot.ts --cypher --expand",
+    "demo": "bun scripts/run-ws-demo.ts",
+    "demo:keep": "bun scripts/run-ws-demo.ts --keep-alive",
+    "demo:direct": "bun scripts/swarm-bot.ts --direct --cypher --expand",
+    "demo:concurrent": "bunx concurrently -k -s first \"bun run ws\" \"bun run swarm\""
   },
   "devDependencies": {
     "@types/bun": "latest",

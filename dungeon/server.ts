@@ -1,4 +1,5 @@
 // server.ts
+import { existsSync, readFileSync } from "node:fs";
 import homepage from "./index.html";
 import { DungeonBus } from "./src/bus";
 import { DungeonRepository } from "./src/db/queries";
@@ -9,26 +10,50 @@ import { kernelToCypher, KernelService } from "./src/kernel";
 import { AgentBridge } from "./src/net/agent-bridge";
 import { buildKernelBundle } from "./scripts/build-dungeons";
 
+function getArg(names: string[]): string | undefined {
+  for (let i = 0; i < Bun.argv.length; i++) {
+    const arg = Bun.argv[i];
+    for (const name of names) {
+      if (arg === name && i + 1 < Bun.argv.length) return Bun.argv[i + 1];
+      if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
+    }
+  }
+  return undefined;
+}
+
 const wsEnabled = Bun.argv.includes("--ws") || Bun.env.WS_MODE === "1";
+const cypherFileArg = getArg(["--cypher", "--file", "-c", "-f"]) ?? Bun.env.CYPHER_FILE;
+const seedArg = getArg(["--seed", "-s"]) ?? Bun.env.SEED ?? "floor-01";
+const roomsArg = Number(getArg(["--rooms", "-r"]) ?? Bun.env.ROOMS ?? 6);
+const portArg = Number(getArg(["--port", "-p"]) ?? Bun.env.PORT ?? 3000);
 
 let bridge: AgentBridge | null = null;
 let serverBus: DungeonBus | null = null;
 let kernelService: KernelService | null = null;
 
 if (wsEnabled) {
-  const initialCypher = `${dungeonToCypher(generateDungeon("floor-01", 6))}\n${kernelToCypher()}`;
+  let initialCypher: string;
+  let initialLevelId = seedArg;
+  if (cypherFileArg && existsSync(cypherFileArg)) {
+    const fileCypher = readFileSync(cypherFileArg, "utf-8");
+    initialCypher = `${fileCypher}\n${kernelToCypher()}`;
+    const m = cypherFileArg.match(/([^\/\\]+?)(?:\.cypher)?$/);
+    if (m) initialLevelId = m[1]!;
+  } else {
+    initialCypher = `${dungeonToCypher(generateDungeon(seedArg, roomsArg))}\n${kernelToCypher()}`;
+  }
   const driver = await RelateWasmDriver.create(initialCypher);
   serverBus = new DungeonBus();
   const repo = new DungeonRepository(driver, serverBus);
   kernelService = new KernelService(driver, repo, serverBus);
-  bridge = new AgentBridge(repo, driver, serverBus, kernelService, "floor-01");
+  bridge = new AgentBridge(repo, driver, serverBus, kernelService, initialLevelId);
 }
 
 // Ensure kernels bundle is up to date on server start
 await buildKernelBundle("./src/kernel/packs", "./public/kernels", false);
 
 const server = Bun.serve({
-  port: 3000,
+  port: portArg,
   routes: {
     "/": homepage,
     "/api/config": () => Response.json({ wsEnabled }),

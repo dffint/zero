@@ -1,0 +1,19 @@
+services:
+  zero:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zero:latest
+    container_name: zero-hackathon
+    ports:
+      - "3000:3000" # Dungeon 3D Spatial Escape (Authoritative WebSocket & Web UI)
+      - "5173:5173" # Zoo Escape Web Client (Relate WASM, 3D Diorama, Graph Studio)
+      - "8080:8080" # Architecture Explorer (Interactive 3D Presentation)
+    environment:
+      - NODE_ENV=production
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    stdin_open: true
+    tty: true
+    restart: unless-stopped

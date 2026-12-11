@@ -58,7 +58,12 @@ func (c *Client) Query(cypher string) ([]map[string]interface{}, error) {
 		out, err = cmd.CombinedOutput()
 		if err == nil {
 			var resp QueryResponse
-			if jsonErr := json.Unmarshal(out, &resp); jsonErr == nil {
+			// Trim any leading non-JSON lines (such as first-run telemetry notices)
+			trimmed := out
+			if idx := strings.IndexByte(string(out), '{'); idx >= 0 {
+				trimmed = out[idx:]
+			}
+			if jsonErr := json.Unmarshal(trimmed, &resp); jsonErr == nil {
 				return resp.Data, nil
 			}
 		}
