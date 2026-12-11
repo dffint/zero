@@ -1,5 +1,7 @@
 # ZERO (Zero Escape Realm Operator)
 
+![ZERO Logo](diagrams/zero-logo.png)
+
 Leveraging Relate for agentic research, graph-based human interfaces, and hybrid human-agent control systems.
 
 ## Use case
@@ -529,54 +531,43 @@ Agent WS Microservice listening at ws://localhost:4000
 #### Running the swarm
 
 ```bash
-% DUNGEON_WS_URL=ws://localhost:4000 bun scripts/swarm-bot.ts
-Launching swarm for [h0, h1] -> ws://localhost:4000
-[h1] step=1 zone=z2 inv=[] cmds=[MOVE,MOVE,TAKE]
-  -> [h1] EXEC TAKE: Take: Healing Potion
-[h0] step=1 zone=z0 inv=[] cmds=[TAKE]
-  -> [h0] EXEC TAKE: Take: Rusty Key
-[h0] step=2 zone=z0 inv=[Rusty Key] cmds=[]
-[h1] step=2 zone=z2 inv=[Healing Potion] cmds=[MOVE,MOVE]
-  -> [h1] EXEC MOVE: Move z1
-[h0] step=3 zone=z0 inv=[Rusty Key] cmds=[]
-[h1] step=3 zone=z1 inv=[Healing Potion] cmds=[MOVE,MOVE,INTERACT]
-  -> [h1] EXEC MOVE: Move z0
-[h0] step=4 zone=z0 inv=[Rusty Key] cmds=[]
-[h1] step=4 zone=z0 inv=[Healing Potion] cmds=[MOVE]
-  -> [h1] EXEC TRADE: Give to h0
-[h0] step=5 zone=z0 inv=[Healing Potion,Rusty Key] cmds=[MOVE]
-[h1] step=5 zone=z0 inv=[] cmds=[MOVE]
-  -> [h0] EXEC MOVE: Move z1
-[h0] step=6 zone=z1 inv=[Healing Potion,Rusty Key] cmds=[MOVE,MOVE,INTERACT]
-[h1] step=6 zone=z0 inv=[] cmds=[MOVE]
-  -> [h0] EXEC MOVE: Move z2
-[h1] step=7 zone=z0 inv=[] cmds=[MOVE]
-[h0] step=7 zone=z2 inv=[Healing Potion,Rusty Key] cmds=[MOVE,MOVE]
-  -> [h0] EXEC MOVE: Move z3
-[h1] step=8 zone=z0 inv=[] cmds=[MOVE]
-[h0] step=8 zone=z3 inv=[Healing Potion,Rusty Key] cmds=[MOVE,MOVE,MOVE]
-  -> [h0] EXEC MOVE: Move z5
-[h1] step=9 zone=z0 inv=[] cmds=[MOVE]
-[h0] step=9 zone=z5 inv=[Healing Potion,Rusty Key] cmds=[UNLOCK,MOVE]
-  -> [h0] EXEC UNLOCK: Unlock z6
-[h1] step=10 zone=z0 inv=[] cmds=[MOVE]
-  -> [h1] EXEC MOVE: Move z1
-[h0] step=10 zone=z5 inv=[] cmds=[MOVE,MOVE]
-  -> [h0] EXEC MOVE: Move z6
-[h1] step=11 zone=z1 inv=[] cmds=[MOVE,MOVE,INTERACT]
-  -> [h1] EXEC MOVE: Move z2
-[h0] step=11 zone=z6 inv=[] cmds=[MOVE,INTERACT]
-[h1] step=12 zone=z2 inv=[] cmds=[MOVE,MOVE]
-[h0] step=12 zone=z6 inv=[] cmds=[MOVE,INTERACT]
-  -> [h1] EXEC MOVE: Move z3
-[h0] step=13 zone=z6 inv=[] cmds=[MOVE,INTERACT]
-[h1] step=13 zone=z3 inv=[] cmds=[MOVE,MOVE,MOVE]
-  -> [h1] EXEC MOVE: Move z5
-[h0] step=14 zone=z6 inv=[] cmds=[MOVE,INTERACT]
-[h1] step=14 zone=z5 inv=[] cmds=[MOVE,MOVE]
-  -> [h1] EXEC MOVE: Move z6
-[h0] Escaped in 15 steps!
-[h1] Escaped in 15 steps!
+% DUNGEON_WS_URL=ws://localhost:4000 bun scripts/swarm-bot.ts --cypher --expand
+
+Launching swarm for [h0, h1] -> ws://localhost:4000 [Step delay: 650ms (0.65s)] [Mode: Cypher AST Expansion]
+  [h1 ⚡ MACRO]: :take item_potion
+    ↳ MATCH (h1), (i:Entity {id: 'item_potion'})-[r:IN_ZONE]->(:Zone) DELETE r CREATE (h1)-[:CARRIES]->(i)
+  [h0 ⚡ MACRO]: :take k0
+    ↳ MATCH (h0), (i:Entity {id: 'k0'})-[r:IN_ZONE]->(:Zone) DELETE r CREATE (h0)-[:CARRIES]->(i)
+  [h1 ⚡ MACRO]: :move z1
+    ↳ MATCH (h1)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z1'}) DELETE r CREATE (h1)-[:IN_ZONE]->(t) SET t.visited = true
+  [h1 ⚡ MACRO]: :move z0
+    ↳ MATCH (h1)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z0'}) DELETE r CREATE (h1)-[:IN_ZONE]->(t) SET t.visited = true
+  [h1 ⚡ MACRO]: :trade item_potion h0
+    ↳ MATCH (h1)-[:CARRIES]->(i {id: 'item_potion'}), (h1)-[:IN_ZONE]->(z)<-[:IN_ZONE]-(r {id: 'h0'}) CREATE (r)-[:CARRIES]->(i)
+  [h0 ⚡ MACRO]: :move z1
+    ↳ MATCH (h0)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z1'}) DELETE r CREATE (h0)-[:IN_ZONE]->(t) SET t.visited = true
+  [h0 ⚡ MACRO]: :move z2
+    ↳ MATCH (h0)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z2'}) DELETE r CREATE (h0)-[:IN_ZONE]->(t) SET t.visited = true
+  [h0 ⚡ MACRO]: :move z3
+    ↳ MATCH (h0)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z3'}) DELETE r CREATE (h0)-[:IN_ZONE]->(t) SET t.visited = true
+  [h0 ⚡ MACRO]: :move z5
+    ↳ MATCH (h0)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z5'}) DELETE r CREATE (h0)-[:IN_ZONE]->(t) SET t.visited = true
+  [h0 ⚡ MACRO]: :unlock z6
+    ↳ MATCH (h0)-[:IN_ZONE]->()-[e:CONNECTS_TO]-(t:Zone {id: 'z6'}), (h0)-[:CARRIES]->(k) SET e.locked = false DETACH DELETE k
+  [h1 ⚡ MACRO]: :move z1
+    ↳ MATCH (h1)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z1'}) DELETE r CREATE (h1)-[:IN_ZONE]->(t) SET t.visited = true
+  [h0 ⚡ MACRO]: :move z6
+    ↳ MATCH (h0)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z6'}) DELETE r CREATE (h0)-[:IN_ZONE]->(t) SET t.visited = true
+  [h1 ⚡ MACRO]: :move z2
+    ↳ MATCH (h1)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z2'}) DELETE r CREATE (h1)-[:IN_ZONE]->(t) SET t.visited = true
+  [h1 ⚡ MACRO]: :move z3
+    ↳ MATCH (h1)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z3'}) DELETE r CREATE (h1)-[:IN_ZONE]->(t) SET t.visited = true
+  [h1 ⚡ MACRO]: :move z5
+    ↳ MATCH (h1)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z5'}) DELETE r CREATE (h1)-[:IN_ZONE]->(t) SET t.visited = true
+  [h1 ⚡ MACRO]: :move z6
+    ↳ MATCH (h1)-[r:IN_ZONE]->(:Zone), (t:Zone {id: 'z6'}) DELETE r CREATE (h1)-[:IN_ZONE]->(t) SET t.visited = true
+[h0] Escaped in 14 steps!
+[h1] Escaped in 14 steps!
 All swarm agents escaped!
 ```
 
